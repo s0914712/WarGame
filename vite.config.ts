@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { viteSingleFile } from "vite-plugin-singlefile";
 
 /**
  * 部署到 GitHub Pages：
@@ -13,10 +14,23 @@ export default defineConfig(({ mode }) => {
   // GitHub Pages 部署在 /repo-name/ 子路徑；本機 dev 走根目錄
   const base = env.VITE_BASE_PATH || (mode === "production" ? "./" : "/");
 
+  // 離線版（npm run build:offline）：全部 JS / CSS / 底圖資料 inline 成單一 HTML，
+  // 可複製到無網路、無 npm 的電腦直接雙擊開啟（file:// 不能載入外部 module script）。
+  // token / 離線底圖切換見 src/map/offlineBasemap.ts（以 import.meta.env.MODE 判斷）。
+  if (mode === "offline") {
+    return {
+      base: "./",
+      plugins: [react(), viteSingleFile()],
+      assetsInclude: ["**/*.vert", "**/*.frag", "**/*.geojson"],
+      publicDir: false,   // public/ 是民用模式的資料（~90 MB），兵棋離線版用不到
+      build: { outDir: "dist-offline", chunkSizeWarningLimit: 20000 },
+    };
+  }
+
   return {
     base,
     plugins: [react()],
-    assetsInclude: ["**/*.vert", "**/*.frag"],
+    assetsInclude: ["**/*.vert", "**/*.frag", "**/*.geojson"],
     server: {
       proxy: {
         "/api": {

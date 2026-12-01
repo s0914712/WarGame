@@ -50,7 +50,7 @@ import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
-import { DEFAULT_STYLE_ID, getStyleById } from "./wargame/mapStyles";
+import { INITIAL_STYLE_ID, localMapOptions, resolveMapStyle, setupMapboxToken } from "./map/offlineBasemap";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { WargameMobileLayout } from "./components/wargame/WargameMobileLayout";
 import { DesktopTopBar, TOP_BAR_HEIGHT } from "./components/wargame/DesktopTopBar";
@@ -131,7 +131,7 @@ export default function WargameApp() {
   const [artReady, setArtReady] = useState(false);
   const bootRef = useRef({ art: false, style: false, tiles: false });
   const [llmOpen, setLlmOpen] = useState(false);
-  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [cheatOpen, setCheatOpen] = useState(false);
   const demoMode = useSyncExternalStore(uiStore.subscribe, isDemo, isDemo);
@@ -208,18 +208,19 @@ export default function WargameApp() {
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
+    setupMapboxToken(mapboxgl);   // 無 token（離線版）→ 假 token + 離線底圖
     // 預設用 empty 場景的相機（台海中線）；LandingScreen 選完場景才會 loadScenario + flyTo
     const scenario = scenarioStore.getState().scenario;
 
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
-      style: getStyleById(DEFAULT_STYLE_ID).url,
+      style: resolveMapStyle(INITIAL_STYLE_ID),
       center: scenario.camera.center,
       zoom: scenario.camera.zoom,
       pitch: scenario.camera.pitch,
       bearing: scenario.camera.bearing,
       antialias: true,
+      ...localMapOptions(),
     });
     mapRef.current = map;
     bootLoader.stage(...bootStage(bootRef.current));
@@ -344,18 +345,16 @@ export default function WargameApp() {
   // 以「已套用的底圖 id」判斷是否真的要換：mapReady 首次變 true 也會觸發此 effect，
   // 若此時 detach 再 setStyle(同一個 url)，Mapbox diff 出無變更而不發 style.load，
   // 所有兵棋圖層就掛不回來（原本以 sprite url 比對，遇到無 sprite 的樣式會失效）。
-  const appliedStyleRef = useRef(DEFAULT_STYLE_ID);
+  const appliedStyleRef = useRef(INITIAL_STYLE_ID);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     if (appliedStyleRef.current === styleId) return;
     appliedStyleRef.current = styleId;
-    const target = getStyleById(styleId);
-
     for (const d of detachersRef.current) d();
     detachersRef.current = [];
 
-    map.setStyle(target.url);
+    map.setStyle(resolveMapStyle(styleId));
     map.once("style.load", () => {
       // setStyle 完成 → 重新掛 wargame layer 集合
       mountAllLayers(map);

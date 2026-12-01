@@ -3,7 +3,7 @@
  * 切換時觸發 props.onChange，由 WargameApp 處理 setStyle + 重掛 layer。
  */
 import { Map as MapIcon } from "lucide-react";
-import { WARGAME_MAP_STYLES } from "../wargame/mapStyles";
+import { availableMapStyles } from "../map/offlineBasemap";
 
 interface Props {
   selectedId: string;
@@ -56,7 +56,7 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
           flex: embedded ? 1 : undefined,
         }}
       >
-        {WARGAME_MAP_STYLES.map((s) => (
+        {availableMapStyles().map((s) => (
           <option key={s.id} value={s.id} style={{ background: "#0f172a", color: "#e2e8f0" }}>
             {s.name}
           </option>

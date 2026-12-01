@@ -17,7 +17,7 @@ import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { searchStrings } from "./wargame/search/i18n";
 import { langStore, useLang } from "./wargame/i18n/lang";
-import { DEFAULT_STYLE_ID, getStyleById } from "./wargame/mapStyles";
+import { INITIAL_STYLE_ID, localMapOptions, resolveMapStyle, setupMapboxToken } from "./map/offlineBasemap";
 import { MapStyleSwitcher } from "./components/MapStyleSwitcher";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
@@ -31,7 +31,7 @@ export default function SearchPlannerApp() {
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   const rulerDetachRef = useRef<(() => void) | null>(null);
-  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
   const [mapReady, setMapReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const langRaw = useLang();
@@ -65,17 +65,16 @@ export default function SearchPlannerApp() {
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
-    const token = import.meta.env.VITE_MAPBOX_TOKEN;
-    if (!token) { setMapFailed(true); return; }
-    mapboxgl.accessToken = token;
+    setupMapboxToken(mapboxgl);   // 無 token（離線版）→ 假 token + 離線底圖
 
     let map: mapboxgl.Map;
     try {
       map = new mapboxgl.Map({
         container: mapContainerRef.current,
-        style: getStyleById(DEFAULT_STYLE_ID).url,
+        style: resolveMapStyle(INITIAL_STYLE_ID),
         center: DEFAULT_CAMERA.center,
         zoom: DEFAULT_CAMERA.zoom,
+        ...localMapOptions(),
       });
     } catch {
       setMapFailed(true);
@@ -118,7 +117,7 @@ export default function SearchPlannerApp() {
   // 底圖切換。只在真的換了底圖時才動：mapReady 首次變 true 也會觸發這個 effect，
   // 若此時 detach 再 setStyle(同一個 url)，Mapbox 會 diff 出「無變更」而**不發 style.load**，
   // 搜索圖層（含地圖繪製搜索區的點擊處理）就再也掛不回來 —— 地圖點不出搜索區。
-  const appliedStyleRef = useRef(DEFAULT_STYLE_ID);
+  const appliedStyleRef = useRef(INITIAL_STYLE_ID);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -128,7 +127,7 @@ export default function SearchPlannerApp() {
     detachRef.current = null;
     rulerDetachRef.current?.();
     rulerDetachRef.current = null;
-    map.setStyle(getStyleById(styleId).url);
+    map.setStyle(resolveMapStyle(styleId));
     map.once("style.load", () => {
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);

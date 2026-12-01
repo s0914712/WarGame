@@ -18,7 +18,12 @@ export const WARGAME_MAP_STYLES: WargameMapStyle[] = [
   { id: "outdoors",  name: "地形圖",          url: "mapbox://styles/mapbox/outdoors-v12",      isDark: false },
   { id: "streets",   name: "街道圖",          url: "mapbox://styles/mapbox/streets-v12",       isDark: false },
   { id: "light",     name: "淺色",            url: "mapbox://styles/mapbox/light-v11",         isDark: false },
+  // 離線底圖：本地海岸線 GeoJSON，不需網路 / token。url 只是標記，實際 style 物件由
+  // src/map/offlineBasemap.ts 的 resolveMapStyle() 產生（這裡保持純資料，供 headless 共用）
+  { id: "offline",   name: "離線底圖（海岸線）", url: "offline://basemap",                     isDark: true },
 ];
+
+export const OFFLINE_STYLE_ID = "offline";
 
 export const DEFAULT_STYLE_ID = "dark";
 

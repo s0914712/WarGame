@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:offline": "tsc -b && vite build --mode offline",
     "preview": "vite preview",
     "assets:export": "tsx scripts/wargame/assets-export.ts",
     "assets:import": "tsx scripts/wargame/assets-import.ts",
@@ -42,6 +43,7 @@
     "exceljs": "^4.4.0",
     "tsx": "^4.21.0",
     "typescript": "~5.7.0",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "vite-plugin-singlefile": "^2.3.0"
   }
 }
