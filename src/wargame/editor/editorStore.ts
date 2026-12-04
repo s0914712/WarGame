@@ -56,6 +56,27 @@ let placingSide: SideId = "blue";
 
 const listeners = new Set<Listener>();
 
+/**
+ * 自動路徑（沿道路 / 繞過陸地）注入點 —— 實作在 src/map/autoRoute.ts（需要地圖資料），
+ * 這裡保持零依賴；未注入時一律直線（headless / 測試行為不變）。
+ */
+export interface RouteAssist {
+  /** 一段 from → to 展開成航點（不含 from，最後一點為 to） */
+  routeLeg(unit: Unit, from: LngLat, to: LngLat): LngLat[];
+  /** 是否為自動產生的中途航點 */
+  isAuto(p: LngLat): boolean;
+}
+let routeAssist: RouteAssist | null = null;
+
+function expandLeg(unit: Unit | undefined, from: LngLat, to: LngLat): LngLat[] {
+  if (!unit || !routeAssist) return [to];
+  try {
+    return routeAssist.routeLeg(unit, from, to);
+  } catch {
+    return [to];   // 路徑計算出錯不擋操作，退回直線
+  }
+}
+
 function notify() {
   for (const cb of listeners) cb();
 }
@@ -65,6 +86,10 @@ function makeCmdId(): string {
 }
 
 export const editorStore = {
+  setRouteAssist(assist: RouteAssist | null): void {
+    routeAssist = assist;
+  },
+
   getMode(): EditorMode {
     return mode;
   },
@@ -185,13 +210,19 @@ export const editorStore = {
 
   appendWaypoint(lng: number, lat: number): void {
     if (mode !== "planRoute" || !planningUnitId) return;
-    pendingWaypoints = [...pendingWaypoints, [lng, lat]];
+    const unit = scenarioStore.getState().units[planningUnitId];
+    const from: LngLat = pendingWaypoints[pendingWaypoints.length - 1]
+      ?? (unit ? [unit.position.lng, unit.position.lat] : [lng, lat]);
+    pendingWaypoints = [...pendingWaypoints, ...expandLeg(unit, from, [lng, lat])];
     notify();
   },
 
+  /** 退回上一次點擊：移除最後航點，連同它前面自動產生的中途點 */
   removeLastWaypoint(): void {
     if (mode !== "planRoute" || pendingWaypoints.length === 0) return;
-    pendingWaypoints = pendingWaypoints.slice(0, -1);
+    let n = pendingWaypoints.length - 1;
+    while (n > 0 && routeAssist?.isAuto(pendingWaypoints[n - 1]!)) n--;
+    pendingWaypoints = pendingWaypoints.slice(0, n);
     notify();
   },
 
@@ -313,7 +344,8 @@ export const editorStore = {
       }
       base = pendingWps ?? unit.waypoints;
     }
-    const waypoints: LngLat[] = [...base, [lng, lat]];
+    const from: LngLat = base[base.length - 1] ?? [unit.position.lng, unit.position.lat];
+    const waypoints: LngLat[] = [...base, ...expandLeg(unit, from, [lng, lat])];
     const simAtSec = wargameClock.getSimTime();
     submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints });
     if (unit.position.speedKnots <= 0) {

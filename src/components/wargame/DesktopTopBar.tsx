@@ -14,6 +14,7 @@ import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
+import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ReplayPanel } from "../ReplayPanel";
 import { launchTutorial } from "../TutorialOverlay";
 import { scenarioStore } from "../../wargame/scenarioStore";
@@ -206,6 +207,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <MenuLabel icon={<MapIcon size={13} />}>底圖</MenuLabel>
           <div style={{ padding: "2px 6px 8px" }}>
             <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+            <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
           </div>
           {!multiplayer && (
             <>

@@ -9,6 +9,7 @@ import { Bot, Swords, GraduationCap, HelpCircle, Monitor, Menu, Hexagon, Crossha
 import { hexStore } from "../../wargame/hex/hexStore";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
+import { AutoRouteToggle } from "./AutoRouteToggle";
 import { PovSwitcher } from "../PovSwitcher";
 import { ReplayPanel } from "../ReplayPanel";
 import { uiStore } from "../../wargame/uiStore";
@@ -36,6 +37,7 @@ export function WargameMobileSettings({
 
       <Section label="底圖">
         <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+        <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
       </Section>
 
       <Section label="灰色地帶情資">

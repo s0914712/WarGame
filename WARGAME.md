@@ -358,3 +358,30 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 | 不可用功能 | LLM 面板、多人對戰、灰色地帶即時資料、搜索模式的海流資料（皆需網路，離線時自然失敗不影響其餘功能） |
 
 一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。
+
+### 8.1 離線地圖資料包（衛星圖 / 道路圖 / 沿道路路徑規劃）
+
+資料包 `WarGame-mapdata.wgmap`（約 36 MB）太大，不塞進 HTML、也不能 email → 另外用隨身碟帶。使用者在 ☰ → 底圖 →「載入地圖資料包…」選檔**一次**，之後存在瀏覽器 IndexedDB、每次開啟自動還原（並切回上次選的衛星 / 道路底圖）。
+
+```bash
+npm run build:offline                       # 先：vite 會清空 dist-offline/
+node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-mapdata.wgmap（需網路，下載快取在 .cache/mapdata，可續傳）
+#   選項：--bbox w,s,e,n（預設 117.8,21.7,122.4,26.6 台澎金馬 + 福建沿岸）--zmax 12 --protomaps YYYYMMDD --cache DIR
+```
+
+| 項目 | 內容 / 作法 |
+|---|---|
+| 衛星影像 | EOX Sentinel-2 cloudless **2016**（CC BY 4.0，可商用；2018+ 版為 CC BY-NC-SA 不可商用），z5–12 ≈ 38 m/像素。EOX 對無資料海域回 116 bytes PNG → 不收（該處透出離線海岸線底圖） |
+| 道路 | Protomaps 每日 build（© OpenStreetMap contributors, ODbL）z12 `roads`：國道 / 快速道路 / 省道 / 縣道（motorway–tertiary + links）+ 鐵路。線段**精確裁切**到 tile 邊界（Liang–Barsky），相鄰 tile 才接得起來成路網 |
+| 檔案格式 | magic `WGMAP\0\1\0` + uint32 表頭長度 + 表頭 JSON + 資料區（衛星 JPEG 逐張 offset/len、道路 gzip GeoJSON）。app 用 `Blob.slice` 按需讀（`file://` 不能 fetch 同資料夾檔案，只能 `<input type=file>`） |
+| 衛星底圖 | Mapbox `CustomSourceInterface` raster source（`loadTile` → `createImageBitmap`），style JSON 放不進去 → `applyStyleExtras()` 在 style.load 後加 |
+| 出處標示 | 地圖右下角 attribution 自動顯示 OSM / EOX，**不可移除**（授權條件） |
+| 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）。右鍵移動 / 規劃航線時：**地面單位**沿道路走最快路徑（需資料包；A* 依道路等級時速加權）；**水面艦 / 潛艦**直線碰到陸地就繞行（用內建海岸線，不需資料包）；空中維持直線。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
+| 程式位置 | 純函式 `src/wargame/routing/{roadGraph,seaRoute}.ts`（MCP server 也能用）；資料包 `src/map/mapPack.ts`；接線 `src/map/autoRoute.ts` 注入 `editorStore.setRouteAssist()`（`src/wargame` 不依賴 `src/map`） |
+
+坑：
+- 路網 junction 頂點相距 12–15 m，snap 太小 → 路網碎成數百個連通元件（台南→台東找不到路）。現用 snap 20 m + 斷頭路 60 m 內接起來 + 起終點落在不同元件時改吸附到對方元件。
+- 海上繞行除了海岸線，也一併避開 sim 的粗略陸地（`getTerrainProbe().isLand`），產生的航點才會通過 `validatePlan` 的 domain 檢查。
+- 山路彎多，200 km 可上千個點 → 自動放寬簡化容差到 ≤ 200 點。
+- 離線樣式彼此只差圖層，`setStyle` 走 diff 成功時**不發 `style.load`** → 兵棋圖層掛不回來。切底圖一律 `setStyle(style, { diff: false })`。
+- Mapbox paint 的 `["zoom"]` 只能在最外層 `interpolate` / `step`，不能包在 `["*", …]` 裡。

@@ -49,3 +49,4 @@ __pycache__/
 # 注意：必須用根錨點 /；Windows core.ignorecase=true 下裸 WarGame/ 會誤殺 src/wargame/
 /StarCraft-master/
 /WarGame/
+.cache

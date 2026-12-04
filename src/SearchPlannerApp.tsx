@@ -7,7 +7,7 @@
  *
  * 地圖引擎無法啟動（無 WebGL 2）時仍可使用：改以經緯度數字輸入框定義搜索區。
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
@@ -17,7 +17,8 @@ import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { searchStrings } from "./wargame/search/i18n";
 import { langStore, useLang } from "./wargame/i18n/lang";
-import { INITIAL_STYLE_ID, localMapOptions, resolveMapStyle, setupMapboxToken } from "./map/offlineBasemap";
+import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
+import { mapPackStore } from "./map/mapPack";
 import { MapStyleSwitcher } from "./components/MapStyleSwitcher";
 import { detectWebGL2, mapFailHelp, type MapFailKind } from "./map/mapSupport";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -33,6 +34,15 @@ export default function SearchPlannerApp() {
   const detachRef = useRef<(() => void) | null>(null);
   const rulerDetachRef = useRef<(() => void) | null>(null);
   const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
+  const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
+  const changeStyle = useCallback((id: string) => { setStyleId(id); rememberPackStyle(id); }, []);
+  const packStyleRestoredRef = useRef(false);
+  useEffect(() => {   // 資料包還原後切回上次選的衛星 / 道路底圖
+    if (packVersion === 0 || packStyleRestoredRef.current) return;
+    packStyleRestoredRef.current = true;
+    const want = rememberedPackStyle();
+    if (want) setStyleId(want);
+  }, [packVersion]);
   const [mapReady, setMapReady] = useState(false);
   // 地圖起不來的原因（null = 正常）。只有「引擎無法啟動 / 樣式載入前就出錯」才算，載入後的單一資源錯誤不算
   const [mapFail, setMapFail] = useState<{ kind: MapFailKind; detail?: string } | null>(null);
@@ -69,6 +79,7 @@ export default function SearchPlannerApp() {
   useEffect(() => {
     if (!mapContainerRef.current) return;
     setupMapboxToken(mapboxgl);   // 無 token（離線版）→ 假 token + 離線底圖
+    mapPackStore.restore();       // 上次載入過的離線地圖資料包（IndexedDB）
     if (!detectWebGL2()) { setMapFail({ kind: "webgl" }); return; }
 
     let map: mapboxgl.Map;
@@ -133,18 +144,21 @@ export default function SearchPlannerApp() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (appliedStyleRef.current === styleId) return;
-    appliedStyleRef.current = styleId;
+    const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
+    if (appliedStyleRef.current === key) return;
+    appliedStyleRef.current = key;
     detachRef.current?.();
     detachRef.current = null;
     rulerDetachRef.current?.();
     rulerDetachRef.current = null;
-    map.setStyle(resolveMapStyle(styleId));
+    // diff: false → 一律完整重載並發 style.load（離線樣式彼此只差圖層，diff 成功時不發 style.load，兵棋圖層就掛不回來）
+    map.setStyle(resolveMapStyle(styleId), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
     map.once("style.load", () => {
+      applyStyleExtras(map, styleId);
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
     });
-  }, [styleId, mapReady]);
+  }, [styleId, mapReady, packVersion]);
 
   const langButton = (
     <div style={{ position: "absolute", top: 12, right: 12, zIndex: 30, display: "flex", gap: 8 }}>
@@ -245,7 +259,7 @@ export default function SearchPlannerApp() {
         {!mapFailed && <RulerControl lang={lang} style={{ top: 12, left: 12 }} />}
         {pickHintEl}
         {langButton}
-        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={setStyleId} />}
+        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={changeStyle} />}
       </div>
     </div>
   );

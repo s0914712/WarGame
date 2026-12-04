@@ -50,7 +50,9 @@ import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
-import { INITIAL_STYLE_ID, localMapOptions, resolveMapStyle, setupMapboxToken } from "./map/offlineBasemap";
+import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
+import { mapPackStore } from "./map/mapPack";
+import { preloadLandForRouting } from "./map/autoRoute";
 import { detectWebGL2, mapFailHelp } from "./map/mapSupport";
 import { langStore } from "./wargame/i18n/lang";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -134,6 +136,17 @@ export default function WargameApp() {
   const bootRef = useRef({ art: false, style: false, tiles: false });
   const [llmOpen, setLlmOpen] = useState(false);
   const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
+  // 離線地圖資料包換了 → 使用中的道路 / 衛星底圖要重建
+  const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
+  const changeStyle = useCallback((id: string) => { setStyleId(id); rememberPackStyle(id); }, []);
+  // 資料包第一次就緒（多半是開機時從 IndexedDB 還原）→ 切回上次選的衛星 / 道路底圖
+  const packStyleRestoredRef = useRef(false);
+  useEffect(() => {
+    if (packVersion === 0 || packStyleRestoredRef.current) return;
+    packStyleRestoredRef.current = true;
+    const want = rememberedPackStyle();
+    if (want) setStyleId(want);
+  }, [packVersion]);
   // 底圖逾時仍未載入 → 進主選單後顯示原因與排除方式（不再默默給一張空白地圖）
   const [mapProblem, setMapProblem] = useState<{ title: string; body: string } | null>(null);
   const mapErrorRef = useRef<string | null>(null);
@@ -220,6 +233,8 @@ export default function WargameApp() {
     if (!mapContainerRef.current) return;
 
     setupMapboxToken(mapboxgl);   // 無 token（離線版）→ 假 token + 離線底圖
+    mapPackStore.restore();       // 上次載入過的離線地圖資料包（IndexedDB）
+    preloadLandForRouting();      // 海岸線 → 船艦自動繞過陸地
     // 預設用 empty 場景的相機（台海中線）；LandingScreen 選完場景才會 loadScenario + flyTo
     const scenario = scenarioStore.getState().scenario;
 
@@ -254,6 +269,7 @@ export default function WargameApp() {
     map.once("load", () => map.off("error", onEarlyError));
     bootLoader.stage(...bootStage(bootRef.current));
     map.once("style.load", () => {
+      applyStyleExtras(map, INITIAL_STYLE_ID);
       bootRef.current.style = true;
       bootLoader.stage(...bootStage(bootRef.current));
     });
@@ -378,17 +394,20 @@ export default function WargameApp() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (appliedStyleRef.current === styleId) return;
-    appliedStyleRef.current = styleId;
+    const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
+    if (appliedStyleRef.current === key) return;
+    appliedStyleRef.current = key;
     for (const d of detachersRef.current) d();
     detachersRef.current = [];
 
-    map.setStyle(resolveMapStyle(styleId));
+    // diff: false → 一律完整重載並發 style.load（離線樣式彼此只差圖層，diff 成功時不發 style.load，兵棋圖層就掛不回來）
+    map.setStyle(resolveMapStyle(styleId), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
     map.once("style.load", () => {
+      applyStyleExtras(map, styleId);   // 衛星圖 custom source（style JSON 放不進去）
       // setStyle 完成 → 重新掛 wargame layer 集合
       mountAllLayers(map);
     });
-  }, [styleId, mapReady]);
+  }, [styleId, mapReady, packVersion]);
 
   return (
     <div
@@ -444,7 +463,7 @@ export default function WargameApp() {
             map={mapRef.current}
             isLandscape={isLandscape}
             styleId={styleId}
-            onStyleChange={setStyleId}
+            onStyleChange={changeStyle}
             onOpenLlm={() => setLlmOpen(true)}
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}
@@ -455,7 +474,7 @@ export default function WargameApp() {
           <DesktopTopBar
             map={mapRef.current}
             styleId={styleId}
-            onStyleChange={setStyleId}
+            onStyleChange={changeStyle}
             onOpenLlm={() => setLlmOpen(true)}
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}
