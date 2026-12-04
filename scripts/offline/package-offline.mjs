@@ -11,7 +11,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = resolve(ROOT, "dist-offline/WarGame-offline");
 mkdirSync(OUT, { recursive: true });
 copyFileSync(resolve(ROOT, "dist-offline/index.html"), resolve(OUT, "WarGame-offline.html"));
-for (const f of ["Start-WarGame.bat", "README-離線版說明.txt"]) {
+for (const f of ["Start-WarGame.bat", "README.txt"]) {
   copyFileSync(resolve(ROOT, "scripts/offline", f), resolve(OUT, f));
 }
 const mb = (statSync(resolve(OUT, "WarGame-offline.html")).size / 1e6).toFixed(1);
