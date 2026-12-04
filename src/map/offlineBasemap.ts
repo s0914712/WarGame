@@ -11,8 +11,11 @@
  *     一般 build 以 `?url` 引入成獨立 asset（選到才下載）；
  *     offline build 以 `?raw` 內嵌字串、直接把物件交給 Mapbox —— 不讓 worker 去 fetch
  *     data: URL（file:// 下各瀏覽器對 worker fetch 的限制不一，物件最保險）。
- *   - Mapbox GL v3 沒有 token 會拒絕初始化（即使不用 Mapbox 圖磚）→ 給一個格式正確的
- *     假 token。它只會被用在 Mapbox 的用量回報（events / map-sessions），離線時失敗不影響繪圖。
+ *   - Mapbox GL v3 沒有 token 會拒絕初始化（即使不用 Mapbox 圖磚）→ 給一個格式正確的假 token。
+ *   - ⚠️ 同時把 `baseApiUrl` 清空：Mapbox 會背景打 map-sessions / events（計費 + 遙測），
+ *     **有網路**時伺服器對假 token 回 401 → Mapbox 會關掉繪圖並清空畫面（地圖變全黑）。
+ *     API_URL 為空時這兩種請求都直接跳過（events URL 也由 API_URL 推導），完全不連 Mapbox。
+ *     （完全斷網時請求只是失敗、不會 401，所以只在「有網路的電腦」才會踩到。）
  *   - 文字標籤不向 Mapbox 下載字型（glyphs）：Map 建構時設 `localFontFamily`，
  *     所有字（含中文）用系統字型在本機產生。
  */
@@ -46,6 +49,8 @@ const LOCAL_FONT_FAMILY =
 /** 設定 mapboxgl.accessToken（必須在 new Map 之前呼叫） */
 export function setupMapboxToken(mb: typeof mapboxgl): void {
   mb.accessToken = REAL_TOKEN || PLACEHOLDER_TOKEN;
+  // 假 token 絕不能送到 Mapbox：有網路時會被回 401 → 整張地圖被關掉（見檔頭）
+  if (USE_LOCAL_BASEMAP) mb.baseApiUrl = "";
 }
 
 /** new mapboxgl.Map 額外帶的選項（離線時改用本機字型） */

@@ -5,7 +5,8 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.
 
 export const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-if (!supabaseConfigured) {
+// 離線單檔版本來就不連 Supabase（民用模式資料源），不必喊錯誤嚇使用者
+if (!supabaseConfigured && import.meta.env.MODE !== "offline") {
   console.error(
     "[Supabase] Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY — " +
     "請在部署平台設定環境變數（Vite 會在 build 時 inline，需於 build 階段存在）"
