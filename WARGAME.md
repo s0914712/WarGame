@@ -344,7 +344,7 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 
 ## 八、離線單檔版（無網路 / 無 npm 的電腦）
 
-`npm run build:offline` → `dist-offline/index.html`（約 10 MB，單一檔案）。複製到任何電腦用 Chrome / Edge / Firefox **雙擊開啟**即可，不需 npm、不需網路、不需架 server。
+`npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 9 MB 單一檔案 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
 GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 artifact `WarGame-offline`（Actions 頁面下載，保留 90 天）。
 
 | 項目 | 作法 |
@@ -353,6 +353,8 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 | 底圖 | `src/map/offlineBasemap.ts`：本地 GeoJSON（Natural Earth 陸地 / 海岸線 / 國界；東亞 10m、其他 50m）+ 經緯網格。資料由 `scripts/preprocess/build-offline-basemap.mjs` 產生 |
 | Mapbox token | 離線版**不帶真 token**；Mapbox GL v3 無 token 拒絕初始化 → 給格式正確的假 token（只用於用量回報，離線失敗無害） |
 | 字型 | 不向 Mapbox 取 glyphs，`localFontFamily` 用系統字型在本機產生（含中文） |
+| 需要 WebGL 2 | Mapbox GL v3 需要 WebGL 2。離線 / 內網電腦常見「圖形加速關閉、VM、遠端桌面、舊驅動被列黑名單」→ 地圖引擎起不來（Chrome 137+ 不再自動退回軟體繪圖）。`src/map/mapSupport.ts` 先探測 WebGL 2，失敗時開機畫面 / 搜索規劃器顯示原因與排除方式（不再誤報 token） |
+| 軟體繪圖啟動器 | `scripts/offline/Start-WarGame.bat`：用獨立設定檔啟動 Chrome / Edge，帶 `--ignore-gpu-blocklist --enable-unsafe-swiftshader`，無顯示卡加速也能畫地圖 |
 | 不可用功能 | LLM 面板、多人對戰、灰色地帶即時資料、搜索模式的海流資料（皆需網路，離線時自然失敗不影響其餘功能） |
 
 一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。

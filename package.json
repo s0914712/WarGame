@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:offline": "tsc -b && vite build --mode offline",
+    "build:offline": "tsc -b && vite build --mode offline && node scripts/offline/package-offline.mjs",
     "preview": "vite preview",
     "assets:export": "tsx scripts/wargame/assets-export.ts",
     "assets:import": "tsx scripts/wargame/assets-import.ts",

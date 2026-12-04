@@ -7,8 +7,10 @@
  *
  * 作法：
  *   - 底圖是本地 GeoJSON（Natural Earth 陸地 / 海岸線 / 國界，見
- *     scripts/preprocess/build-offline-basemap.mjs），以 `?url` 引入：
- *     一般 build 是獨立 asset（選到才下載），offline build 會被 inline 成 data: URL。
+ *     scripts/preprocess/build-offline-basemap.mjs）：
+ *     一般 build 以 `?url` 引入成獨立 asset（選到才下載）；
+ *     offline build 以 `?raw` 內嵌字串、直接把物件交給 Mapbox —— 不讓 worker 去 fetch
+ *     data: URL（file:// 下各瀏覽器對 worker fetch 的限制不一，物件最保險）。
  *   - Mapbox GL v3 沒有 token 會拒絕初始化（即使不用 Mapbox 圖磚）→ 給一個格式正確的
  *     假 token。它只會被用在 Mapbox 的用量回報（events / map-sessions），離線時失敗不影響繪圖。
  *   - 文字標籤不向 Mapbox 下載字型（glyphs）：Map 建構時設 `localFontFamily`，
@@ -16,6 +18,7 @@
  */
 import type mapboxgl from "mapbox-gl";
 import basemapUrl from "./offlineBasemap.geojson?url";
+import basemapRaw from "./offlineBasemap.geojson?raw";
 import {
   DEFAULT_STYLE_ID,
   OFFLINE_STYLE_ID,
@@ -60,6 +63,14 @@ export function availableMapStyles(): WargameMapStyle[] {
     : WARGAME_MAP_STYLES;
 }
 
+/** offline build：解析內嵌的 GeoJSON（3.5 MB，只解析一次）；一般 build：asset URL */
+let basemapParsed: GeoJSON.FeatureCollection | null = null;
+function basemapData(): string | GeoJSON.FeatureCollection {
+  if (!IS_OFFLINE_BUILD) return basemapUrl;
+  basemapParsed ??= JSON.parse(basemapRaw) as GeoJSON.FeatureCollection;
+  return basemapParsed;
+}
+
 /** 經緯網格（每 1°；每 5° 標 major），兵棋盤感 + 離線時唯一的距離參考 */
 function graticule(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
@@ -87,7 +98,7 @@ function offlineStyle(): mapboxgl.StyleSpecification {
       : "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
     projection: { name: "mercator" },
     sources: {
-      basemap: { type: "geojson", data: basemapUrl, tolerance: 0.3 },
+      basemap: { type: "geojson", data: basemapData(), tolerance: 0.3 },
       graticule: { type: "geojson", data: graticule() },
     },
     layers: [

@@ -63,7 +63,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-  # 離線單檔版：給完全無網路 / 沒裝 npm 的電腦（下載 artifact → 解壓 → 雙擊 HTML）。
+  # 離線單檔版：給完全無網路 / 沒裝 npm 的電腦（下載 artifact → 解壓 → 雙擊 HTML；地圖不出來改用 Start-WarGame.bat）。
   # 獨立 job：失敗不影響 Pages 部署。刻意不帶 VITE_MAPBOX_TOKEN（離線版只用內建海岸線底圖）。
   offline:
     runs-on: ubuntu-latest
@@ -81,14 +81,12 @@ jobs:
         run: npm ci
 
       - name: Build offline single-file
-        run: |
-          npm run build:offline
-          mkdir -p offline-out
-          cp dist-offline/index.html offline-out/WarGame-offline.html
+        # 產出 dist-offline/WarGame-offline/：HTML + Start-WarGame.bat（軟體繪圖啟動器）+ 說明
+        run: npm run build:offline
 
       - name: Upload offline artifact
         uses: actions/upload-artifact@v4
         with:
           name: WarGame-offline
-          path: offline-out/WarGame-offline.html
+          path: dist-offline/WarGame-offline/
           retention-days: 90

@@ -51,6 +51,8 @@ import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
 import { INITIAL_STYLE_ID, localMapOptions, resolveMapStyle, setupMapboxToken } from "./map/offlineBasemap";
+import { detectWebGL2, mapFailHelp } from "./map/mapSupport";
+import { langStore } from "./wargame/i18n/lang";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { WargameMobileLayout } from "./components/wargame/WargameMobileLayout";
 import { DesktopTopBar, TOP_BAR_HEIGHT } from "./components/wargame/DesktopTopBar";
@@ -132,6 +134,9 @@ export default function WargameApp() {
   const bootRef = useRef({ art: false, style: false, tiles: false });
   const [llmOpen, setLlmOpen] = useState(false);
   const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
+  // 底圖逾時仍未載入 → 進主選單後顯示原因與排除方式（不再默默給一張空白地圖）
+  const [mapProblem, setMapProblem] = useState<{ title: string; body: string } | null>(null);
+  const mapErrorRef = useRef<string | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [cheatOpen, setCheatOpen] = useState(false);
   const demoMode = useSyncExternalStore(uiStore.subscribe, isDemo, isDemo);
@@ -172,7 +177,13 @@ export default function WargameApp() {
     }
     const slow = window.setTimeout(() => bootLoader.hint(
       "底圖載入較慢，請稍候…", "The basemap is loading slowly, please wait…"), BOOT_SLOW_MS);
-    const giveUp = window.setTimeout(() => { bootLoader.done(); setBootDone(true); }, BOOT_TIMEOUT_MS);
+    const giveUp = window.setTimeout(() => {
+      bootLoader.done();
+      setBootDone(true);
+      if (!mapReady && mapRef.current) {
+        setMapProblem(mapFailHelp(langStore.get(), "load", mapErrorRef.current ?? undefined));
+      }
+    }, BOOT_TIMEOUT_MS);
     return () => { window.clearTimeout(slow); window.clearTimeout(giveUp); };
   }, [mapReady, artReady, bootDone]);
 
@@ -212,17 +223,35 @@ export default function WargameApp() {
     // 預設用 empty 場景的相機（台海中線）；LandingScreen 選完場景才會 loadScenario + flyTo
     const scenario = scenarioStore.getState().scenario;
 
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: resolveMapStyle(INITIAL_STYLE_ID),
-      center: scenario.camera.center,
-      zoom: scenario.camera.zoom,
-      pitch: scenario.camera.pitch,
-      bearing: scenario.camera.bearing,
-      antialias: true,
-      ...localMapOptions(),
-    });
+    // 地圖引擎起不來（無 WebGL 2）→ 停在開機畫面並說明原因 / 排除方式，而不是丟出看不懂的例外
+    const failMap = (detail?: string) => {
+      const help = mapFailHelp(langStore.get(), "webgl", detail);
+      bootLoader.fail(`${help.title}\n${help.body}`);
+    };
+    if (!detectWebGL2()) { failMap(); return; }
+    let map: mapboxgl.Map;
+    try {
+      map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style: resolveMapStyle(INITIAL_STYLE_ID),
+        center: scenario.camera.center,
+        zoom: scenario.camera.zoom,
+        pitch: scenario.camera.pitch,
+        bearing: scenario.camera.bearing,
+        antialias: true,
+        ...localMapOptions(),
+      });
+    } catch (e) {
+      failMap(e instanceof Error ? e.message : String(e));
+      return;
+    }
     mapRef.current = map;
+    // 記下載入完成前的第一個錯誤，逾時說明時附上（載入後的單一圖磚 / 資源錯誤不算）
+    const onEarlyError = (e: { error?: Error }) => {
+      if (!mapErrorRef.current && e?.error) mapErrorRef.current = e.error.message;
+    };
+    map.on("error", onEarlyError);
+    map.once("load", () => map.off("error", onEarlyError));
     bootLoader.stage(...bootStage(bootRef.current));
     map.once("style.load", () => {
       bootRef.current.style = true;
@@ -384,6 +413,22 @@ export default function WargameApp() {
       <UICheatSheet open={cheatOpen} onClose={() => setCheatOpen(false)} />
       <AcousticEnvironmentConfigModal />
       {bootDone && <LandingScreen map={mapRef.current} />}
+      {mapProblem && !mapReady && (
+        <div role="alert" style={{
+          position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 2147483001,
+          width: "min(560px, calc(100vw - 32px))", padding: "14px 16px", borderRadius: 8,
+          background: "rgba(69, 10, 10, 0.95)", border: "1px solid rgba(248, 113, 113, 0.5)",
+          color: "#fecaca", fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-line",
+          fontFamily: "ui-sans-serif, system-ui, sans-serif",
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontWeight: 700, fontSize: 16, color: "#fee2e2" }}>
+            <span>{mapProblem.title}</span>
+            <button type="button" onClick={() => setMapProblem(null)} aria-label="close"
+              style={{ background: "none", border: "none", color: "#fecaca", fontSize: 18, cursor: "pointer" }}>×</button>
+          </div>
+          <div style={{ marginTop: 6 }}>{mapProblem.body}</div>
+        </div>
+      )}
       <PlayerRosterHUD isMobile={isMobile} top={isMobile ? undefined : TOP_BAR_HEIGHT + 12} />
       {/* LLM 面板：桌面 / 行動版共用（行動版由選單抽屜開啟），故移出 !demoMode 分支 */}
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
