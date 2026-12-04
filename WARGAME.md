@@ -385,3 +385,20 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - 山路彎多，200 km 可上千個點 → 自動放寬簡化容差到 ≤ 200 點。
 - 離線樣式彼此只差圖層，`setStyle` 走 diff 成功時**不發 `style.load`** → 兵棋圖層掛不回來。切底圖一律 `setStyle(style, { diff: false })`。
 - Mapbox paint 的 `["zoom"]` 只能在最外層 `interpolate` / `step`，不能包在 `["*", …]` 裡。
+
+### 8.2 道路阻絕 + 單位 CSV 匯入 / 匯出（Plan Mode 面板）
+
+**道路阻絕**（`src/wargame/editor/roadblockStore.ts`、圖層 `src/map/wargameRoadblockLayer.ts`）
+- Plan Mode →「放置道路阻絕」→ 點道路設阻絕（吸附 1 km 內最近道路節點，半徑 150 m）；點既有阻絕 = 移除；換場景清空。
+- 路徑：`blockedEdgeMask()` 把半徑內的路段在 A* 標為不可通行 → 自動繞道；無替代道路 → `truncateBeforeBlock()` 停在阻絕點前（半徑 + 80 m）。
+- 自動避障：新增阻絕時，**路線穿過它的地面單位**（含已排隊未套用的指令）自動以 set_waypoints 重新規劃，保留玩家點的航點、自動點重算；地圖上方橫幅回報改道 / 受阻結果（`RouteNoticeBanner`）。
+- 只影響「沿道路」的自動路徑（需資料包 + 自動路徑開啟）；sim 本身不擋單位實體通過（關掉自動路徑畫直線仍可穿越）。
+- 航線圖層改畫「已排隊但未套用」的 set_waypoints → 暫停中右鍵移動 / 自動改道立即看得到新航線。
+
+**單位 CSV**（純函式 `src/wargame/io/unitCsv.ts`、UI `src/components/wargame/UnitCsvPanel.tsx`）
+- 匯出：`單位,陣營,類型,緯度,經度,代碼,型號`，座標 60 進位（`24°09′00.0″N`，用 ′″ 避免 CSV 引號問題），UTF-8 BOM + CRLF（Excel 直接開）；道路阻絕也一併匯出（類型「道路阻絕」）。
+- 匯入：UTF-8 / Big5 自動判斷；逗號 / Tab / 分號；表頭中英文別名、順序不拘；無表頭 = `單位, [陣營,] 類型, 經緯度`。
+  座標用 `parseCoordinate` / `parseLngLatLine`（搜索規劃器的 DMS 解析），經緯寫反依數值範圍自動校正。
+  類型可填代碼 / 類別名 / 型號（含「P-3C」這種型號片段）/ 常用稱呼；陣營不合（例：解放軍放愛國者）→ 該列報錯略過；地面單位在海上 / 艦艇在陸上 → 警告仍匯入。
+- 選項「取代現有單位與阻絕」；Ctrl+Z 整批復原（`undoStore.recordCustom`，排在自動改道指令的 microtask 之後）。
+- 坑：Plan Mode 面板加了兩區後超過一個螢幕高 → 面板必須 `maxHeight + overflowY:auto`，否則瀏覽器捲動整頁、地圖跑掉（點擊座標全錯）。

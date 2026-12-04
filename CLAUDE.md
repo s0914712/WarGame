@@ -117,6 +117,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **唯一 Pages workflow**：`.github/workflows/deploy.yml`。**禁止**讓 GitHub UI 自動建 `static.yml`（會跟 deploy.yml 在 `concurrency: pages` group race，上傳 raw source 蓋掉 build）。
 - **離線單檔版**：`npm run build:offline` → `dist-offline/WarGame-offline/`（HTML + `Start-WarGame.bat` 軟體繪圖啟動器），無網路 / 無 npm 電腦雙擊即開（內建海岸線底圖、不帶 Mapbox token）。地圖起不來多半是**無 WebGL 2**，不是 token。細節見 `WARGAME.md` §八；改 `src/map/offlineBasemap.ts` 後要用 `file://` + 斷網實測。
 - **離線地圖資料包**（衛星 2016 CC BY + OSM 主要道路，~36 MB）：`build:offline` **之後**跑 `node scripts/offline/build-mapdata.mjs` → `dist-offline/WarGame-mapdata.wgmap`（vite 會清空 dist-offline）。隨身碟帶，app 內「載入地圖資料包…」選一次即存 IndexedDB。啟用沿道路 / 繞陸地自動路徑（`src/wargame/routing/*` 純函式）。見 `WARGAME.md` §8.1。
+- **道路阻絕 / 單位 CSV**（Plan Mode 面板）：阻絕讓地面自動路徑繞道、新阻絕自動改道在途單位；CSV 匯入匯出用 60 進位經緯度（`src/wargame/io/unitCsv.ts` 純函式）。見 `WARGAME.md` §8.2。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 
 ## Wargame 資料模型守則

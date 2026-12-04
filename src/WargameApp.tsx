@@ -44,6 +44,10 @@ import { editorStore } from "./wargame/editor/editorStore";
 import { attachWargameRangeRings } from "./map/wargameRangeRings";
 import { attachWargameSymbolLayer, SYMBOL_LAYER_ID } from "./map/wargameSymbolLayer";
 import { attachWargameRouteLayer } from "./map/wargameRouteLayer";
+import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargameRoadblockLayer";
+import { roadblockStore } from "./wargame/editor/roadblockStore";
+import { nearestRoadNode } from "./wargame/routing/roadGraph";
+import { RouteNoticeBanner } from "./components/wargame/RouteNoticeBanner";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
@@ -210,6 +214,7 @@ export default function WargameApp() {
     detachersRef.current.push(
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
+      attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
       attachWargameObjectiveLayer(map),
       attachWargameRadarLayer(map),
       attachWargameSelectionLayer(map),
@@ -315,6 +320,18 @@ export default function WargameApp() {
           // A 鍵攻擊選標：點到有效敵方 → 接戰；點空白 / 非敵方 → 取消
           const targetId = unitAtPoint(map, e.point);
           if (!targetId || !editorStore.pickAttackTarget(targetId)) editorStore.cancel();
+          return;
+        }
+        if (mode === "placeUnit" && roadblockStore.isPlacing()) {
+          // 道路阻絕：點到既有阻絕 → 移除；否則放在最近的道路上（1 km 內才吸附）
+          const hit = map.queryRenderedFeatures(e.point, { layers: ROADBLOCK_HIT_LAYERS });
+          const hitId = hit[0]?.properties?.id as string | undefined;
+          if (hitId) { roadblockStore.remove(hitId); return; }
+          let { lng, lat } = e.lngLat;
+          const g = mapPackStore.roadGraph();
+          const near = g ? nearestRoadNode(g, lng, lat) : null;
+          if (g && near && near.meters <= 1000) { lng = g.lng[near.node]!; lat = g.lat[near.node]!; }
+          roadblockStore.add(lng, lat);
           return;
         }
         if (mode === "placeUnit") {
@@ -448,6 +465,7 @@ export default function WargameApp() {
           <div style={{ marginTop: 6 }}>{mapProblem.body}</div>
         </div>
       )}
+      <RouteNoticeBanner top={isMobile ? 72 : TOP_BAR_HEIGHT + 12} />
       <PlayerRosterHUD isMobile={isMobile} top={isMobile ? undefined : TOP_BAR_HEIGHT + 12} />
       {/* LLM 面板：桌面 / 行動版共用（行動版由選單抽屜開啟），故移出 !demoMode 分支 */}
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />

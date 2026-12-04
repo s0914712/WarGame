@@ -8,6 +8,7 @@
  *   2. 死路端點（degree 1）接到 JOIN_M 內最近的其他節點（補 tile 邊界 / T 字路口缺口）
  * 不分單行道（軍事車隊不受限），權重 = 行駛時間（依道路等級估速），偏好國道 / 快速道路。
  * 起終點若落在不同連通分量（離島 / 殘段），改找同一分量內最近的點（離路距離總和最小者）。
+ * 道路阻絕（RoadBlock）：半徑內的路段在 A* 中不可通行 → 自動繞道（blockedEdgeMask）。
  */
 import type { LngLat } from "../types";
 
@@ -246,7 +247,7 @@ class MinHeap {
 }
 
 /** A*：節點 a → b，回傳節點序列（找不到 = null） */
-function astar(g: RoadGraph, a: number, b: number): number[] | null {
+function astar(g: RoadGraph, a: number, b: number, blocked?: Uint8Array | null): number[] | null {
   const n = g.nodeCount;
   const gScore = new Float64Array(n).fill(Infinity);
   const came = new Int32Array(n).fill(-1);
@@ -263,6 +264,7 @@ function astar(g: RoadGraph, a: number, b: number): number[] | null {
     closed[cur] = 1;
     const gc = gScore[cur]!;
     for (let p = g.adjStart[cur]!; p < g.adjStart[cur + 1]!; p++) {
+      if (blocked && blocked[p]) continue;
       const nb = g.adjTo[p]!;
       if (closed[nb]) continue;
       const ng = gc + g.adjSec[p]!;
@@ -314,6 +316,97 @@ export interface RoadRouteOptions {
   simplifyM?: number;
   /** 航點上限：超過就逐步放寬簡化容差（山路彎道多，200 km 可上千點） */
   maxPoints?: number;
+  /** 不可通行的邊（blockedEdgeMask 產生，對應 adjTo 索引） */
+  blocked?: Uint8Array | null;
+}
+
+/** 道路阻絕點：半徑內的路段一律不可通行 */
+export interface RoadBlock {
+  lng: number;
+  lat: number;
+  radiusM: number;
+}
+
+/** 點到線段距離（公尺，等距圓柱近似） */
+function pointSegMeters(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const k = Math.cos(py * D2R);
+  const vx = (bx - ax) * k, vy = by - ay;
+  const wx = (px - ax) * k, wy = py - ay;
+  const len2 = vx * vx + vy * vy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
+  const dx = wx - t * vx, dy = wy - t * vy;
+  return Math.sqrt(dx * dx + dy * dy) * D2R * R;
+}
+
+const maxEdgeCache = new WeakMap<RoadGraph, number>();
+
+/** 阻絕點 → 不可通行邊的遮罩（null = 沒有任何邊被擋）。60 萬節點、每個阻絕點約數 ms */
+export function blockedEdgeMask(g: RoadGraph, blocks: readonly RoadBlock[]): Uint8Array | null {
+  if (blocks.length === 0) return null;
+  let maxEdge = maxEdgeCache.get(g);
+  if (maxEdge === undefined) {
+    maxEdge = 0;
+    for (let p = 0; p < g.adjM.length; p++) if (g.adjM[p]! > maxEdge) maxEdge = g.adjM[p]!;
+    maxEdgeCache.set(g, maxEdge);
+  }
+  const mask = new Uint8Array(g.adjTo.length);
+  let any = false;
+  for (const b of blocks) {
+    // 邊的任一端點必在 (半徑 + 最長邊) 內 → 先用經緯度方框粗篩
+    const padLat = (b.radiusM + maxEdge) / 111_000;
+    const padLng = padLat / Math.max(0.2, Math.cos(b.lat * D2R));
+    for (let i = 0; i < g.nodeCount; i++) {
+      const x = g.lng[i]!, y = g.lat[i]!;
+      if (Math.abs(y - b.lat) > padLat || Math.abs(x - b.lng) > padLng) continue;
+      for (let p = g.adjStart[i]!; p < g.adjStart[i + 1]!; p++) {
+        if (mask[p]) continue;
+        const j = g.adjTo[p]!;
+        if (pointSegMeters(b.lng, b.lat, x, y, g.lng[j]!, g.lat[j]!) <= b.radiusM) {
+          mask[p] = 1;
+          any = true;
+          // 反向邊（j → i）也擋
+          for (let q = g.adjStart[j]!; q < g.adjStart[j + 1]!; q++) if (g.adjTo[q] === i) mask[q] = 1;
+        }
+      }
+    }
+  }
+  return any ? mask : null;
+}
+
+/** 折線是否穿過任一阻絕點（回傳第一個碰到的線段索引 i：pts[i]→pts[i+1]；沒碰到 = -1） */
+export function pathHitsBlock(pts: readonly LngLat[], blocks: readonly RoadBlock[]): number {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i]!, [bx, by] = pts[i + 1]!;
+    for (const b of blocks) {
+      if (pointSegMeters(b.lng, b.lat, ax, ay, bx, by) <= b.radiusM) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * 沿折線走到「進入阻絕半徑前 marginM 公尺」為止（無替代道路時：停在阻絕點前）。
+ * 回傳截斷後的折線（含起點）；起點本身就在阻絕內 → 只回傳起點。
+ */
+export function truncateBeforeBlock(pts: readonly LngLat[], blocks: readonly RoadBlock[], marginM = 80): LngLat[] {
+  const out: LngLat[] = [pts[0]!];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i]!, b = pts[i + 1]!;
+    const segM = approxMeters(a[0], a[1], b[0], b[1]);
+    // 以 ~25 m 步進找第一個進入（半徑 + margin）的位置
+    const steps = Math.max(1, Math.ceil(segM / 25));
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      if (blocks.some((bl) => approxMeters(x, y, bl.lng, bl.lat) <= bl.radiusM + marginM)) {
+        const tb = (s - 1) / steps;
+        if (tb > 0) out.push([a[0] + (b[0] - a[0]) * tb, a[1] + (b[1] - a[1]) * tb]);
+        return out;
+      }
+    }
+    out.push(b);
+  }
+  return out;
 }
 
 function simplifyAdaptive(pts: LngLat[], tolM: number, maxPoints: number): LngLat[] {
@@ -341,7 +434,7 @@ export function routeOnRoads(g: RoadGraph, from: LngLat, to: LngLat, opts: RoadR
     if (optA <= optB) t = t2!; else s = s2!;
   }
   if (s.meters > maxOff || t.meters > maxOff) return null;
-  const nodes = astar(g, s.node, t.node);
+  const nodes = astar(g, s.node, t.node, opts.blocked);
   if (!nodes) return null;
   let roadM = 0;
   for (let i = 1; i < nodes.length; i++) {

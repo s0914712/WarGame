@@ -15,6 +15,9 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { isKindAllowed, kindLabel } from "../wargame/catalog/sideCatalog";
 import type { SideId, UnitKind } from "../wargame/types";
 import { netStore } from "../wargame/net/netStore";
+import { roadblockStore } from "../wargame/editor/roadblockStore";
+import { RoadblockControls } from "./wargame/RoadblockControls";
+import { UnitCsvPanel } from "./wargame/UnitCsvPanel";
 
 function isMultiplayer() { return netStore.isMultiplayer(); }
 
@@ -93,6 +96,7 @@ export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean 
 /** hideLauncher：不顯示浮動「Plan Mode」入口鈕（桌面入口改在頂部列 ☰ 選單） */
 function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded?: boolean; hideLauncher?: boolean } = {}) {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const rbPlacing = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.isPlacing);
   const s = getSnapshot();
   const isPlanning = s.mode === "placeUnit";
   const sides = scenarioStore.getState().scenario.sides;
@@ -176,11 +180,11 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
             gap: 6, marginTop: 6,
           }}>
             {KIND_OPTIONS.filter(({ kind }) => isKindAllowed(s.placingSide, kind)).map(({ kind, Icon }) => {
-              const active = kind === s.placingKind;
+              const active = kind === s.placingKind && !rbPlacing;
               return (
                 <button
                   key={kind}
-                  onClick={() => editorStore.setPlacingKind(kind)}
+                  onClick={() => { roadblockStore.setPlacing(false); editorStore.setPlacingKind(kind); }}
                   className="wg-btn"
                   style={{
                     padding: "10px 8px",
@@ -200,6 +204,18 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
               );
             })}
           </div>
+        </div>
+
+        {/* 道路阻絕 */}
+        <div>
+          <div style={labelStyle}>道路阻絕</div>
+          <div style={{ marginTop: 6 }}><RoadblockControls /></div>
+        </div>
+
+        {/* 單位 CSV 匯入 / 匯出 */}
+        <div>
+          <div style={labelStyle}>單位 CSV（匯入 / 匯出）</div>
+          <div style={{ marginTop: 6 }}><UnitCsvPanel /></div>
         </div>
 
         {/* 操作指示 */}
@@ -246,8 +262,12 @@ const containerExpanded: React.CSSProperties = {
   position: "absolute",
   top: 68,                 // 桌面頂部列下方
   left: 16,
-  zIndex: 22,
+  zIndex: 24,              // 蓋過任務目標 HUD（23）：Plan Mode 時面板優先
   width: 260,
+  // 單位種類 + 道路阻絕 + CSV 超過一個螢幕高 → 面板內捲動（否則整頁被捲走、地圖錯位）
+  maxHeight: "calc(100vh - 84px)",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
   background: "rgba(15, 23, 42, 0.94)",
   backdropFilter: "blur(8px)",
   border: "2px solid #fb923c",

@@ -15,12 +15,12 @@ import type { LngLat, SideId, Unit, UnitId, UnitKind } from "../types";
 import { scenarioStore } from "../scenarioStore";
 import { viewStore } from "../viewStore";
 import { wargameClock } from "../clock";
-import { UNIT_CATALOG } from "../catalog/units";
-import { allowedKinds, isKindAllowed, kindLabel } from "../catalog/sideCatalog";
+import { allowedKinds, isKindAllowed } from "../catalog/sideCatalog";
 import { DEFAULT_MDR_KM } from "../sim/sonobuoyField";
 import { submitCommand } from "../net/commandBus";
 import { netStore } from "../net/netStore";
 import { undoStore } from "./undoStore";
+import { createUnit } from "./unitFactory";
 
 /** 規劃時暫停時鐘 — 多人模式不可本地暫停（會跟 host 不同步），改為邊跑邊規劃 */
 function pauseForPlanning(): boolean {
@@ -139,29 +139,7 @@ export const editorStore = {
   /** 點地圖放單位（Plan Mode 內） */
   placeUnitAt(lng: number, lat: number): Unit | null {
     if (mode !== "placeUnit") return null;
-    const cat = UNIT_CATALOG[placingKind];
-    const id = `${placingSide.toUpperCase()}-${placingKind.slice(0, 2).toUpperCase()}-${Math.random().toString(36).slice(2, 7)}`;
-    const unit: Unit = {
-      id,
-      sideId: placingSide,
-      kind: placingKind,
-      callsign: id,
-      displayName: kindLabel(placingSide, placingKind),
-      position: {
-        lng, lat,
-        altMeters: cat.defaultAltitudeM,
-        headingDeg: 0, speedKnots: 0,
-      },
-      waypoints: [],
-      core: { ...cat.defaultCore },
-      extensions: { ...(cat.defaultExtensions ?? {}) },
-      distanceTravelledKm: 0,
-      hpCurrent: cat.defaultCore.hpMax,
-      ammoMax: cat.defaultAmmoMax,
-      ammoCurrent: cat.defaultAmmoMax,
-      detectedBy: {},
-      lastTickSimSec: 0,
-    };
+    const unit = createUnit(placingSide, placingKind, lng, lat);
     scenarioStore.addUnit(unit);
     undoStore.recordAddUnit(unit.id);
     return unit;

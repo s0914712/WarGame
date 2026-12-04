@@ -176,6 +176,28 @@ export const scenarioStore = {
     notify();
   },
 
+  /** CSV 匯入：一次加入多個單位（只通知一次） */
+  addUnits(units: Unit[]): void {
+    if (units.length === 0) return;
+    const next = { ...state.units };
+    for (const unit of units) {
+      const u = initUnitWeapons(unit, UNIT_CATALOG[unit.kind].defaultLoadout);
+      next[u.id] = u;
+    }
+    state = { ...state, units: next };
+    notify();
+  },
+
+  /** CSV 匯入（取代）/ 復原：一次移除多個單位 */
+  removeUnits(unitIds: UnitId[]): void {
+    if (unitIds.length === 0) return;
+    const next = { ...state.units };
+    for (const id of unitIds) delete next[id];
+    state = { ...state, units: next };
+    if (selectedUnitId && !next[selectedUnitId]) selectedUnitId = null;
+    notify();
+  },
+
   /** Plan Mode：刪除單位 */
   removeUnit(unitId: UnitId): void {
     if (!state.units[unitId]) return;

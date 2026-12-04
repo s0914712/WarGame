@@ -119,6 +119,11 @@ export const undoStore = {
     set({ label: "放置單位", run: () => scenarioStore.removeUnit(unitId) });
   },
 
+  /** 自訂復原動作（例：CSV 匯入整批撤回） */
+  recordCustom(label: string, run: () => void): void {
+    set({ label, run });
+  },
+
   canUndo(): boolean { return entry != null; },
   getLabel(): string | null { return entry?.label ?? null; },
 

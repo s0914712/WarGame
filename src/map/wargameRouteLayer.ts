@@ -1,7 +1,7 @@
 /**
  * 航線視覺化 — 已套用航線（current）與規劃中航線（pending）兩條。
  *
- * - current：選中單位的 unit.waypoints（淡藍虛線 + 編號圓點）
+ * - current：選中單位的 unit.waypoints（淡藍虛線 + 編號圓點；有已排隊的 set_waypoints 則畫排隊中的）
  * - pending：editorStore.pendingWaypoints（亮橘虛線 + 編號圓點）
  *
  * 兩條都從單位當前位置畫出第一段。
@@ -169,8 +169,15 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     const currentSrc = map.getSource(SRC_CURRENT_LINE) as mapboxgl.GeoJSONSource | undefined;
     const currentPtsSrc = map.getSource(SRC_CURRENT_PTS) as mapboxgl.GeoJSONSource | undefined;
     if (currentSrc && currentPtsSrc) {
-      currentSrc.setData(lineFC(targetUnit, targetUnit?.waypoints ?? []));
-      currentPtsSrc.setData(ptFC(targetUnit?.waypoints ?? []));
+      // 已下令但尚未套用（暫停中右鍵移動 / 道路阻絕自動改道）→ 先畫新航線，免得看起來沒反應
+      let wps = targetUnit?.waypoints ?? [];
+      if (targetUnit) {
+        for (const c of scenarioStore.getState().pendingCommands) {
+          if (c.unitId === targetUnit.id && c.kind === "set_waypoints") wps = c.waypoints;
+        }
+      }
+      currentSrc.setData(lineFC(targetUnit, wps));
+      currentPtsSrc.setData(ptFC(wps));
     }
 
     // pending route：editorStore.pendingWaypoints（+ 驗證標紅）
