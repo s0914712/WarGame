@@ -850,7 +850,7 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       defaultPlanTimeLimitSec: 0,
     },
     defaultAmmoMax: 0,
-    defaultExtensions: { stockMissiles: 200, supplyRadiusKm: 3 },
+    defaultExtensions: { stockMissiles: 200, stockHf2: 100, stockHf3: 100, supplyRadiusKm: 3 },
   },
 
   // FLST 後勤整補點（Forward Logistics Support Team）：固定設施、無武器。

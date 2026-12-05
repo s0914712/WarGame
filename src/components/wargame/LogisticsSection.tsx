@@ -59,12 +59,14 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
     return (
       <div style={box} data-testid="logistics-ast">
         <div style={head}>{en ? "AST ammo supply point" : "AST 彈藥補給點"}</div>
-        <Slider unit={unit} locked={locked} color={color} def={{ key: "stockMissiles", label: "飛彈彈藥量", labelEn: "Missile stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockMissiles }} />
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "stockHf2", label: "雄風二型庫存", labelEn: "HF-2 stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockHf2 }} />
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "stockHf3", label: "雄風三型庫存", labelEn: "HF-3 stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockHf3 }} />
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "stockMissiles", label: "其他飛彈庫存（火箭 / 防空等）", labelEn: "Other missile stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockMissiles }} />
         <Slider unit={unit} locked={locked} color={color} def={{ key: "supplyRadiusKm", label: "裝填半徑", labelEn: "Reload radius", min: 1, max: 20, step: 1, unit: "km", value: p.radiusKm }} />
         <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.5 }}>
           {en
             ? "Friendly missile launchers / rocket artillery / SAMs inside the radius reload automatically (1 round / 20 s each)."
-            : "半徑內的己方飛彈車 / 火箭車 / 防空飛彈車自動裝填（每輛每 20 秒 1 枚），從庫存扣除。"}
+            : "半徑內的己方飛彈車 / 火箭車 / 防空飛彈車自動裝填（每輛每 20 秒 1 枚），依彈種從對應庫存扣除（雄二 / 雄三 / 其他）。"}
         </div>
         {loading.length > 0 && (
           <div style={{ marginTop: 8 }}>
@@ -139,7 +141,7 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
 /** 控制台重繪簽章：庫存 / 存量 / 相關補給車狀態有變才重繪 */
 export function logisticsSig(u: Unit): string {
   const st = scenarioStore.getState();
-  if (u.kind === "ammo_depot") return `a${Math.floor(depotParams(u).stockMissiles)}`;
+  if (u.kind === "ammo_depot") { const p = depotParams(u); return `a${Math.floor(p.stockHf2)}|${Math.floor(p.stockHf3)}|${Math.floor(p.stockMissiles)}`; }
   const rel = (st.convoys ?? []).filter((c) => c.depotId === u.id || c.targetId === u.id)
     .map((c) => `${c.truckNo}${c.phase}${c.position[0].toFixed(3)},${c.position[1].toFixed(3)}${Math.floor(((c.unloadDoneSimSec ?? 0) - st.simTimeSec) / 5)}`).join(";");
   if (u.kind === "logistics_depot") {
@@ -167,7 +169,14 @@ export function LogisticsChips({ unit }: { unit: Unit }) {
   const state = scenarioStore.getState();
   if (unit.kind === "ammo_depot") {
     const p = depotParams(unit);
-    return <Chip k={en ? "Missile stock" : "飛彈庫存"} v={`${Math.floor(p.stockMissiles)} ${en ? "rds" : "枚"}`} color={p.stockMissiles > 0 ? "#fbbf24" : "#f87171"} />;
+    const c = (n: number) => (n > 0 ? "#fbbf24" : "#f87171");
+    return (
+      <>
+        <Chip k={en ? "HF-2" : "雄二庫存"} v={`${Math.floor(p.stockHf2)}`} color={c(p.stockHf2)} />
+        <Chip k={en ? "HF-3" : "雄三庫存"} v={`${Math.floor(p.stockHf3)}`} color={c(p.stockHf3)} />
+        {p.stockMissiles > 0 && <Chip k={en ? "Other msl" : "其他飛彈"} v={`${Math.floor(p.stockMissiles)}`} color="#fbbf24" />}
+      </>
+    );
   }
   if (unit.kind === "logistics_depot") {
     const p = depotParams(unit);

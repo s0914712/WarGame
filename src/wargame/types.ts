@@ -127,7 +127,9 @@ export type ExtensionKey =
   | "endurance"
   | "stealth"
   // 後勤點庫存 / 參數（AST / FLST；見 sim/depotLogistics.ts）
-  | "stockMissiles"        // AST 飛彈庫存（枚，0–500）
+  | "stockMissiles"        // AST 飛彈庫存（枚，0–500）— 雄風以外的飛彈（通用）
+  | "stockHf2"             // AST 雄風二型庫存（枚，0–500）
+  | "stockHf3"             // AST 雄風三型庫存（枚，0–500）
   | "stockFood"            // FLST 糧食庫存（人日份）
   | "stockLightAmmo"       // FLST 輕彈藥庫存（箱）
   | "stockFuel"            // FLST 油料庫存（公升）
@@ -171,6 +173,8 @@ export interface WeaponMagazine {
   /** 此 entry 的射程覆寫（concrete km）；省略 → 用 WeaponSpec.rangeKm 解析 */
   rangeKm?: number;
   lastFireSimSec?: number;
+  /** 累計已發射（含攔截彈）；後勤彈藥統計用 */
+  fired?: number;
 }
 
 // ── position / dynamic state ─────────────────────────────

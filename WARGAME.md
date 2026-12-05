@@ -417,7 +417,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 引擎：`src/wargame/sim/depotLogistics.ts`（純函式，tick 第 6b 步、通用 RAS 之後）。兩種都是固定設施、無武器、不走通用 `supplyRangeKm`（避免變成「什麼都補」的基地）。參數全放 `Unit.extensions`（新增 7 個 `ExtensionKey`：`stockMissiles / stockFood / stockLightAmmo / stockFuel / truckCount / supplyRadiusKm / resupplyThresholdPct`）。
 
-- **AST（`ammo_depot`）**：飛彈彈藥量 0–500（預設 200）、裝填半徑（預設 3 km）。半徑內同陣營飛彈車 / 火箭車 / 海岸 SAM / 愛國者自動裝填，每輛每 20 秒 1 枚，扣庫存。
+- **AST（`ammo_depot`）**：庫存分彈種 — 雄風二型 `stockHf2` / 雄風三型 `stockHf3`（各 0–500，預設 100）/ 其他飛彈 `stockMissiles`（預設 200）；裝填半徑（預設 3 km）。半徑內同陣營飛彈車 / 火箭車 / 海岸 SAM / 愛國者自動裝填，每輛每 20 秒 1 枚，各彈艙依彈種扣對應庫存（`astStockKey`）。
 - **FLST（`logistics_depot`）**：糧食（人日份）/ 輕彈藥（箱）/ 油料（L）庫存、補給車數（預設 4）、服務半徑（預設 60 km）、派車門檻（預設 70%）。
   - 服務對象：飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 機動雷達車。存量 `Unit.sustain {food, lightAmmo}`（0–1，基本攜行量比例）+ 油料沿用 `distanceTravelledKm`（1 L/km）。
   - 基本攜行量：糧食 = 乘員 × 3 天、輕彈藥 = 乘員 × 1.5 箱；乘員 = `extensions.crewSize` 或依類型預設。消耗：糧食 3 天吃完、輕彈藥警戒 5 天、被命中一次再扣 25%。**只在該陣營有 FLST 時才消耗**（舊場景結果不變）。見底目前只顯示，不影響戰鬥。
@@ -439,3 +439,10 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
   - 地圖：`map/wargameScheduleLayer.ts` 編號圓點 + 「呼號 #項次 地點 / T+HH:MM ✓」+ 單位→各站虛線；編輯中草稿為橘色。
 - **重新命名**：改 `callsign`（`scenarioStore.renameUnit`），Ctrl+Z 可復原。多人連線 client 端不開放（會被主持人快照覆蓋）。
 - **行程表 CSV**：☰ 選單「匯出行程表 CSV」（行動版：設定 → 行程表）→ `wargame-schedule-*.csv`，`io/scheduleCsv.ts` 純函式。欄位：單位名稱, 類型, 陣營, 項次, 到達時間, 地點, 緯度, 經度（60 進位）, 狀態（已到達 / 延誤 / 前往中）, 實際到達。無行程的單位一列「目前位置」。戰爭迷霧 + 觀點陣營時只匯出己方。
+
+### 8.6 雄風二型 / 三型、飛彈車彈藥編輯、後勤彈藥統計表
+
+- **武器**：`catalog/weapons.ts` 新增 `hf2`（雄風二型，次音速掠海，數值同 `asm`）、`hf3`（雄風三型，超音速，數值同 `asm_super`），射程皆 `"core"`。國軍飛彈車在 Plan Mode / CSV 新放置時預設 `hf3 ×4`（`unitFactory.hfLoadout`）；既有場景沿用 `asm`（平衡不變），統計表列為「其他飛彈」。`north_coast_2030`：北部單數號雄三、雙數號雄二，新竹雄二、宜蘭雄三，林口 / 基隆各一處 AST。
+- **發射紀錄**：`WeaponMagazine.fired`（`consumeAmmo` 累加，含攔截彈），隨單位同步（多人 / 回放不需額外欄位）。
+- **彈藥編輯**（`components/wargame/AmmoEditor.tsx`）：底部控制台武器清單「編輯彈藥」→ 屬性彈出層；行動版在單位面板。每個彈艙「目前彈量 / 容量」直接輸入（容量加大時新空位直接裝滿）、卸下彈種、全部補滿；國軍飛彈車可加掛雄二 / 雄三。`scenarioStore.updateUnitWeapons` 同步 aggregate `ammoCurrent / ammoMax`；一次連續輸入記一筆 Ctrl+Z。多人連線不開放（同屬性 slider）。
+- **後勤彈藥統計表**（頂部列「彈藥」、行動版設定 → 行程表 / 彈藥）：`sim/ammoStats.ts` 純函式 `computeAmmoStats(state, sideId)`。總表依彈種（雄二 / 雄三 / 其他）列 發射車數、車上彈量 / 容量、AST 庫存、可用合計、已發射、隨車損失（被擊毀車上未發射的彈）；分頁「各發射車」（含裝填中 @AST）/「各 AST 補給點」；點列選取單位；匯出 CSV（`formatAmmoStatsCsv`）。戰爭迷霧 + 觀點陣營時鎖定己方。

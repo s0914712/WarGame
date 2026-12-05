@@ -39,6 +39,7 @@ import { attachWargameWrecksLayer } from "./map/wargameWrecksLayer";
 import { attachWargameConvoyLayer } from "./map/wargameConvoyLayer";
 import { attachWargameScheduleLayer } from "./map/wargameScheduleLayer";
 import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
+import { AmmoStatsPanel } from "./components/wargame/AmmoStatsPanel";
 import { unitMenuStore } from "./wargame/editor/unitMenuStore";
 import { UNIT_CATALOG } from "./wargame/catalog/units";
 import { netStore } from "./wargame/net/netStore";
@@ -528,6 +529,7 @@ export default function WargameApp() {
       {/* LLM 面板：桌面 / 行動版共用（行動版由選單抽屜開啟），故移出 !demoMode 分支 */}
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
       <UnitContextMenu />
+      <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
       {!demoMode && !llmOpen && (
         <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />

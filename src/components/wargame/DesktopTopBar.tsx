@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
-import {
+import { Package,
   Menu, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
   Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair,
 } from "lucide-react";
@@ -16,6 +16,7 @@ import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
+import { ammoStatsStore } from "./AmmoStatsPanel";
 import { ReplayPanel } from "../ReplayPanel";
 import { launchTutorial } from "../TutorialOverlay";
 import { scenarioStore } from "../../wargame/scenarioStore";
@@ -62,6 +63,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   // 尺規面板含量測與繪圖：任一開著都算開
   const rulerActive = rulerOn || drawOpen;
   const assetOpen = useSyncExternalStore(assetPanelStore.subscribe, getAssetOpen, getAssetOpen);
+  const ammoOpen = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.isOpen, ammoStatsStore.isOpen);
   const width = useWindowWidth();
   // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面
   const iconOnly = width < 1600;
@@ -105,6 +107,11 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           title={lang === "en" ? "Assets — target priority per category, recon plan" : "資產：各類目標攻擊優序、偵察計畫"}
           onClick={() => assetPanelStore.toggle()}>
           <Crosshair size={15} />{!iconOnly && (lang === "en" ? " Assets" : " 資產")}
+        </BarButton>
+        <BarButton accent="#f59e0b" active={ammoOpen} testId="topbar-ammo"
+          title={lang === "en" ? "Logistics ammo stats — HF-2 / HF-3 on launchers and AST stock" : "後勤彈藥統計：雄風二型 / 三型車上彈量、AST 庫存、已發射"}
+          onClick={() => ammoStatsStore.toggle()}>
+          <Package size={15} />{!iconOnly && (lang === "en" ? " Ammo" : " 彈藥")}
         </BarButton>
         <GrayzoneBarButton iconOnly={iconOnly} renderButton={({ active, onClick, title, children }) => (
           <BarButton accent="#22d3ee" active={active} onClick={onClick} title={title} testId="topbar-grayzone">

@@ -30,6 +30,7 @@ import {
 } from "../UnitEditorPanel";
 import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
+import { AmmoEditor, canMountHf } from "./AmmoEditor";
 import { formatSimClock } from "../../wargame/sim/schedule";
 
 const ROE_SHORT: Record<RoeMode, { label: string; color: string }> = {
@@ -55,7 +56,7 @@ function liveSig(): string {
   const u = scenarioStore.getSelectedUnit();
   if (!u) return "";
   const now = wargameClock.getSimTime();
-  const w = loadoutOf(u).map(({ spec, mag }) => `${mag.ammoCurrent}:${reloadLeftSec(mag, spec.cooldownSec, now)}`).join(",");
+  const w = loadoutOf(u).map(({ spec, mag }) => `${mag.weaponId}${mag.ammoCurrent}/${mag.ammoMax}:${reloadLeftSec(mag, spec.cooldownSec, now)}`).join(",");
   const p = u.position;
   const pov = viewStore.getActiveSideId();
   const geo = pov && u.sideId !== pov ? contactGeometry(u, pov) : null;
@@ -241,7 +242,7 @@ export function ConsoleUnitInfo() {
               </div>
               {cat.domain === "subsurface" && <DepthRow unitId={unit.id} />}
             </div>
-            <WeaponList unit={unit} />
+            <WeaponList unit={unit} onEdit={canEditAttrs ? () => setAttrOpen(true) : undefined} />
           </div>
         ) : (
           <EnemyContact unitId={unit.id} />
@@ -258,6 +259,11 @@ export function ConsoleUnitInfo() {
           boxShadow: "0 -10px 30px rgba(0,0,0,0.45)",
         }}>
           <div style={{ fontSize: 13, color: muted, marginBottom: 8 }}>單位屬性（沙盒調整，即時生效）</div>
+          {(unit.weapons?.length ?? 0) > 0 || canMountHf(unit) ? (
+            <div style={{ margin: "0 -14px 8px" }}>
+              <AmmoEditor key={unit.id} unit={unit} locked={isPlanning} color={sideColor} />
+            </div>
+          ) : null}
           {CORE_KEYS.map((key) => {
             const r = cat.uiRanges[key];
             return (
@@ -329,12 +335,19 @@ function EngagingChip({ unit }: { unit: Unit }) {
 }
 
 /** 武器彈艙：每種武器的彈量 / 射程 / 裝填狀態 */
-function WeaponList({ unit }: { unit: Unit }) {
-  const loadout = loadoutOf(unit);
-  if (loadout.length === 0) return null;
+function WeaponList({ unit, onEdit }: { unit: Unit; onEdit?: () => void }) {
+  const loadout = loadoutOf(unit).filter(({ mag }) => mag.ammoMax > 0 || mag.ammoCurrent > 0);
+  if (loadout.length === 0 && !onEdit) return null;
   const now = wargameClock.getSimTime();
   return (
     <div style={{ width: 250, flexShrink: 0, display: "flex", flexDirection: "column", gap: 5 }}>
+      {onEdit && (
+        <button type="button" className="wg-btn" data-testid="ammo-edit-open" onClick={onEdit}
+          style={{ alignSelf: "flex-end", display: "inline-flex", alignItems: "center", gap: 4, padding: "1px 8px", fontSize: 12,
+            borderRadius: 5, border: "1px solid rgba(148, 163, 184, 0.3)", background: "rgba(30, 41, 59, 0.6)", color: "#cbd5e1", cursor: "pointer" }}>
+          <Pencil size={11} /> 編輯彈藥
+        </button>
+      )}
       {loadout.map(({ spec, mag, rangeKm }) => {
         const left = reloadLeftSec(mag, spec.cooldownSec, now);
         const empty = mag.ammoCurrent <= 0;

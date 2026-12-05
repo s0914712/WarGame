@@ -144,6 +144,16 @@ export const scenarioStore = {
     return prev;
   },
 
+  /** 編輯彈艙（彈藥量 / 容量 / 彈種增減）；同步 aggregate ammoCurrent / ammoMax */
+  updateUnitWeapons(unitId: UnitId, weapons: import("./types").WeaponMagazine[]): void {
+    const unit = state.units[unitId];
+    if (!unit) return;
+    const ammoMax = weapons.reduce((s, m) => s + m.ammoMax, 0);
+    const ammoCurrent = weapons.reduce((s, m) => s + m.ammoCurrent, 0);
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, weapons, ammoMax, ammoCurrent } } };
+    notify();
+  },
+
   /** 調整單位 extension（AST / FLST 庫存與參數；UnitEditorPanel 用） */
   updateUnitExtension(unitId: UnitId, key: import("./types").ExtensionKey, value: number | string): void {
     const unit = state.units[unitId];

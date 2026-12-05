@@ -29,7 +29,7 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
   },
   {
     scenario: NORTH_COAST_2030,
-    shortDescription: "北部沿岸防衛 · 岸置飛彈車 18 + 雷達車 5 vs 登陸艦 20 / 054A 30 / 052D 10 · 120 分鐘",
+    shortDescription: "北部沿岸防衛 · 雄二 / 雄三飛彈車 18 + 雷達車 5 + AST 2 vs 登陸艦 20 / 054A 30 / 052D 10 · 120 分鐘",
     tags: ["ROC", "PLA", "岸防", "登島"],
   },
   {

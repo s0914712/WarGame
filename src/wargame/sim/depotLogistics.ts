@@ -3,7 +3,7 @@
  *
  * AST（kind = "ammo_depot"）：
  *   - 半徑 supplyRadiusKm 內、同陣營、有飛彈彈艙的地面單位（飛彈車 / 火箭車 / SAM）自動裝填
- *   - 每輛每秒 AST_RELOAD_PER_SEC 枚，從 stockMissiles 扣；庫存 0 即停
+ *   - 每輛每秒 AST_RELOAD_PER_SEC 枚，依彈種扣庫存：雄二 stockHf2 / 雄三 stockHf3 / 其他飛彈 stockMissiles；庫存 0 即停
  *
  * FLST（kind = "logistics_depot"）：
  *   - 服務對象：同陣營、半徑 supplyRadiusKm 內的地面飛彈車 / 雷達車（FLST_SERVED_KINDS）
@@ -54,6 +54,11 @@ export function basicLoad(u: Unit): { food: number; lightAmmo: number; fuel: num
   return { food: crew * FOOD_DAYS, lightAmmo: Math.ceil(crew * 1.5), fuel: Math.max(0, u.core.movementRangeKm) * FUEL_L_PER_KM };
 }
 export function isFlstServed(u: Unit): boolean { return FLST_SERVED_KINDS.includes(u.kind); }
+/** 彈艙對應的 AST 庫存欄：雄二 / 雄三各自庫存，其餘飛彈共用 stockMissiles */
+export type AstStockKey = "stockHf2" | "stockHf3" | "stockMissiles";
+export function astStockKey(weaponId: string): AstStockKey {
+  return weaponId === "hf2" ? "stockHf2" : weaponId === "hf3" ? "stockHf3" : "stockMissiles";
+}
 export function isAstServed(u: Unit): boolean { return AST_SERVED_KINDS.includes(u.kind); }
 export function sustainOf(u: Unit): UnitSustain {
   return u.sustain ?? { food: 1, lightAmmo: 1 };
@@ -70,6 +75,8 @@ export function depotParams(d: Unit) {
   const e = d.extensions;
   return {
     stockMissiles: num(e.stockMissiles, 0),
+    stockHf2: num(e.stockHf2, 0),
+    stockHf3: num(e.stockHf3, 0),
     stockFood: num(e.stockFood, 0),
     stockLightAmmo: num(e.stockLightAmmo, 0),
     stockFuel: num(e.stockFuel, 0),
@@ -131,33 +138,35 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
   let changed = false;
   const put = (u: Unit) => { units[u.id] = u; changed = true; };
 
-  // 1) AST 裝填飛彈
+  // 1) AST 裝填飛彈：每輛每秒 AST_RELOAD_PER_SEC 枚（各彈艙依彈種從對應庫存扣）
   for (const ast of asts) {
-    let stock = depotParams(ast).stockMissiles;
-    if (stock <= 0) continue;
-    const r = depotParams(ast).radiusKm;
+    const p0 = depotParams(ast);
+    const stock: Record<AstStockKey, number> = { stockHf2: p0.stockHf2, stockHf3: p0.stockHf3, stockMissiles: p0.stockMissiles };
+    if (stock.stockHf2 + stock.stockHf3 + stock.stockMissiles <= 0) continue;
+    const r = p0.radiusKm;
     for (const u of Object.values(units)) {
-      if (stock <= 1e-6) break;
       if (u.sideId !== ast.sideId || u.hpCurrent <= 0 || !isAstServed(u)) continue;
       if (!u.weapons || u.ammoCurrent >= u.ammoMax) continue;
       if (haversineKm(pos(ast), pos(u)) > r) continue;
-      let budget = Math.min(stock, AST_RELOAD_PER_SEC * dtSec);
+      let budget = AST_RELOAD_PER_SEC * dtSec;
       const weapons = u.weapons.map((m) => ({ ...m }));
       let added = 0;
       for (const m of weapons) {
         if (budget <= 0) break;
-        const need = m.ammoMax - m.ammoCurrent;
-        if (need <= 0) continue;
-        const add = Math.min(need, budget);
-        m.ammoCurrent += add; budget -= add; added += add;
+        const key = astStockKey(m.weaponId);
+        const add = Math.min(m.ammoMax - m.ammoCurrent, budget, stock[key]);
+        if (add <= 0) continue;
+        m.ammoCurrent += add; budget -= add; added += add; stock[key] -= add;
       }
       if (added <= 0) continue;
-      stock -= added;
       put({ ...u, weapons, ammoCurrent: Math.min(u.ammoMax, weapons.reduce((s, m) => s + m.ammoCurrent, 0)) });
     }
-    if (stock !== depotParams(ast).stockMissiles) {
-      put({ ...units[ast.id]!, extensions: { ...units[ast.id]!.extensions, stockMissiles: Math.max(0, stock) } });
+    const ext = { ...units[ast.id]!.extensions };
+    let dirty = false;
+    for (const k of ["stockHf2", "stockHf3", "stockMissiles"] as const) {
+      if (stock[k] !== p0[k]) { ext[k] = Math.max(0, stock[k]); dirty = true; }
     }
+    if (dirty) put({ ...units[ast.id]!, extensions: ext });
   }
 
   // 2) FLST 服務對象的糧食 / 輕彈藥消耗（只在場上有 FLST 時才計，舊場景完全不變）
