@@ -48,6 +48,11 @@ import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargame
 import { roadblockStore } from "./wargame/editor/roadblockStore";
 import { nearestRoadNode } from "./wargame/routing/roadGraph";
 import { RouteNoticeBanner } from "./components/wargame/RouteNoticeBanner";
+import { applySearchHandoff, SEARCH_HANDOFF_PARAM, takeSearchHandoff, tracksBounds } from "./wargame/search/searchLaunch";
+import { noticeStore } from "./wargame/noticeStore";
+import { EMPTY_SCENARIO } from "./wargame/scenarios/empty";
+import { viewStore as handoffViewStore } from "./wargame/viewStore";
+import { wargameClock as handoffClock } from "./wargame/clock";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
@@ -143,6 +148,33 @@ export default function WargameApp() {
   // 離線地圖資料包換了 → 使用中的道路 / 衛星底圖要重建
   const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
   const changeStyle = useCallback((id: string) => { setStyleId(id); rememberPackStyle(id); }, []);
+
+  // 獨立搜索規劃器「步驟 4 派機試飛」→ 新分頁帶 ?searchLaunch=1 進來：
+  // 跳過主選單、開空白戰場、還原搜索區 / 航線並派出無人機
+  const handoffDoneRef = useRef(false);
+  useEffect(() => {
+    if (!bootDone || !mapReady || handoffDoneRef.current) return;
+    if (!new URLSearchParams(window.location.search).has(SEARCH_HANDOFF_PARAM)) return;
+    handoffDoneRef.current = true;
+    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* file:// 某些瀏覽器不允許 */ }
+    let h = null;
+    try { h = takeSearchHandoff(window.localStorage); } catch { /* 無 storage */ }
+    if (!h) {
+      noticeStore.set("找不到搜索規劃資料（逾時或已使用過），請回搜索規劃器再按一次「派出無人機試飛」",
+        "Search plan not found (expired or already used) — press Launch again in the planner", true);
+      return;
+    }
+    handoffClock.reset();
+    scenarioStore.loadScenario(EMPTY_SCENARIO);
+    handoffViewStore.setActiveView("blue");
+    uiStore.setLandingOpen(false);
+    const r = applySearchHandoff(h);
+    noticeStore.set(r.message, r.messageEn, !r.ok);
+    const b = tracksBounds(h.tracks);
+    const map = mapRef.current;
+    // 讓開頂部列與底部控制台
+    if (b && map) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 280, left: 80, right: 80 }, duration: 0, maxZoom: 11 });
+  }, [bootDone, mapReady]);
   // 資料包第一次就緒（多半是開機時從 IndexedDB 還原）→ 切回上次選的衛星 / 道路底圖
   const packStyleRestoredRef = useRef(false);
   useEffect(() => {

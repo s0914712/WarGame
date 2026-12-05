@@ -64,19 +64,8 @@ export const autoRouteStore = {
   hasRoads(): boolean { return mapPackStore.roadGraph() !== null; },
 };
 
-// ── 路線提示（改道 / 被阻絕）：地圖上方短暫顯示 ──
-export interface RouteNotice { text: string; textEn: string; warn: boolean; at: number }
-let notice: RouteNotice | null = null;
-const noticeListeners = new Set<() => void>();
-export const routeNoticeStore = {
-  get(): RouteNotice | null { return notice; },
-  set(text: string, textEn: string, warn = false): void {
-    notice = { text, textEn, warn, at: Date.now() };
-    for (const cb of noticeListeners) cb();
-  },
-  clear(): void { notice = null; for (const cb of noticeListeners) cb(); },
-  subscribe(cb: () => void): () => void { noticeListeners.add(cb); return () => noticeListeners.delete(cb); },
-};
+import { noticeStore as routeNoticeStore } from "../wargame/noticeStore";
+export { routeNoticeStore };
 
 // 阻絕遮罩快取（路網或阻絕變動才重算）
 let maskKey = "";

@@ -1463,6 +1463,13 @@ export const searchPlannerStore = {
     return integrateDensity(densityField(), box, 40, insideArea());
   },
 
+  /** 直接設定航線（從獨立搜索規劃器交接到兵推時還原用） */
+  setTracks(next: DroneTrack[]): void {
+    tracks = next.map((t) => ({ ...t, waypoints: t.waypoints.map((p) => [p[0], p[1]] as LngLat) }));
+    mcResult = null; transitResult = null;
+    notify();
+  },
+
   setAssignedUnitIds(ids: UnitId[]): void {
     assignedUnitIds = ids;
     notify();

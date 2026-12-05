@@ -402,3 +402,12 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
   類型可填代碼 / 類別名 / 型號（含「P-3C」這種型號片段）/ 常用稱呼；陣營不合（例：解放軍放愛國者）→ 該列報錯略過；地面單位在海上 / 艦艇在陸上 → 警告仍匯入。
 - 選項「取代現有單位與阻絕」；Ctrl+Z 整批復原（`undoStore.recordCustom`，排在自動改道指令的 microtask 之後）。
 - 坑：Plan Mode 面板加了兩區後超過一個螢幕高 → 面板必須 `maxHeight + overflowY:auto`，否則瀏覽器捲動整頁、地圖跑掉（點擊座標全錯）。
+
+### 8.3 搜索規劃「步驟 4：派出無人機試飛」
+
+`src/wargame/search/searchLaunch.ts`（純邏輯）+ `SearchPlannerPanel` 的 `LaunchStep` / 航線區「自動產生 N 架無人機並試飛」。
+- 每條搜索航線產生一架無人機（呼號 `SRCH-01…`），放在航線起點、朝第一段航向；高度 = 規劃搜索高度、速度 = 規劃搜索速度（掃區時間才對得上），滯空不足就補到規劃值。
+- 機種：該陣營可用的無人機（銳鳶 / 銳穫 / 一般無人機）中巡航速度最接近規劃速度者。
+- 航線直接寫進新單位、登記為規劃器的指派單位；時鐘暫停就開始走 = 試飛。Ctrl+Z 一次撤回。不自動選取（選取會啟動相機跟隨，看不到整個搜索區）。
+- 獨立規劃器（`?mode=search`）沒有兵推引擎 → 交接資料（航線 / 搜索區 / 速度高度滯空）存 localStorage `wargame.searchHandoff.v1`，`window.open(?searchLaunch=1)` 開新分頁 → `WargameApp` 開機後跳過主選單、載入空白戰場、還原並派機、fitBounds（讓開頂部列 / 底部控制台）。交接資料 10 分鐘有效、讀一次即刪。
+- 提示橫幅改用中性的 `src/wargame/noticeStore.ts`（`autoRoute.ts` 的 `routeNoticeStore` 是它的別名）。

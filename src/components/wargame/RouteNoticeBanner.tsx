@@ -3,7 +3,7 @@
  * 新增道路阻絕後自動改道的結果、或「道路被阻絕且無替代道路」。
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { routeNoticeStore } from "../../map/autoRoute";
+import { noticeStore as routeNoticeStore } from "../../wargame/noticeStore";
 import { useLang } from "../../wargame/i18n/lang";
 
 export function RouteNoticeBanner({ top }: { top: number }) {
