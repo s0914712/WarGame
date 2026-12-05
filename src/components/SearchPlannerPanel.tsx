@@ -38,6 +38,7 @@ import { UNIT_CATALOG } from "../wargame/catalog/units";
 import { useLang } from "../wargame/i18n/lang";
 import { buildSearchHandoff, launchSearchDrones, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_PARAM } from "../wargame/search/searchLaunch";
 import { noticeStore } from "../wargame/noticeStore";
+import { decodeCsvBytes } from "../wargame/io/unitCsv";
 import {
   searchStrings, formatNotice, coverageNote, patternReason, patternLabel,
 } from "../wargame/search/i18n";
@@ -1200,7 +1201,9 @@ function PolygonEditor({ t, polygon, corners }: {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const r = importPolygon(String(reader.result ?? ""), order);
+      // UTF-8（含 BOM）讀不了就當 Big5（中文 Excel 另存 CSV 的預設）—— 與單位 CSV 匯入同一套
+      const text = reader.result instanceof ArrayBuffer ? decodeCsvBytes(reader.result) : String(reader.result ?? "");
+      const r = importPolygon(text, order);
       if (typeof r === "string") { say(t.polyIssue[r]); return; }
       setRows(r.points.map(vertexFrom));
       draw(r.points, t.polyImported
@@ -1208,7 +1211,7 @@ function PolygonEditor({ t, polygon, corners }: {
         .replace("{fmt}", r.format === "text" ? "TXT" : r.format === "geojson" ? "GeoJSON" : r.format.toUpperCase()));
     };
     reader.onerror = () => say(t.polyIssue.parse_failed);
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
 
   const doExport = (format: ExportFormat) => {

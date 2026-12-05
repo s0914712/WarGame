@@ -9,8 +9,10 @@ import { editorStore } from "../../wargame/editor/editorStore";
 import { undoStore } from "../../wargame/editor/undoStore";
 import { createUnit } from "../../wargame/editor/unitFactory";
 import { roadblockStore } from "../../wargame/editor/roadblockStore";
-import { decodeCsvBytes, formatUnitCsv, parseUnitCsv, sampleUnitCsv, type CsvIssue } from "../../wargame/io/unitCsv";
+import { applyCsvExtras, decodeCsvBytes, formatUnitCsv, parseUnitCsv, sampleUnitCsv, type CsvIssue } from "../../wargame/io/unitCsv";
 import { getTerrainProbe } from "../../wargame/sim/terrain";
+import { UNIT_CATALOG } from "../../wargame/catalog/units";
+import { initUnitWeapons } from "../../wargame/catalog/weapons";
 
 function download(filename: string, text: string): void {
   const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
@@ -66,7 +68,12 @@ export function UnitCsvPanel() {
       roadblockStore.clear();
     }
 
-    const units = unitRows.map((e) => createUnit(e.sideId, e.kind, e.lng, e.lat, e.name));
+    // 先初始化預設彈艙，再套 CSV 的彈藥 / 後勤 / 說明欄（addUnits 對已有彈艙的單位不再覆寫）
+    const units = unitRows.map((e) =>
+      applyCsvExtras(initUnitWeapons(createUnit(e.sideId, e.kind, e.lng, e.lat, e.name), UNIT_CATALOG[e.kind].defaultLoadout), e));
+    // 與現有單位同名（多半是沒勾「取代」又匯入同一份檔案）→ 提醒，仍匯入
+    const existingNames = new Set(Object.values(scenarioStore.getState().units).filter((u) => u.hpCurrent > 0).map((u) => u.callsign));
+    const dupes = units.filter((u) => existingNames.has(u.callsign)).length;
     scenarioStore.addUnits(units);
     const blocks = roadblockStore.addMany(blockRows.map((e) => ({ lng: e.lng, lat: e.lat, label: e.name })));
 
@@ -81,8 +88,11 @@ export function UnitCsvPanel() {
 
     const parts = [`已匯入 ${units.length} 個單位`];
     if (blocks.length) parts.push(`${blocks.length} 個道路阻絕`);
-    if (replace) parts.push(`（已取代原有 ${prevUnits.length} 個單位）`);
-    setResult({ ok: parts.join("、") + "。Ctrl+Z 可整批復原", errors: parsed.errors, warnings: parsed.warnings });
+    const replaced = replace ? `（已取代原有 ${prevUnits.length} 個單位）` : "";
+    const warnings = dupes > 0
+      ? [{ line: 0, message: `${dupes} 個單位與場景中現有單位同名（要整批換掉請勾「匯入時取代」）`, messageEn: `${dupes} units share a name with existing units` }, ...parsed.warnings]
+      : parsed.warnings;
+    setResult({ ok: parts.join("、") + replaced + "。Ctrl+Z 可整批復原", errors: parsed.errors, warnings });
   };
 
   const btn: React.CSSProperties = {
@@ -113,6 +123,7 @@ export function UnitCsvPanel() {
       </label>
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.5 }}>
         欄位：單位, 陣營, 類型, 緯度, 經度（度分秒，例 24°09′30″N）。沒有陣營欄 = 上方選的陣營；類型填「道路阻絕」= 設置阻絕。
+        選填：彈藥（雄風二型 3/4）、後勤（AST / FLST 庫存）、說明 —— 匯出檔都有，可直接改了再匯入。
       </div>
       {result && (
         <div data-testid="csv-result" style={{
@@ -130,7 +141,8 @@ export function UnitCsvPanel() {
           )}
           {result.warnings.length > 0 && (
             <div style={{ color: "#fcd34d", marginTop: 4 }}>
-              {result.warnings.slice(0, 20).map((e, i) => <div key={i}>· 第 {e.line} 列：{e.message}</div>)}
+              {result.warnings.slice(0, 20).map((e, i) => <div key={i}>· {e.line > 0 ? `第 ${e.line} 列：` : ""}{e.message}</div>)}
+              {result.warnings.length > 20 && <div>…另 {result.warnings.length - 20} 項</div>}
             </div>
           )}
         </div>

@@ -19,6 +19,8 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el) return false;
   const tag = el.tagName;
+  // 勾選框 / 按鈕型 input 不吃文字：例如勾完「匯入時取代」再匯入 CSV，Ctrl+Z 仍要能整批復原
+  if (tag === "INPUT" && /^(checkbox|radio|button|submit|reset|file)$/i.test((el as HTMLInputElement).type)) return false;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
 

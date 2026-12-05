@@ -12,12 +12,11 @@ import { UNIT_CATALOG } from "../catalog/units";
 import { kindLabel } from "../catalog/sideCatalog";
 import { formatDms } from "../search/dms";
 import { formatSimClock } from "../sim/schedule";
+import { csvCell } from "./csvCell";
 
 export const SCHEDULE_CSV_HEADER = ["單位名稱", "類型", "陣營", "項次", "到達時間", "地點", "緯度", "經度", "狀態", "實際到達"];
 
-function cell(v: string): string {
-  return /[",\r\n]/.test(v) || /^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
+const cell = (v: string) => csvCell(v);
 
 export function formatScheduleCsv(
   units: readonly Unit[],

@@ -18,6 +18,7 @@ import type { SideId, SimulationState, Unit, UnitKind, WeaponMagazine } from "..
 import { astStockKey, depotParams, isAstServed } from "./depotLogistics";
 import { haversineKm } from "./geo";
 import { formatSimClock } from "./schedule";
+import { csvCell } from "../io/csvCell";
 
 export type AmmoClass = "hf2" | "hf3" | "other";
 export const AMMO_CLASSES: readonly AmmoClass[] = ["hf2", "hf3", "other"];
@@ -154,10 +155,7 @@ export function showOtherRow(s: AmmoStats): boolean {
 }
 
 // ── CSV ────────────────────────────────────────────────────
-function cell(v: string | number): string {
-  const t = String(v);
-  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-}
+const cell = (v: string | number) => csvCell(v);
 const f = (n: number) => Math.floor(n + 1e-6);
 
 export function formatAmmoStatsCsv(s: AmmoStats, sideName: string, nowSimSec: number): string {

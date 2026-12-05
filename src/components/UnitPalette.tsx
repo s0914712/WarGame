@@ -8,7 +8,7 @@
  * - [💾 Export]：當前場景下載為 JSON
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus } from "lucide-react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -18,8 +18,17 @@ import { netStore } from "../wargame/net/netStore";
 import { roadblockStore } from "../wargame/editor/roadblockStore";
 import { RoadblockControls } from "./wargame/RoadblockControls";
 import { UnitCsvPanel } from "./wargame/UnitCsvPanel";
+import { parseScenarioJson } from "../wargame/io/scenarioJson";
+import { wargameClock } from "../wargame/clock";
+import { undoStore } from "../wargame/editor/undoStore";
 
 function isMultiplayer() { return netStore.isMultiplayer(); }
+
+/** 匯入場景後請 WargameApp 把鏡頭飛到場景相機（palette 拿不到 map 實例） */
+export const CAMERA_REQUEST_EVENT = "wargame:camera-request";
+function flyToCamera(camera: { center: [number, number]; zoom: number; pitch: number; bearing: number }) {
+  window.dispatchEvent(new CustomEvent(CAMERA_REQUEST_EVENT, { detail: camera }));
+}
 
 interface Snapshot {
   mode: string;
@@ -170,14 +179,38 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
   const toggleMin = () => setSize((prev) => { const next = { ...prev, min: !prev.min }; writeSize(next); return next; });
 
   const handleExport = () => {
-    const json = scenarioStore.exportScenarioJson();
+    const json = scenarioStore.exportScenarioJson(roadblockStore.getBlocks());
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `wargame-scenario-${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // 匯入場景 JSON（「匯出場景 JSON」的檔案、或手寫場景檔）→ 取代目前場景，留在 Plan Mode 繼續編輯
+  const jsonRef = useRef<HTMLInputElement>(null);
+  const [jsonMsg, setJsonMsg] = useState<{ ok: boolean; text: string; warnings: string[] } | null>(null);
+  const handleImport = async (file: File | undefined) => {
+    if (!file) return;
+    const parsed = parseScenarioJson(await file.text());
+    if ("error" in parsed) { setJsonMsg({ ok: false, text: parsed.error, warnings: [] }); return; }
+    const cur = Object.keys(scenarioStore.getState().units).length;
+    if (cur > 0 && !window.confirm(`匯入「${parsed.scenario.displayName}」會取代目前場景（${cur} 個單位，無法復原）。確定？`)) return;
+    wargameClock.pause();
+    wargameClock.reset();
+    scenarioStore.loadScenario(parsed.scenario);
+    undoStore.clear();
+    roadblockStore.clear();
+    if (parsed.roadblocks.length) roadblockStore.addMany(parsed.roadblocks);
+    editorStore.enterPlaceMode();
+    flyToCamera(parsed.scenario.camera);
+    setJsonMsg({
+      ok: true,
+      text: `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}`,
+      warnings: parsed.warnings,
+    });
   };
 
   if (!embedded && !isPlanning && hideLauncher) return null;
@@ -347,9 +380,24 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
           <div style={{ fontSize: 16, color: "#94a3b8" }}>
             目前場景：{s.unitCount} 個單位
           </div>
-          <button onClick={handleExport} className="wg-btn" style={secondaryBtn}>
-            <Download size={12} /> 匯出場景 JSON
-          </button>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button onClick={handleExport} className="wg-btn" style={{ ...secondaryBtn, flex: 1, padding: "8px 6px", fontSize: 14, whiteSpace: "nowrap" }} data-testid="scenario-json-export">
+              <Download size={12} /> 匯出場景 JSON
+            </button>
+            <button onClick={() => jsonRef.current?.click()} className="wg-btn" style={{ ...secondaryBtn, flex: 1, padding: "8px 6px", fontSize: 14, whiteSpace: "nowrap" }} data-testid="scenario-json-import"
+              title="載入「匯出場景 JSON」存的檔案（取代目前場景）">
+              <Upload size={12} /> 匯入場景 JSON
+            </button>
+            <input ref={jsonRef} type="file" accept=".json,application/json" style={{ display: "none" }}
+              onChange={(e) => { void handleImport(e.target.files?.[0]); e.target.value = ""; }} />
+          </div>
+          {jsonMsg && (
+            <div data-testid="scenario-json-result" style={{ fontSize: 13, lineHeight: 1.5, color: jsonMsg.ok ? "#86efac" : "#fca5a5" }}>
+              {jsonMsg.text}
+              {jsonMsg.warnings.slice(0, 10).map((w, i) => <div key={i} style={{ color: "#fcd34d" }}>· {w}</div>)}
+              {jsonMsg.warnings.length > 10 && <div style={{ color: "#fcd34d" }}>…另 {jsonMsg.warnings.length - 10} 項</div>}
+            </div>
+          )}
         </div>
         {!embedded && (
           <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>拖拉右下角可縮放面板 ⤡</div>

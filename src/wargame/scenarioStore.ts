@@ -17,6 +17,7 @@ import { buildInitialState } from "./sim/initState";
 import { EMPTY_SCENARIO } from "./scenarios/empty";
 import { UNIT_CATALOG } from "./catalog/units";
 import { initUnitWeapons } from "./catalog/weapons";
+import { formatScenarioJson } from "./io/scenarioJson";
 
 type Listener = () => void;
 
@@ -215,14 +216,9 @@ export const scenarioStore = {
     notify();
   },
 
-  /** Plan Mode：把當前 units / sides / camera export 成 Scenario JSON */
-  exportScenarioJson(): string {
-    const s = state.scenario;
-    const exported = {
-      ...s,
-      units: Object.values(state.units),
-    };
-    return JSON.stringify(exported, null, 2);
+  /** Plan Mode：把當前 units / sides / camera（+ 道路阻絕）export 成 Scenario JSON（格式見 io/scenarioJson.ts） */
+  exportScenarioJson(roadblocks: readonly import("./io/scenarioJson").ScenarioJsonRoadblock[] = []): string {
+    return formatScenarioJson(state, roadblocks);
   },
 
   subscribe(cb: Listener): () => void {

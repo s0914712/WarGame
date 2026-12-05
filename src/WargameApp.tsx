@@ -5,7 +5,7 @@ import "./wargame/styles.css";
 import { LLMPanel } from "./components/LLMPanel";
 import { CinemaControls } from "./components/CinemaControls";
 import { BattleStatsHud } from "./components/BattleStatsHud";
-import { UnitPalette } from "./components/UnitPalette";
+import { UnitPalette, CAMERA_REQUEST_EVENT } from "./components/UnitPalette";
 import { SearchPlannerPanel } from "./components/SearchPlannerPanel";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
 import { attachDrawLayer, drawStore } from "./map/drawTool";
@@ -480,6 +480,16 @@ export default function WargameApp() {
       ? { top: TOP_BAR_HEIGHT, bottom: consoleH, left: 0, right: 0 }
       : { top: 0, bottom: 0, left: 0, right: 0 });
   }, [desktopChrome, consoleH, mapReady]);
+
+  // 沒拿到 map 的元件（Plan Mode「匯入場景 JSON」）要求移動鏡頭
+  useEffect(() => {
+    const onCam = (e: Event) => {
+      const c = (e as CustomEvent<{ center: [number, number]; zoom: number; pitch: number; bearing: number }>).detail;
+      if (c) mapRef.current?.flyTo({ center: c.center, zoom: c.zoom, pitch: c.pitch, bearing: c.bearing, duration: 1200 });
+    };
+    window.addEventListener(CAMERA_REQUEST_EVENT, onCam);
+    return () => window.removeEventListener(CAMERA_REQUEST_EVENT, onCam);
+  }, []);
 
   // 處理底圖切換：detach → setStyle → 等 load 事件 → re-mount。
   // 以「已套用的底圖 id」判斷是否真的要換：mapReady 首次變 true 也會觸發此 effect，

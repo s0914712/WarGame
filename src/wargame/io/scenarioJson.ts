@@ -1,0 +1,134 @@
+/**
+ * 場景 JSON 匯出 / 匯入 — 純函式（零 browser 依賴）。
+ *
+ * 匯出（Plan Mode「匯出場景 JSON」）：Scenario 原欄位 + 目前所有單位（含彈艙 / AST·FLST 庫存 / 行程表 / 改名）
+ *   + roadblocks（道路阻絕，選填欄位）。
+ * 匯入（「匯入場景 JSON」）：寬鬆檢查並補預設值 —— 手寫或舊版檔缺欄位也能載入：
+ *   - 缺 sides → 用空白場景的陣營；缺 camera → 以單位範圍中心；缺時間 / 勝負條件 → 預設值
+ *   - 單位缺 core / extensions / 彈艙 → 依類型預設；未知類型 / 未知陣營 / 座標壞掉 → 略過並列出
+ *   - 重複 id → 改新 id；偵測狀態（detectedBy / 計時）一律清空（匯出當下的接觸不該帶進新局）
+ *   - 回放檔（wargame-replay-v1）→ 明確告知用「回放 → 載入」
+ */
+import type { LngLat, Scenario, SimulationState, Unit } from "../types";
+import { UNIT_CATALOG } from "../catalog/units";
+import { createUnit } from "../editor/unitFactory";
+import { EMPTY_SCENARIO } from "../scenarios/empty";
+
+export interface ScenarioJsonRoadblock { lng: number; lat: number; label?: string; radiusM?: number }
+
+export interface ScenarioJsonImport {
+  scenario: Scenario;
+  roadblocks: ScenarioJsonRoadblock[];
+  /** 略過 / 修正的項目（中文） */
+  warnings: string[];
+}
+
+export function formatScenarioJson(state: SimulationState, roadblocks: readonly ScenarioJsonRoadblock[] = []): string {
+  const exported = {
+    ...state.scenario,
+    units: Object.values(state.units).filter((u) => u.hpCurrent > 0),
+    ...(roadblocks.length
+      ? { roadblocks: roadblocks.map((b) => ({ lng: b.lng, lat: b.lat, ...(b.label ? { label: b.label } : {}), ...(b.radiusM ? { radiusM: b.radiusM } : {}) })) }
+      : {}),
+  };
+  return JSON.stringify(exported, null, 2);
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+export function parseScenarioJson(text: string): ScenarioJsonImport | { error: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.replace(/^﻿/, ""));
+  } catch {
+    return { error: "不是有效的 JSON 檔" };
+  }
+  if (!isObj(raw)) return { error: "檔案內容不是場景物件" };
+  if (raw.version === "wargame-replay-v1") return { error: "這是回放檔，請用頂部選單的「回放 → 載入」開啟" };
+  if (!Array.isArray(raw.units)) return { error: "找不到 units（單位清單），不是兵推場景檔" };
+
+  const warnings: string[] = [];
+  const sides = Array.isArray(raw.sides) && raw.sides.length > 0 && raw.sides.every((s) => isObj(s) && typeof s.id === "string" && s.id)
+    ? (raw.sides as Scenario["sides"])
+    : (warnings.push("缺少陣營設定，改用預設陣營（國軍 / 解放軍）"), EMPTY_SCENARIO.sides);
+  const sideIds = new Set(sides.map((s) => s.id));
+
+  const units: Unit[] = [];
+  const seen = new Set<string>();
+  let skippedDead = 0;
+  raw.units.forEach((r, i) => {
+    const tag = isObj(r) && typeof r.callsign === "string" ? r.callsign : `第 ${i + 1} 個單位`;
+    if (!isObj(r)) { warnings.push(`${tag}：格式錯誤，略過`); return; }
+    const kind = r.kind as Unit["kind"];
+    if (typeof kind !== "string" || !UNIT_CATALOG[kind]) { warnings.push(`${tag}：未知類型「${String(r.kind)}」，略過`); return; }
+    const sideId = r.sideId as Unit["sideId"];
+    if (typeof sideId !== "string" || !sideIds.has(sideId)) { warnings.push(`${tag}：未知陣營「${String(r.sideId)}」，略過`); return; }
+    const pos = isObj(r.position) ? r.position : {};
+    if (!fin(pos.lng) || !fin(pos.lat) || Math.abs(pos.lat) > 90 || Math.abs(pos.lng) > 180) { warnings.push(`${tag}：座標無效，略過`); return; }
+    const base = createUnit(sideId, kind, pos.lng, pos.lat, typeof r.callsign === "string" ? r.callsign : undefined);
+    const u: Unit = {
+      ...base,
+      ...(r as Partial<Unit>),
+      position: { ...base.position, ...(pos as Partial<Unit["position"]>) },
+      core: { ...base.core, ...(isObj(r.core) ? (r.core as Partial<Unit["core"]>) : {}) },
+      extensions: { ...base.extensions, ...(isObj(r.extensions) ? (r.extensions as Unit["extensions"]) : {}) },
+      waypoints: Array.isArray(r.waypoints) ? (r.waypoints as LngLat[]).filter((w) => Array.isArray(w) && fin(w[0]) && fin(w[1])) : [],
+      detectedBy: {},
+    };
+    delete u.detectionTimers;
+    delete u.contactQuality;
+    // 彈艙格式壞掉 → 交給 initUnitWeapons 依類型重建
+    if (u.weapons !== undefined && (!Array.isArray(u.weapons) || u.weapons.some((w) => !isObj(w) || typeof w.weaponId !== "string" || !fin(w.ammoMax) || !fin(w.ammoCurrent)))) {
+      warnings.push(`${tag}：彈艙格式錯誤，改用預設掛載`);
+      delete u.weapons;
+      u.ammoMax = base.ammoMax; u.ammoCurrent = base.ammoCurrent;
+    }
+    if (!fin(u.hpCurrent)) u.hpCurrent = u.core.hpMax;
+    if (u.hpCurrent <= 0) { skippedDead++; return; }
+    if (typeof u.id !== "string" || !u.id || seen.has(u.id)) {
+      if (typeof u.id === "string" && u.id) warnings.push(`${tag}：id「${u.id}」重複，改為 ${base.id}`);
+      u.id = base.id;
+    }
+    seen.add(u.id);
+    units.push(u);
+  });
+  if (skippedDead) warnings.push(`${skippedDead} 個已被擊毀的單位未載入`);
+
+  const cam = isObj(raw.camera) ? raw.camera : null;
+  let camera: Scenario["camera"];
+  if (cam && Array.isArray(cam.center) && fin(cam.center[0]) && fin(cam.center[1]) && fin(cam.zoom)) {
+    camera = { center: [cam.center[0], cam.center[1]], zoom: cam.zoom, pitch: fin(cam.pitch) ? cam.pitch : 0, bearing: fin(cam.bearing) ? cam.bearing : 0 };
+  } else if (units.length) {
+    const lngs = units.map((u) => u.position.lng), lats = units.map((u) => u.position.lat);
+    camera = { ...EMPTY_SCENARIO.camera, center: [(Math.min(...lngs) + Math.max(...lngs)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2] };
+  } else {
+    camera = EMPTY_SCENARIO.camera;
+  }
+
+  const scenario: Scenario = {
+    ...(raw as Partial<Scenario>),
+    id: typeof raw.id === "string" && raw.id ? raw.id : `imported_${Date.now()}`,
+    displayName: typeof raw.displayName === "string" && raw.displayName ? raw.displayName : "匯入的場景",
+    briefing: typeof raw.briefing === "string" || (isObj(raw.briefing) && typeof raw.briefing.zh === "string")
+      ? (raw.briefing as Scenario["briefing"]) : "",
+    startSimTimeSec: fin(raw.startSimTimeSec) && raw.startSimTimeSec >= 0 ? raw.startSimTimeSec : 0,
+    durationSec: fin(raw.durationSec) && raw.durationSec > 0 ? raw.durationSec : EMPTY_SCENARIO.durationSec,
+    sides,
+    units,
+    pendingCommands: Array.isArray(raw.pendingCommands) ? (raw.pendingCommands as Scenario["pendingCommands"]) : [],
+    camera,
+    victoryConditions: Array.isArray(raw.victoryConditions) ? (raw.victoryConditions as Scenario["victoryConditions"]) : [],
+  };
+  delete (scenario as { roadblocks?: unknown }).roadblocks;
+
+  const roadblocks: ScenarioJsonRoadblock[] = [];
+  if (Array.isArray(raw.roadblocks)) {
+    for (const b of raw.roadblocks) {
+      if (isObj(b) && fin(b.lng) && fin(b.lat)) {
+        roadblocks.push({ lng: b.lng, lat: b.lat, ...(typeof b.label === "string" ? { label: b.label } : {}), ...(fin(b.radiusM) && b.radiusM > 0 ? { radiusM: b.radiusM } : {}) });
+      } else warnings.push("一個道路阻絕座標無效，略過");
+    }
+  }
+  return { scenario, roadblocks, warnings };
+}
