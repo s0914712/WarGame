@@ -5,9 +5,7 @@
  */
 import type { Scenario } from "../types";
 import { STRAIT_2030 } from "./strait_2030";
-import { KINMEN_2027 } from "./kinmen_2027";
-import { PRATAS_AIR_RAID } from "./pratas_air_raid";
-import { CSG_DEFENSE_2032 } from "./csg_defense_2032";
+import { NORTH_COAST_2030 } from "./north_coast_2030";
 import { BASHI_BLOCKADE_2030 } from "./bashi_blockade_2030";
 import { AMMO_TEST_2030 } from "./ammo_test_2030";
 import { INVASION_H_HOUR_2030 } from "./invasion_h_hour_2030";
@@ -30,19 +28,9 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
     tags: ["ROC", "PLA"],
   },
   {
-    scenario: KINMEN_2027,
-    shortDescription: "金門近距防衛 · ~15 單位 · 30 分鐘",
-    tags: ["ROC", "PLA", "近距"],
-  },
-  {
-    scenario: PRATAS_AIR_RAID,
-    shortDescription: "東沙空襲 · 純空戰 · 30 分鐘",
-    tags: ["ROC", "PLA", "空戰"],
-  },
-  {
-    scenario: CSG_DEFENSE_2032,
-    shortDescription: "美軍航母戰鬥群護台 · 含 DF-26 ASBM 威脅 · 60 分鐘",
-    tags: ["ROC", "USN", "PLA", "聯合"],
+    scenario: NORTH_COAST_2030,
+    shortDescription: "北部沿岸防衛 · 岸置飛彈車 18 + 雷達車 5 vs 登陸艦 20 / 054A 30 / 052D 10 · 120 分鐘",
+    tags: ["ROC", "PLA", "岸防", "登島"],
   },
   {
     scenario: BASHI_BLOCKADE_2030,

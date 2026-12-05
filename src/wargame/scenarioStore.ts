@@ -133,6 +133,17 @@ export const scenarioStore = {
     notify();
   },
 
+  /** 重新命名（呼號）。回傳舊名；空字串 / 無變化 → null */
+  renameUnit(unitId: UnitId, callsign: string): string | null {
+    const unit = state.units[unitId];
+    const name = callsign.trim();
+    if (!unit || !name || unit.callsign === name) return null;
+    const prev = unit.callsign;
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, callsign: name } } };
+    notify();
+    return prev;
+  },
+
   /** 調整單位 extension（AST / FLST 庫存與參數；UnitEditorPanel 用） */
   updateUnitExtension(unitId: UnitId, key: import("./types").ExtensionKey, value: number | string): void {
     const unit = state.units[unitId];

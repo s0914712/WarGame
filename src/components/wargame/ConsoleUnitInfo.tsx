@@ -8,7 +8,7 @@
  * - 「屬性」鈕（單人）：在控制台上方彈出 5 個屬性 slider
  */
 import { useState, useSyncExternalStore } from "react";
-import { SlidersHorizontal, X, MousePointerClick, Trash2 } from "lucide-react";
+import { SlidersHorizontal, X, MousePointerClick, Trash2, CalendarClock, Pencil } from "lucide-react";
 import type { RoeMode } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
@@ -29,6 +29,8 @@ import {
   CONTACT_LABEL, CONTACT_QUALITY_LABEL, CONTACT_QUALITY_COLOR,
 } from "../UnitEditorPanel";
 import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
+import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
+import { formatSimClock } from "../../wargame/sim/schedule";
 
 const ROE_SHORT: Record<RoeMode, { label: string; color: string }> = {
   weapons_free: { label: "自由接戰", color: "#fca5a5" },
@@ -58,7 +60,7 @@ function liveSig(): string {
   const pov = viewStore.getActiveSideId();
   const geo = pov && u.sideId !== pov ? contactGeometry(u, pov) : null;
   const g = geo ? `${Math.round(geo.nearest?.distKm ?? -1)}|${geo.inRange}` : "";
-  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}`;
+  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.schedule?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
 }
 
 interface ContactGeometry {
@@ -138,6 +140,19 @@ export function ConsoleUnitInfo() {
           <span style={{ fontSize: 13, padding: "2px 8px", borderRadius: 4, border: `1px solid ${ROE_SHORT[roe].color}66`, color: ROE_SHORT[roe].color, whiteSpace: "nowrap" }}>
             ROE · {ROE_SHORT[roe].label}
           </span>
+        )}
+        {isOwn && !destroyed && cat.domain === "land" && (
+          <>
+            <button className="wg-btn" data-testid="unit-schedule-btn" title={lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵"}
+              style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4 }}
+              onClick={() => unitMenuStore.openDialog("schedule", unit.id)}>
+              <CalendarClock size={14} />{unit.schedule?.length ? ` ${unit.schedule.length}` : ""}
+            </button>
+            <button className="wg-btn" data-testid="unit-rename-btn" title={lang === "en" ? "Rename" : "重新命名"} style={iconBtn(false)}
+              onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
+              <Pencil size={14} />
+            </button>
+          </>
         )}
         {canEditAttrs && (
           <button className="wg-btn" onClick={() => setAttrOpen((o) => !o)} title="調整單位屬性（沙盒）"
@@ -222,6 +237,7 @@ export function ConsoleUnitInfo() {
                 )}
                 {unit.activeSonar && <Chip k="主動聲納" v="ON·曝露" color="#7dd3fc" />}
                 <LogisticsChips unit={unit} />
+                <NextStopChip unit={unit} />
               </div>
               {cat.domain === "subsurface" && <DepthRow unitId={unit.id} />}
             </div>
@@ -353,7 +369,7 @@ function EmptyHint() {
       <MousePointerClick size={34} color="#475569" style={{ flexShrink: 0 }} />
       <div style={{ lineHeight: 1.8 }}>
         <div style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>未選擇單位</div>
-        <div><b style={{ color: "#e2e8f0" }}>左鍵</b> 點符號選取 · <b style={{ color: "#e2e8f0" }}>右鍵</b> 地圖移動 / 敵方攻擊 · <b style={{ color: "#e2e8f0" }}>Shift＋右鍵</b> 排隊航點</div>
+        <div><b style={{ color: "#e2e8f0" }}>左鍵</b> 點符號選取 · <b style={{ color: "#e2e8f0" }}>右鍵</b> 地圖移動 / 敵方攻擊 · <b style={{ color: "#e2e8f0" }}>Shift＋右鍵</b> 排隊航點 · <b style={{ color: "#e2e8f0" }}>右鍵己方地面單位</b> 行程表 / 重新命名</div>
         <div><b style={{ color: "#e2e8f0" }}>Tab</b> 輪選己方單位 · <b style={{ color: "#e2e8f0" }}>Space</b> 暫停 · <b style={{ color: "#e2e8f0" }}>1–4</b> 速率 · 指令卡字母即快捷鍵</div>
       </div>
     </div>
@@ -474,6 +490,13 @@ const chipBtn: React.CSSProperties = {
   border: "1px solid rgba(148,163,184,0.3)", background: "rgba(148,163,184,0.12)", color: "#cbd5e1",
   fontFamily: "ui-monospace, monospace",
 };
+
+function NextStopChip({ unit }: { unit: Unit }) {
+  const next = unit.schedule?.find((s) => s.reachedSimSec === undefined);
+  if (!unit.schedule?.length) return null;
+  if (!next) return <Chip k="行程" v="✓ 全部到達" color="#86efac" />;
+  return <Chip k="下一站" v={`#${next.seq}${next.name ? " " + next.name : ""} · ${formatSimClock(next.arriveSimSec)}`} color="#fdba74" />;
+}
 
 function iconBtn(active: boolean): React.CSSProperties {
   return {

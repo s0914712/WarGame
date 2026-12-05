@@ -73,6 +73,7 @@
 |---|---|
 | `empty.ts` | Phase 1 預設空場景 |
 | `strait_2030.ts` | 台海中線對峙 ~35 單位 |
+| `north_coast_2030.ts` | 北部沿岸防衛：國軍岸置飛彈車 18（北部 12 / 新竹 4 / 宜蘭 2）+ 雷達車 5 vs 登陸艦 20 / 054A 30 / 052D 10 |
 
 未來加場景：新 `.ts` 檔，匯出 `Scenario` 物件即可被 ScenarioPicker 載入。
 
@@ -427,3 +428,14 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - 顯示：`src/map/wargameConvoyLayer.ts` 卡車圖示（陣營色 SDF）+ 剩餘路線虛線 + 標籤（車號 → 目標、去程距離 / ETA、卸載倒數、回程、貨量）+ 後勤點半徑虛線圓；戰爭迷霧下只看得到己方。底部控制台 chip（庫存、出勤車數、每輛車狀態 / 服務對象的糧食輕彈藥與來車）；「屬性」彈出層有庫存 / 參數 slider（`components/wargame/LogisticsSection.tsx`）。
 - **054A（`frigate`）**：解放軍限定（`sideCatalog` 紅方「054A 護衛艦」）。27 kn、HHQ-16 ×32（50 km）、YJ-83 ×8（180 km）、730 近迫、魚雷 ×6、拖曳 / 變深聲納（`createUnit` 設 `hasTowedArray`）。CSV「054A / 護衛艦 / 江凱」→ frigate；國軍寫「護衛艦」會改歸一般水面艦。
 - **Plan Mode 面板**：單位分四個分頁（艦船 / 地面單位 / 無人機 / 航空器 — 戰機 / 預警機等不屬於前三類，另成一類），換分頁自動改選該頁第一種。桌面版右下角拖拉縮放（CSS `resize: both`，寬高記 localStorage `wargame.paletteSize.v1`）、標題列「－」摺疊。
+
+### 8.5 地面單位行程表（右鍵）/ 重新命名 / 行程表 CSV
+
+- **右鍵選單**：地圖上對「可控制的己方地面單位」按右鍵（檢視 / Plan Mode 皆可，不需先選取）→「行程表…」/「重新命名…」（`components/wargame/UnitContextMenu.tsx`、狀態 `wargame/editor/unitMenuStore.ts`）。觸控裝置：底部控制台標題列 📅 / ✏ 按鈕、行動版單位面板「行程表 / 重新命名」。
+- **行程表**（`ScheduleDialog.tsx`）：每列 項次 / 到達時間（兵推時鐘 `T+HH:MM`，也收 `1:30`、`45`（分）、`1h30m`）/ 地點名稱 / 座標（60 進位或十進位，📍 地圖選點 — 選點時對話框縮成一條提示）。預覽直線距離與所需速度，超過最高速標「會延誤」。
+  - 套用 → `editorStore.applySchedule`：依項次排序，每段用 `expandLeg` 展開（地面沿道路、避開阻絕；艦艇繞陸），段尾必為站點；送 `set_waypoints { schedule }`。
+  - 引擎 `sim/schedule.ts` `applySchedule()`（tick 移動前）：對下一個未到站點算「剩餘路徑距離 ÷ 剩餘時間」設速度（1 kn ~ 最高速，遲到全速），到站（0.5 km 內）記 `reachedSimSec`；全部到站且無航點 → 停車。
+  - `set_waypoints` 的 `schedule`：`undefined` = 若所有未到站點仍在新航線上則保留（道路阻絕自動改道），否則清除；`null` = 清除。手動改航線即放棄行程。Ctrl+Z 復原含行程。
+  - 地圖：`map/wargameScheduleLayer.ts` 編號圓點 + 「呼號 #項次 地點 / T+HH:MM ✓」+ 單位→各站虛線；編輯中草稿為橘色。
+- **重新命名**：改 `callsign`（`scenarioStore.renameUnit`），Ctrl+Z 可復原。多人連線 client 端不開放（會被主持人快照覆蓋）。
+- **行程表 CSV**：☰ 選單「匯出行程表 CSV」（行動版：設定 → 行程表）→ `wargame-schedule-*.csv`，`io/scheduleCsv.ts` 純函式。欄位：單位名稱, 類型, 陣營, 項次, 到達時間, 地點, 緯度, 經度（60 進位）, 狀態（已到達 / 延誤 / 前往中）, 實際到達。無行程的單位一列「目前位置」。戰爭迷霧 + 觀點陣營時只匯出己方。

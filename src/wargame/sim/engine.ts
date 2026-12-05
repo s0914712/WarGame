@@ -20,6 +20,7 @@ import { COMBAT_RULES_V1 } from "./rules/v1";
 import { checkVictory } from "./victory";
 import { runReplenishment } from "./replenishment";
 import { runDepotLogistics } from "./depotLogistics";
+import { applySchedule } from "./schedule";
 import { runRtb } from "./rtb";
 import { deriveSonarEnv } from "./acousticEnvironment";
 import type { SonarEnv } from "./sonar";
@@ -55,7 +56,8 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
   // 3. 移動
   const unitsAfterMove: Record<UnitId, Unit> = {};
   for (const u of Object.values(unitsAfterRtb)) {
-    unitsAfterMove[u.id] = adjustDepth(advanceUnit(u, dtSec), dtSec);
+    // 行程表：依到達時間調速（無行程 → 原樣）
+    unitsAfterMove[u.id] = adjustDepth(advanceUnit(applySchedule(u, state.simTimeSec), dtSec), dtSec);
   }
 
   // 4. 偵測（漸進狀態機 + A5 地形遮蔽/地平線 + E20 反潛聲納 + 聲標屏幕；emit detection 事件）

@@ -52,7 +52,7 @@ function inverseOf(cmd: Command): Command[] | null {
   const roe = u.roe ?? scenarioStore.getState().scenario.sides.find((s) => s.id === u.sideId)?.roe ?? "weapons_free";
   switch (cmd.kind) {
     case "set_waypoints":
-      return [{ ...base, id: id("wp"), kind: "set_waypoints", waypoints: u.waypoints }];
+      return [{ ...base, id: id("wp"), kind: "set_waypoints", waypoints: u.waypoints, schedule: u.schedule ?? null }];
     case "set_speed":
       return [{ ...base, id: id("spd"), kind: "set_speed", speedKnots: u.position.speedKnots }];
     case "hold":

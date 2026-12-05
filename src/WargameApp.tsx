@@ -37,6 +37,11 @@ import { HexToolbar } from "./components/wargame/HexToolbar";
 import { attachWargameRadarLayer } from "./map/wargameRadarLayer";
 import { attachWargameWrecksLayer } from "./map/wargameWrecksLayer";
 import { attachWargameConvoyLayer } from "./map/wargameConvoyLayer";
+import { attachWargameScheduleLayer } from "./map/wargameScheduleLayer";
+import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
+import { unitMenuStore } from "./wargame/editor/unitMenuStore";
+import { UNIT_CATALOG } from "./wargame/catalog/units";
+import { netStore } from "./wargame/net/netStore";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
 import { useCameraFollow } from "./hooks/useCameraFollow";
 import { useWargameHotkeys } from "./hooks/useWargameHotkeys";
@@ -256,6 +261,7 @@ export default function WargameApp() {
       attachWargameRouteLayer(map),
       attachWargameWrecksLayer(map),
       attachWargameConvoyLayer(map),     // FLST 補給車 + 後勤點範圍
+      attachWargameScheduleLayer(map),   // 地面單位行程表站點（項次 / 地點 / 到達時間）
       attachWargameSonobuoyLayer(map),
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）
@@ -341,6 +347,8 @@ export default function WargameApp() {
           searchPlannerStore.setLkpAt(e.lngLat.lng, e.lngLat.lat);
           return;
         }
+        // 行程表「地圖選點」：點擊 → 回填該項次的座標
+        if (unitMenuStore.deliverPick(e.lngLat.lng, e.lngLat.lat)) return;
         const mode = editorStore.getMode();
         if (mode === "planRoute") {
           editorStore.appendWaypoint(e.lngLat.lng, e.lngLat.lat);
@@ -385,6 +393,21 @@ export default function WargameApp() {
       map.on("contextmenu", (e) => {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
+        if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
+        // 右鍵點到己方地面單位 → 單位選單（行程表 / 重新命名）
+        if (editorStore.getMode() === "view" || editorStore.getMode() === "placeUnit") {
+          const hitId = unitAtPoint(map, e.point);
+          const hu = hitId ? scenarioStore.getState().units[hitId] : undefined;
+          const pov = handoffViewStore.getActiveSideId();
+          if (hu && hu.hpCurrent > 0 && UNIT_CATALOG[hu.kind].domain === "land"
+              && netStore.canControlSide(hu.sideId) && (!pov || pov === hu.sideId)) {
+            e.preventDefault();
+            const oe = e.originalEvent as MouseEvent;
+            scenarioStore.setSelectedUnitId(hu.id);
+            unitMenuStore.openMenu(hu.id, oe.clientX, oe.clientY);
+            return;
+          }
+        }
         if (editorStore.getMode() !== "view") return;   // 規劃 / 放置模式不攔右鍵
         if (searchPlannerStore.isMapClickMode()) return;
         const unitId = scenarioStore.getSelectedUnitId();
@@ -403,11 +426,12 @@ export default function WargameApp() {
         const canvas = map.getCanvas();
         const mode = editorStore.getMode();
         if (hexStore.getBrush()) { canvas.style.cursor = "crosshair"; return; }
-        const picking = searchPlannerStore.isMapClickMode();
+        const picking = searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking();
         canvas.style.cursor = (picking || mode === "planRoute" || mode === "placeUnit" || mode === "defineSonobuoyArea" || mode === "attackTarget") ? "crosshair" : "";
       };
       editorStore.subscribe(updateCursor);
       searchPlannerStore.subscribe(updateCursor);
+      unitMenuStore.subscribe(updateCursor);
       map.on("mouseenter", SYMBOL_LAYER_ID, () => {
         if (editorStore.getMode() === "view" && !hexStore.getBrush() && !drawStore.isCapturing() && !rulerStore.isActive()) map.getCanvas().style.cursor = "pointer";
       });
@@ -503,6 +527,7 @@ export default function WargameApp() {
       <PlayerRosterHUD isMobile={isMobile} top={isMobile ? undefined : TOP_BAR_HEIGHT + 12} />
       {/* LLM 面板：桌面 / 行動版共用（行動版由選單抽屜開啟），故移出 !demoMode 分支 */}
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
+      <UnitContextMenu />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
       {!demoMode && !llmOpen && (
         <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />

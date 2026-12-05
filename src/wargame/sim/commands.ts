@@ -7,6 +7,7 @@
 import type { Command, Sonobuoy, SimulationState, Unit, UnitId } from "../types";
 import { SUB_MAX_DEPTH_M } from "./sonar";
 import { planSonobuoyField, DEFAULT_MDR_KM, DEFAULT_LIFETIME_SEC } from "./sonobuoyField";
+import { keepSchedule } from "./schedule";
 
 interface CommandsResult {
   units: Record<UnitId, Unit>;
@@ -74,8 +75,12 @@ function buildSonobuoys(
 /** 單一指令套用到單位（undoStore 也用來推算「已排隊未套用」後的單位狀態） */
 export function applyOne(unit: Unit, cmd: Command): Unit {
   switch (cmd.kind) {
-    case "set_waypoints":
-      return { ...unit, waypoints: [...cmd.waypoints] };
+    case "set_waypoints": {
+      const schedule = cmd.schedule === undefined
+        ? keepSchedule(unit.schedule, cmd.waypoints)
+        : (cmd.schedule ?? undefined);
+      return { ...unit, waypoints: [...cmd.waypoints], schedule };
+    }
     case "set_speed":
       return { ...unit, position: { ...unit.position, speedKnots: cmd.speedKnots } };
     case "engage":

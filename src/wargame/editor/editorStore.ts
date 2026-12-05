@@ -11,7 +11,7 @@
  *   3. ✓ 確認 → editorStore.commit() → enqueueCommand 寫進 scenarioStore
  *   4. ✗ 取消 → editorStore.cancel() → 清空 pending
  */
-import type { LngLat, SideId, Unit, UnitId, UnitKind } from "../types";
+import type { LngLat, ScheduleStop, SideId, Unit, UnitId, UnitKind } from "../types";
 import { scenarioStore } from "../scenarioStore";
 import { viewStore } from "../viewStore";
 import { wargameClock } from "../clock";
@@ -330,6 +330,48 @@ export const editorStore = {
       const cruise = Math.max(1, Math.round(unit.core.speedKnots * 0.6));
       submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: cruise });
     }
+  },
+
+  /**
+   * 行程表（右鍵 → 行程表）：依項次展開各段（地面沿道路 / 艦艇繞陸），段尾 = 站點，
+   * 送出 set_waypoints + schedule；engine 依到達時間調速。stops 空陣列 = 清除行程並停車。
+   * 回傳無法沿路到達的項次（道路阻絕 / 無路）— 這些段落以直線補上站點。
+   */
+  applySchedule(unitId: UnitId, stops: ScheduleStop[]): { unreachable: number[] } {
+    const unit = scenarioStore.getState().units[unitId];
+    if (!unit || !netStore.canControlSide(unit.sideId)) return { unreachable: [] };
+    const simAtSec = wargameClock.getSimTime();
+    if (stops.length === 0) {
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints: [], schedule: null });
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: 0 });
+      return { unreachable: [] };
+    }
+    const sorted = [...stops].sort((a, b) => a.seq - b.seq);
+    const waypoints: LngLat[] = [];
+    const unreachable: number[] = [];
+    let from: LngLat = [unit.position.lng, unit.position.lat];
+    for (const st of sorted) {
+      if (st.reachedSimSec !== undefined) continue;   // 已到達的項次保留紀錄、不再前往
+      const to: LngLat = [st.lng, st.lat];
+      const leg = expandLeg(unit, from, to);
+      const last = leg[leg.length - 1];
+      waypoints.push(...leg);
+      if (!last || last[0] !== to[0] || last[1] !== to[1]) {
+        unreachable.push(st.seq);
+        waypoints.push(to);   // 站點必須是航線錨點 → 以直線補上
+      }
+      from = to;
+    }
+    const schedule = sorted.map((s) => ({
+      seq: s.seq, arriveSimSec: s.arriveSimSec, lng: s.lng, lat: s.lat,
+      ...(s.name ? { name: s.name } : {}),
+      ...(s.reachedSimSec !== undefined ? { reachedSimSec: s.reachedSimSec } : {}),
+    }));
+    submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints, schedule });
+    if (unit.position.speedKnots <= 0) {
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: Math.max(1, Math.round(unit.core.speedKnots * 0.6)) });
+    }
+    return { unreachable };
   },
 
   /**

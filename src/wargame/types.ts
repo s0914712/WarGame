@@ -304,6 +304,25 @@ export interface Unit {
    * 油料沿用 distanceTravelledKm。省略 = 滿載。見 sim/depotLogistics.ts。
    */
   sustain?: UnitSustain;
+  /**
+   * 行程表（右鍵 → 行程表）：依項次前往各地點、在指定 sim 時間到達。
+   * engine 每 tick 依「剩餘路程 ÷ 剩餘時間」調整速度（上限 core.speedKnots；逾時全速）。
+   * 各站座標同時是 waypoints 中的錨點；站點從航線消失 = 已到達（記 reachedSimSec）。見 sim/schedule.ts。
+   */
+  schedule?: ScheduleStop[];
+}
+
+export interface ScheduleStop {
+  /** 項次（1 起） */
+  seq: number;
+  /** 預定到達 sim sec（場景起算） */
+  arriveSimSec: number;
+  lng: number;
+  lat: number;
+  /** 地點名稱（自由文字） */
+  name?: string;
+  /** 實際到達 sim sec */
+  reachedSimSec?: number;
 }
 
 export interface UnitSustain {
@@ -339,6 +358,11 @@ export type Command =
   | {
       id: CommandId; unitId: UnitId; simAtSec: number; kind: "set_waypoints";
       waypoints: LngLat[];
+      /**
+       * 行程表：陣列 = 設定（各站須是 waypoints 中的點）；null = 清除；
+       * 省略 = 保留原行程（僅當未到站點都還在新航線上 — 如道路阻絕自動改道），否則清除。
+       */
+      schedule?: ScheduleStop[] | null;
       /** 預期完成時間（sim sec）— 超過則 engine 可選擇丟棄；v1 僅作為 UI 警告 */
       mustCompleteBySimSec?: number;
     }

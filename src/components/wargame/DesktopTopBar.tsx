@@ -15,6 +15,7 @@ import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { AutoRouteToggle } from "./AutoRouteToggle";
+import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ReplayPanel } from "../ReplayPanel";
 import { launchTutorial } from "../TutorialOverlay";
 import { scenarioStore } from "../../wargame/scenarioStore";
@@ -209,6 +210,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
             <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
             <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
           </div>
+          <div style={{ padding: "0 6px 8px" }}><ScheduleCsvButton onDone={() => setOpen(false)} /></div>
           {!multiplayer && (
             <>
               <MenuLabel icon={<Film size={13} />}>錄製 / 回放</MenuLabel>
