@@ -36,6 +36,7 @@ import { hexStore } from "./wargame/hex/hexStore";
 import { HexToolbar } from "./components/wargame/HexToolbar";
 import { attachWargameRadarLayer } from "./map/wargameRadarLayer";
 import { attachWargameWrecksLayer } from "./map/wargameWrecksLayer";
+import { attachWargameConvoyLayer } from "./map/wargameConvoyLayer";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
 import { useCameraFollow } from "./hooks/useCameraFollow";
 import { useWargameHotkeys } from "./hooks/useWargameHotkeys";
@@ -254,6 +255,7 @@ export default function WargameApp() {
       attachWargameRangeRings(map),
       attachWargameRouteLayer(map),
       attachWargameWrecksLayer(map),
+      attachWargameConvoyLayer(map),     // FLST 補給車 + 後勤點範圍
       attachWargameSonobuoyLayer(map),
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）

@@ -8,7 +8,7 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 22 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 25 種單位 / 戰鬥模擬 / LLM 介接
 - **`?mode=search`**：獨立無人機搜索規劃器 — IAMSAR 掃掠寬度 / POD / 蒙地卡羅 / 六大圖形（中英雙語）
 
 兵棋部分的完整文件見 [`WARGAME.md`](./WARGAME.md)（專案說明 / 模組地圖 / 架構 / 多方對戰 roadmap）。
@@ -119,6 +119,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **離線地圖資料包**（衛星 2016 CC BY + OSM 主要道路，~36 MB）：`build:offline` **之後**跑 `node scripts/offline/build-mapdata.mjs` → `dist-offline/WarGame-mapdata.wgmap`（vite 會清空 dist-offline）。隨身碟帶，app 內「載入地圖資料包…」選一次即存 IndexedDB。啟用沿道路 / 繞陸地自動路徑（`src/wargame/routing/*` 純函式）。見 `WARGAME.md` §8.1。
 - **道路阻絕 / 單位 CSV**（Plan Mode 面板）：阻絕讓地面自動路徑繞道、新阻絕自動改道在途單位；CSV 匯入匯出用 60 進位經緯度（`src/wargame/io/unitCsv.ts` 純函式）。見 `WARGAME.md` §8.2。
 - **搜索規劃步驟 4 派機試飛**：每條搜索航線自動產生 SRCH-NN 無人機沿航線飛（`src/wargame/search/searchLaunch.ts`）；獨立規劃器經 localStorage `wargame.searchHandoff.v1` + `?searchLaunch=1` 開新分頁交接到兵推。見 `WARGAME.md` §8.3。
+- **地面後勤 AST / FLST**：AST 彈藥補給點（飛彈庫存 0–500，半徑內地面飛彈單位自動裝填）、FLST 後勤整補點（糧食 / 輕彈藥 / 油料，派補給車 `state.convoys` 去整補飛彈車與雷達車）。引擎 `src/wargame/sim/depotLogistics.ts`、圖層 `src/map/wargameConvoyLayer.ts`。見 `WARGAME.md` §8.4。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 
 ## Wargame 資料模型守則

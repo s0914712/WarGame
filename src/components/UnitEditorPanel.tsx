@@ -25,6 +25,7 @@ import { validatePlan } from "../wargame/sim/validate";
 import { t, useLang } from "../wargame/i18n/lang";
 import { planSonobuoyField } from "../wargame/sim/sonobuoyField";
 import { unitHasTowedArray, SUB_MAX_DEPTH_M } from "../wargame/sim/sonar";
+import { LogisticsSection } from "./wargame/LogisticsSection";
 
 export const ROE_OPTIONS: { value: RoeMode; label: string }[] = [
   { value: "weapons_free", label: "自由接戰 (Free)" },
@@ -343,6 +344,9 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
           color="#fbbf24"
         />
       </div>
+
+      {/* 後勤：AST / FLST 庫存與參數、地面飛彈車 / 雷達車的糧食與輕彈藥（敵方單位不顯示） */}
+      {isOwnUnit && <LogisticsSection unit={targetUnit} locked={attrLocked} color={sideColor} />}
 
       {/* 滯空時數 / 作戰半徑 — 只有帶這些 extension 的單位（UAV）才顯示 */}
       {(enduranceHr !== undefined || commandRadiusKm !== undefined) && (

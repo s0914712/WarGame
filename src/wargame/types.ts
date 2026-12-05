@@ -26,7 +26,7 @@ export type SideId = "blue" | "red" | "neutral" | "us" | "japan";
 export type CommandId = string;
 export type LngLat = [number, number];
 
-// ── v4 catalog（22 種） ──────────────────────────────────
+// ── v4 catalog（25 種） ──────────────────────────────────
 export type UnitKind =
   | "missile_launcher" // 機動飛彈車（射程 70 浬 ≈ 129.6 km）
   | "drone"            // 無人機（偵察 / 攻擊）
@@ -49,7 +49,10 @@ export type UnitKind =
   | "mpa"              // 定翼反潛巡邏機（P-3C / P-8A / 運-8Q）
   | "bomber"           // 轟炸機（轟-6K / 轟-6J，掛載遠程反艦 / 對陸巡弋飛彈）
   | "missile_boat"     // 飛彈快艇 / 輕型巡邏艦（光華六號 / 沱江級 / 022 型）
-  | "mlrs";            // 多管火箭 / 戰術彈道飛彈車（HIMARS / 雷霆-2000 / PHL-16）
+  | "mlrs"             // 多管火箭 / 戰術彈道飛彈車（HIMARS / 雷霆-2000 / PHL-16）
+  | "frigate"          // 護衛艦 / 巡防艦（解放軍 054A 江凱 II）
+  | "ammo_depot"       // AST 彈藥補給點：固定點，範圍內地面飛彈單位補飛彈（扣庫存 stockMissiles）
+  | "logistics_depot"; // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
 export type Domain = "land" | "air" | "sea" | "subsurface";
 
 export interface UnitCatalogEntry {
@@ -122,7 +125,15 @@ export type ExtensionKey =
   | "costPerRound"
   | "pKillBase"
   | "endurance"
-  | "stealth";
+  | "stealth"
+  // 後勤點庫存 / 參數（AST / FLST；見 sim/depotLogistics.ts）
+  | "stockMissiles"        // AST 飛彈庫存（枚，0–500）
+  | "stockFood"            // FLST 糧食庫存（人日份）
+  | "stockLightAmmo"       // FLST 輕彈藥庫存（箱）
+  | "stockFuel"            // FLST 油料庫存（公升）
+  | "truckCount"           // FLST 補給車數
+  | "supplyRadiusKm"       // AST 裝填半徑 / FLST 派車服務半徑（km）
+  | "resupplyThresholdPct"; // FLST 派車門檻：任一項低於此百分比就派車（%）
 
 export type ExtensionAttributes = Partial<Record<ExtensionKey, number | string>>;
 
@@ -288,6 +299,39 @@ export interface Unit {
   targetDepthM?: number;
   /** 武器彈艙（B6，runtime）。loadScenario 時由 catalog.defaultLoadout 或合成初始化 */
   weapons?: WeaponMagazine[];
+  /**
+   * 地面飛彈車 / 雷達車的糧食與輕彈藥存量（0–1，基本攜行量的比例；FLST 補給車補回）。
+   * 油料沿用 distanceTravelledKm。省略 = 滿載。見 sim/depotLogistics.ts。
+   */
+  sustain?: UnitSustain;
+}
+
+export interface UnitSustain {
+  food: number;
+  lightAmmo: number;
+  /** 上次被補給車整補完成的 sim sec（冷卻：避免剛補完又派車） */
+  lastResupplySimSec?: number;
+}
+
+/** FLST 補給車（engine runtime；不是 Unit — 不可被選取 / 攻擊，只做後勤視覺化與結算） */
+export interface SupplyConvoy {
+  id: string;
+  depotId: UnitId;
+  sideId: SideId;
+  targetId: UnitId;
+  /** 車序號（1..truckCount），標籤用 */
+  truckNo: number;
+  phase: "outbound" | "unloading" | "return";
+  position: LngLat;
+  /** 道路航點（不含目前位置；走完再直奔終點）。省略 = 直線 */
+  path?: LngLat[];
+  headingDeg: number;
+  speedKnots: number;
+  /** 載貨（出發時已從 FLST 庫存扣除；目標毀損 → 原車載回、回庫） */
+  cargo: { food: number; lightAmmo: number; fuel: number };
+  /** 卸載完成的 sim sec（phase = unloading 時有效） */
+  unloadDoneSimSec?: number;
+  dispatchedSimSec: number;
 }
 
 // ── commands ─────────────────────────────────────────────
@@ -564,5 +608,7 @@ export interface SimulationState {
    * 不在區域內 → null。達到 forSec 即勝。
    */
   holdProgress: Record<number, number | null>;
+  /** FLST 補給車（後勤視覺化）；省略 = 無 */
+  convoys?: SupplyConvoy[];
   outcome: { winner: SideId | null; reason: string; conditionLabel?: string } | null;
 }

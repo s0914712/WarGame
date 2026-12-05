@@ -28,6 +28,7 @@ import {
   getSnapshot, subscribe, usePlanningHotkeys, StatusBar, formatEta, CORE_KEYS,
   CONTACT_LABEL, CONTACT_QUALITY_LABEL, CONTACT_QUALITY_COLOR,
 } from "../UnitEditorPanel";
+import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
 
 const ROE_SHORT: Record<RoeMode, { label: string; color: string }> = {
   weapons_free: { label: "自由接戰", color: "#fca5a5" },
@@ -57,7 +58,7 @@ function liveSig(): string {
   const pov = viewStore.getActiveSideId();
   const geo = pov && u.sideId !== pov ? contactGeometry(u, pov) : null;
   const g = geo ? `${Math.round(geo.nearest?.distKm ?? -1)}|${geo.inRange}` : "";
-  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}`;
+  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}`;
 }
 
 interface ContactGeometry {
@@ -220,6 +221,7 @@ export function ConsoleUnitInfo() {
                     v={`${unit.extensions.commandRadiusKm.toFixed(0)} km (${(unit.extensions.commandRadiusKm / 1.852).toFixed(0)} nm)`} />
                 )}
                 {unit.activeSonar && <Chip k="主動聲納" v="ON·曝露" color="#7dd3fc" />}
+                <LogisticsChips unit={unit} />
               </div>
               {cat.domain === "subsurface" && <DepthRow unitId={unit.id} />}
             </div>
@@ -234,6 +236,7 @@ export function ConsoleUnitInfo() {
       {attrOpen && canEditAttrs && (
         <div style={{
           position: "absolute", bottom: "calc(100% + 18px)", left: 0, width: 360, zIndex: 5,
+          maxHeight: "62vh", overflowY: "auto",
           padding: "12px 14px", borderRadius: 10,
           background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(148, 163, 184, 0.3)",
           boxShadow: "0 -10px 30px rgba(0,0,0,0.45)",
@@ -253,6 +256,11 @@ export function ConsoleUnitInfo() {
               </div>
             );
           })}
+          {(unit.kind === "ammo_depot" || unit.kind === "logistics_depot") && (
+            <div style={{ margin: "4px -14px -12px" }}>
+              <LogisticsSection unit={unit} locked={isPlanning} color={sideColor} />
+            </div>
+          )}
         </div>
       )}
     </div>

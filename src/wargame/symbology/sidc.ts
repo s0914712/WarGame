@@ -90,6 +90,15 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // 多管火箭 — Ground Equipment, Weapon, Rocket Launcher, Multiple (Heavy)
   mlrs: { dimension: "G", functionId: "EWRH--" },
+
+  // 護衛艦 — Sea Surface, Combatant, Line, Frigate
+  frigate: { dimension: "S", functionId: "CLFF--" },
+
+  // AST 彈藥補給點 — Ground Unit, Combat Service Support, Supply, Class V (Ammunition)
+  ammo_depot: { dimension: "G", functionId: "USS5--" },
+
+  // FLST 後勤整補點 — Ground Unit, Combat Service Support, Supply (all classes)
+  logistics_depot: { dimension: "G", functionId: "USS---" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -108,6 +117,7 @@ const ALL_KINDS: UnitKind[] = [
   "uav_ruiyuan", "uav_ruihuo",
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
+  "frigate", "ammo_depot", "logistics_depot",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

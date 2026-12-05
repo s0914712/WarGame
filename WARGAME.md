@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 22 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 25 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 22 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` |
+| `UnitKind` | 25 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -59,7 +59,7 @@
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
 ### `src/wargame/catalog/units.ts` — 單位目錄
-`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 22 種：
+`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 25 種：
 - `domain` / `iconShape` / `defaultAltitudeM`
 - `defaultCore` — 場景未指定就用這套
 - `defaultExtensions` — 放置 / 載入場景時預填的 extension（如 UAV 的 `endurance` 滯空時數、`commandRadiusKm` 作戰半徑）
@@ -102,7 +102,7 @@
 ### `src/wargame/symbology/` — NATO 符號
 | 檔 | 用途 |
 |---|---|
-| `sidc.ts` | 22 種 × 5 陣營 = 110 SIDC，iconNameOf() 對應 |
+| `sidc.ts` | 25 種 × 5 陣營 = 125 SIDC，iconNameOf() 對應 |
 | `loadSymbols.ts` | 啟動時用 milsymbol 產 SVG → Mapbox `addImage` |
 
 ### `src/wargame/search/` — 無人機搜索規劃（IAMSAR）
@@ -411,3 +411,19 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - 航線直接寫進新單位、登記為規劃器的指派單位；時鐘暫停就開始走 = 試飛。Ctrl+Z 一次撤回。不自動選取（選取會啟動相機跟隨，看不到整個搜索區）。
 - 獨立規劃器（`?mode=search`）沒有兵推引擎 → 交接資料（航線 / 搜索區 / 速度高度滯空）存 localStorage `wargame.searchHandoff.v1`，`window.open(?searchLaunch=1)` 開新分頁 → `WargameApp` 開機後跳過主選單、載入空白戰場、還原並派機、fitBounds（讓開頂部列 / 底部控制台）。交接資料 10 分鐘有效、讀一次即刪。
 - 提示橫幅改用中性的 `src/wargame/noticeStore.ts`（`autoRoute.ts` 的 `routeNoticeStore` 是它的別名）。
+
+### 8.4 地面後勤：AST 彈藥補給點 / FLST 後勤整補點 + 054A
+
+引擎：`src/wargame/sim/depotLogistics.ts`（純函式，tick 第 6b 步、通用 RAS 之後）。兩種都是固定設施、無武器、不走通用 `supplyRangeKm`（避免變成「什麼都補」的基地）。參數全放 `Unit.extensions`（新增 7 個 `ExtensionKey`：`stockMissiles / stockFood / stockLightAmmo / stockFuel / truckCount / supplyRadiusKm / resupplyThresholdPct`）。
+
+- **AST（`ammo_depot`）**：飛彈彈藥量 0–500（預設 200）、裝填半徑（預設 3 km）。半徑內同陣營飛彈車 / 火箭車 / 海岸 SAM / 愛國者自動裝填，每輛每 20 秒 1 枚，扣庫存。
+- **FLST（`logistics_depot`）**：糧食（人日份）/ 輕彈藥（箱）/ 油料（L）庫存、補給車數（預設 4）、服務半徑（預設 60 km）、派車門檻（預設 70%）。
+  - 服務對象：飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 機動雷達車。存量 `Unit.sustain {food, lightAmmo}`（0–1，基本攜行量比例）+ 油料沿用 `distanceTravelledKm`（1 L/km）。
+  - 基本攜行量：糧食 = 乘員 × 3 天、輕彈藥 = 乘員 × 1.5 箱；乘員 = `extensions.crewSize` 或依類型預設。消耗：糧食 3 天吃完、輕彈藥警戒 5 天、被命中一次再扣 25%。**只在該陣營有 FLST 時才消耗**（舊場景結果不變）。見底目前只顯示，不影響戰鬥。
+  - 每 5 秒檢查：任一項 < 門檻、半徑內、沒有車正在前往、距上次整補 ≥ 30 分 → 有空車就派（最缺的先）。出發即從庫存扣貨（缺多少裝多少）。
+  - 補給車 `SimulationState.convoys`（`SupplyConvoy`，不是 Unit：不可選取 / 攻擊）：去程 30 kn → 卸載（5 分 + 0.3 秒/L）→ 回程。目標開走 → 追；目標被毀 → 載貨回庫；FLST 被毀 → 車隊移除。
+  - 道路：`setConvoyRouter` 由 `src/map/autoRoute.ts` 注入（有地圖資料包道路 + 自動路徑開啟時沿路、避開道路阻絕），否則直線（MCP / 無資料包）。
+  - 多人：`convoys` 在 host 快照內同步（`net/snapshot.ts`）。
+- 顯示：`src/map/wargameConvoyLayer.ts` 卡車圖示（陣營色 SDF）+ 剩餘路線虛線 + 標籤（車號 → 目標、去程距離 / ETA、卸載倒數、回程、貨量）+ 後勤點半徑虛線圓；戰爭迷霧下只看得到己方。底部控制台 chip（庫存、出勤車數、每輛車狀態 / 服務對象的糧食輕彈藥與來車）；「屬性」彈出層有庫存 / 參數 slider（`components/wargame/LogisticsSection.tsx`）。
+- **054A（`frigate`）**：解放軍限定（`sideCatalog` 紅方「054A 護衛艦」）。27 kn、HHQ-16 ×32（50 km）、YJ-83 ×8（180 km）、730 近迫、魚雷 ×6、拖曳 / 變深聲納（`createUnit` 設 `hasTowedArray`）。CSV「054A / 護衛艦 / 江凱」→ frigate；國軍寫「護衛艦」會改歸一般水面艦。
+- **Plan Mode 面板**：單位分四個分頁（艦船 / 地面單位 / 無人機 / 航空器 — 戰機 / 預警機等不屬於前三類，另成一類），換分頁自動改選該頁第一種。桌面版右下角拖拉縮放（CSS `resize: both`，寬高記 localStorage `wargame.paletteSize.v1`）、標題列「－」摺疊。

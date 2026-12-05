@@ -24,6 +24,7 @@ import { buildLandIndex, routeAtSea, type LandIndex } from "../wargame/routing/s
 import { editorStore } from "../wargame/editor/editorStore";
 import { mapPackStore } from "./mapPack";
 import { loadLandPolygons } from "./offlineBasemap";
+import { setConvoyRouter } from "../wargame/sim/depotLogistics";
 
 const STORAGE_KEY = "wargame.autoRoute.v1";
 
@@ -190,4 +191,13 @@ roadblockStore.onAdded(rerouteAround);
 editorStore.setRouteAssist({
   routeLeg,
   isAuto: (p) => autoKeys.has(keyOf(p)),
+});
+
+// ── FLST 補給車沿道路（engine 的 setConvoyRouter 注入點） ──
+setConvoyRouter((from, to) => {
+  if (!enabled) return null;
+  const g = mapPackStore.roadGraph();
+  if (!g) return null;
+  const r = routeOnRoads(g, from, to, { blocked: currentMask(g) });
+  return r ? r.path.slice(1) : null;
 });

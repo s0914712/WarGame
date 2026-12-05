@@ -28,5 +28,7 @@ export function createUnit(sideId: SideId, kind: UnitKind, lng: number, lat: num
     ammoCurrent: cat.defaultAmmoMax,
     detectedBy: {},
     lastTickSimSec: 0,
+    // 054A 等護衛艦配拖曳 / 變深聲納（水面艦的拖曳陣列靠 per-unit 旗標啟用）
+    ...(kind === "frigate" ? { hasTowedArray: true } : {}),
   };
 }

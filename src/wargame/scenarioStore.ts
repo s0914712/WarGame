@@ -133,6 +133,14 @@ export const scenarioStore = {
     notify();
   },
 
+  /** 調整單位 extension（AST / FLST 庫存與參數；UnitEditorPanel 用） */
+  updateUnitExtension(unitId: UnitId, key: import("./types").ExtensionKey, value: number | string): void {
+    const unit = state.units[unitId];
+    if (!unit || unit.extensions[key] === value) return;
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, extensions: { ...unit.extensions, [key]: value } } } };
+    notify();
+  },
+
   /** 套用使用者設定的聲學環境（場景開始前設定畫面）→ 寫入 scenario.acousticEnv */
   applyAcousticEnv(env: import("./types").AcousticEnvironment): void {
     state = { ...state, scenario: { ...state.scenario, acousticEnv: env } };

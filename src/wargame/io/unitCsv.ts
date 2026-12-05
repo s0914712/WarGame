@@ -139,7 +139,7 @@ function headerCol(cell: string): Col | undefined {
 const KIND_ALIASES: Record<string, UnitKind> = {
   飛彈車: "missile_launcher", 岸置飛彈: "missile_launcher", 反艦飛彈: "missile_launcher", 岸艦飛彈: "missile_launcher",
   無人機: "drone", uav: "drone",
-  水面艦: "ship_surface", 軍艦: "ship_surface", 驅逐艦: "ship_surface", 巡防艦: "ship_surface", 護衛艦: "ship_surface", 艦艇: "ship_surface",
+  水面艦: "ship_surface", 軍艦: "ship_surface", 驅逐艦: "ship_surface", 巡防艦: "ship_surface", 護衛艦: "frigate", "054a": "frigate", 江凱: "frigate", 艦艇: "ship_surface",
   潛艦: "submarine", 潛艇: "submarine", 潛水艇: "submarine",
   戰機: "fighter", 戰鬥機: "fighter", 戰鬥機群: "fighter",
   雷達: "radar_station", 雷達站: "radar_station", 固定雷達: "radar_station",
@@ -156,7 +156,11 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   轟炸機: "bomber",
   快艇: "missile_boat", 飛彈快艇: "missile_boat",
   火箭: "mlrs", 火箭砲: "mlrs", 多管火箭: "mlrs", 火箭炮: "mlrs",
+  ast: "ammo_depot", 彈藥補給點: "ammo_depot", 彈藥點: "ammo_depot", 彈藥庫: "ammo_depot",
+  flst: "logistics_depot", 後勤整補點: "logistics_depot", 整補點: "logistics_depot", 後勤點: "logistics_depot",
 };
+/** 該陣營沒有此類型時的替代類型 */
+const KIND_FALLBACK: Partial<Record<UnitKind, UnitKind>> = { frigate: "ship_surface" };
 const ROADBLOCK_ALIASES = new Set([ROADBLOCK_NAME, "阻絕", "路障", "道路封鎖", "封路", ROADBLOCK_CODE, "obstacle", "barrier"].map(norm));
 
 const ALL_KINDS = Object.keys(UNIT_CATALOG) as UnitKind[];
@@ -313,18 +317,22 @@ export function parseUnitCsv(text: string, ctx: CsvParseContext): CsvParseResult
       entries.push({ line, type: "roadblock", name, lng, lat });
       continue;
     }
-    if (!isKindAllowed(sideId, kr.kind)) {
+    let kind = kr.kind;
+    // 「護衛艦」對到 054A（僅解放軍）→ 國軍的巡防艦歸一般水面艦
+    const fb = KIND_FALLBACK[kind];
+    if (!isKindAllowed(sideId, kind) && fb && isKindAllowed(sideId, fb)) kind = fb;
+    if (!isKindAllowed(sideId, kind)) {
       const sideName = ctx.sides.find((s) => s.id === sideId)?.displayName ?? sideId;
-      err(`${sideName}沒有「${UNIT_CATALOG[kr.kind].displayName}」這類裝備`, `${sideName} cannot field ${kr.kind}`);
+      err(`${sideName}沒有「${UNIT_CATALOG[kind].displayName}」這類裝備`, `${sideName} cannot field ${kind}`);
       continue;
     }
     if (ctx.isLand) {
-      const domain = UNIT_CATALOG[kr.kind].domain;
+      const domain = UNIT_CATALOG[kind].domain;
       const land = ctx.isLand(lng, lat);
-      if (domain === "land" && !land) warnings.push({ line, message: `${name || kr.kind}：地面單位位於海上`, messageEn: `${name || kr.kind}: ground unit placed at sea` });
-      if ((domain === "sea" || domain === "subsurface") && land) warnings.push({ line, message: `${name || kr.kind}：艦艇位於陸地`, messageEn: `${name || kr.kind}: vessel placed on land` });
+      if (domain === "land" && !land) warnings.push({ line, message: `${name || kind}：地面單位位於海上`, messageEn: `${name || kind}: ground unit placed at sea` });
+      if ((domain === "sea" || domain === "subsurface") && land) warnings.push({ line, message: `${name || kind}：艦艇位於陸地`, messageEn: `${name || kind}: vessel placed on land` });
     }
-    entries.push({ line, type: "unit", name, sideId, kind: kr.kind, lng, lat });
+    entries.push({ line, type: "unit", name, sideId, kind, lng, lat });
   }
   return { entries, errors, warnings };
 }

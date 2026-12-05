@@ -776,6 +776,116 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       { weaponId: "srbm", ammoMax: 1, rangeKm: "core" },
     ],
   },
+
+  // 護衛艦：解放軍 054A 江凱 II 級（~40 艘）。公開資料：排水量 ~4,000 t、最大航速 27 kn、
+  // 續航 ~4,000 浬 / 18 kn；HHQ-16 垂直發射 32 管（~50 km）、YJ-83 反艦 ×8（~180 km）、
+  // 730 型近迫 ×2、Yu-7 輕型魚雷 ×6；艦艏聲納 + 拖曳 / 變深聲納（反潛為主力任務之一）。
+  frigate: {
+    kind: "frigate",
+    displayName: "護衛艦",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    defaultCore: {
+      rangeKm: 180,
+      speedKnots: 27,
+      movementRangeKm: 7400,
+      detectionRangeKm: 200,           // 382 型 3D 對空搜索雷達
+      hpMax: 220,
+    },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 400,    step: 10,  unit: "km" },
+      speedKnots:       { min: 0,   max: 35,     step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 500, max: 15000,  step: 100, unit: "km" },
+      detectionRangeKm: { min: 50,  max: 400,    step: 10,  unit: "km" },
+      hpMax:            { min: 80,  max: 800,    step: 20,  unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["land"],
+      defaultPlanTimeLimitSec: 14400,
+    },
+    defaultAmmoMax: 48,
+    defaultLoadout: [
+      { weaponId: "sam_ship", ammoMax: 32, rangeKm: 50 },
+      { weaponId: "ciws", ammoMax: 200 },
+      { weaponId: "asm", ammoMax: 8, rangeKm: "core" },
+      { weaponId: "torpedo", ammoMax: 6, rangeKm: 10 },
+    ],
+    acoustics: {
+      sourceLevelDb: 147,
+      noisePerKnotDb: 1.0,
+      targetStrengthDb: 22,
+      passive: { arrayGainDb: 12, dtDb: 8, selfNoiseDb: 55 },
+      towedArray: { arrayGainDb: 20, dtDb: 6, selfNoiseDb: 46, speedLimitKn: 16 },
+      active: { sourceLevelDb: 225 },
+      torpedoDecoy: { pDefeat: 0.45, cooldownSec: 30 },
+    },
+  },
+
+  // AST 彈藥補給點（Ammunition Supply Transfer point）：固定設施、無武器。
+  // 範圍內（supplyRadiusKm）同陣營地面飛彈單位（飛彈車 / 火箭車 / SAM）自動裝填飛彈，扣 stockMissiles。
+  // 不走通用 RAS（不設 supplyRangeKm）：只補地面飛彈、不補油、庫存有限。見 sim/depotLogistics.ts。
+  ammo_depot: {
+    kind: "ammo_depot",
+    displayName: "AST 彈藥補給點",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: {
+      rangeKm: 0,
+      speedKnots: 0,
+      movementRangeKm: 0,
+      detectionRangeKm: 10,
+      hpMax: 200,
+    },
+    uiRanges: {
+      rangeKm:          { min: 0,  max: 0,    step: 1,  unit: "km" },
+      speedKnots:       { min: 0,  max: 30,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 0,  max: 500,  step: 10, unit: "km" },
+      detectionRangeKm: { min: 0,  max: 50,   step: 5,  unit: "km" },
+      hpMax:            { min: 50, max: 800,  step: 25, unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["sea", "subsurface"],
+      defaultPlanTimeLimitSec: 0,
+    },
+    defaultAmmoMax: 0,
+    defaultExtensions: { stockMissiles: 200, supplyRadiusKm: 3 },
+  },
+
+  // FLST 後勤整補點（Forward Logistics Support Team）：固定設施、無武器。
+  // 服務半徑內同陣營的地面飛彈車 / 雷達車，任一項（糧食 / 輕彈藥 / 油料）低於門檻 → 派補給車送貨、
+  // 卸載後回點。補給車在地圖上可見（貨量 / 去程 / 卸載倒數 / 回程）。見 sim/depotLogistics.ts。
+  logistics_depot: {
+    kind: "logistics_depot",
+    displayName: "FLST 後勤整補點",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: {
+      rangeKm: 0,
+      speedKnots: 0,
+      movementRangeKm: 0,
+      detectionRangeKm: 10,
+      hpMax: 200,
+    },
+    uiRanges: {
+      rangeKm:          { min: 0,  max: 0,    step: 1,  unit: "km" },
+      speedKnots:       { min: 0,  max: 30,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 0,  max: 500,  step: 10, unit: "km" },
+      detectionRangeKm: { min: 0,  max: 50,   step: 5,  unit: "km" },
+      hpMax:            { min: 50, max: 800,  step: 25, unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["sea", "subsurface"],
+      defaultPlanTimeLimitSec: 0,
+    },
+    defaultAmmoMax: 0,
+    defaultExtensions: {
+      stockFood: 300, stockLightAmmo: 120, stockFuel: 20000,
+      truckCount: 4, supplyRadiusKm: 60, resupplyThresholdPct: 70,
+    },
+  },
 };
 
 /** 內建數值快照（套用資產表覆寫前）— assets:import 用來算差異 */
@@ -824,4 +934,7 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   bomber: "Bomber",
   missile_boat: "Missile Boat",
   mlrs: "Rocket Artillery (MLRS)",
+  frigate: "Frigate",
+  ammo_depot: "AST Ammo Supply Point",
+  logistics_depot: "FLST Logistics Point",
 };

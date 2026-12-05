@@ -32,6 +32,9 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     bomber:           "轟-6K / 轟-6J",
     missile_boat:     "022 飛彈快艇",
     mlrs:             "PHL-16 / PCH-191 火箭砲",
+    frigate:          "054A 護衛艦",
+    ammo_depot:       "AST 彈藥補給點",
+    logistics_depot:  "FLST 後勤整補點",
   },
   blue: {
     missile_launcher: "雄風三型 / 魚叉岸置系統",
@@ -55,6 +58,8 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     mpa:              "P-3C 反潛機",
     missile_boat:     "沱江級 / 光華六號",
     mlrs:             "M142 HIMARS / 雷霆-2000",
+    ammo_depot:       "AST 彈藥補給點",
+    logistics_depot:  "FLST 後勤整補點",
   },
 };
 

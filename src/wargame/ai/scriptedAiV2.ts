@@ -57,6 +57,9 @@ function roleOf(kind: UnitKind): Role {
     case "bomber":           return "striker";
     case "missile_boat":     return "striker";
     case "mlrs":             return "striker";
+    case "frigate":          return "escort";
+    case "ammo_depot":       return "static";
+    case "logistics_depot":  return "static";
   }
 }
 
@@ -64,6 +67,7 @@ function roleOf(kind: UnitKind): Role {
 function isHighValue(u: Unit): boolean {
   if (u.kind === "supply_ship") return true;
   if (u.kind === "airbase") return true;
+  if (u.kind === "ammo_depot" || u.kind === "logistics_depot") return true;
   if (u.kind === "radar_station") return true;
   if (u.kind === "aew") return true;
   // 航母 heuristic — 水面艦 HP > 800 視為 CVN

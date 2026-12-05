@@ -7,8 +7,8 @@
  * - 場景中既有單位：點選後可在 UnitEditorPanel 按「刪除」（Plan Mode 才出現）
  * - [💾 Export]：當前場景下載為 JSON
  */
-import { useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -62,30 +62,61 @@ function subscribe(cb: () => void): () => void {
   return () => { u1(); u2(); };
 }
 
-const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon }[] = [
-  { kind: "missile_launcher", Icon: Rocket },
-  { kind: "drone",            Icon: Plane },
-  { kind: "ship_surface",     Icon: Ship },
-  { kind: "submarine",        Icon: Anchor },
-  { kind: "fighter",          Icon: PlaneTakeoff },
-  { kind: "radar_station",    Icon: Radio },
-  { kind: "sam_coastal",      Icon: Shield },
-  { kind: "mobile_radar",     Icon: Radar },
-  { kind: "sam_patriot",      Icon: ShieldCheck },
-  { kind: "supply_ship",      Icon: Truck },
-  { kind: "airbase",          Icon: Building2 },
-  { kind: "asw_helo",         Icon: Wind },
-  { kind: "uav_ruiyuan",      Icon: Bird },
-  { kind: "uav_ruihuo",       Icon: Send },
-  { kind: "sowa",             Icon: Crosshair },
-  { kind: "mowa",             Icon: Bomb },
-  { kind: "landing_ship",     Icon: ShipWheel },
-  { kind: "aew",              Icon: ScanEye },
-  { kind: "mpa",              Icon: Waves },
-  { kind: "bomber",           Icon: Swords },
-  { kind: "missile_boat",     Icon: Sailboat },
-  { kind: "mlrs",             Icon: Flame },
+/** 單位分類（Plan Mode 分頁）。航空器另成一類，避免戰機 / 預警機混進無人機 */
+type KindCategory = "sea" | "ground" | "uav" | "air";
+const CATEGORIES: { id: KindCategory; label: string; Icon: LucideIcon }[] = [
+  { id: "sea",    label: "艦船",     Icon: Ship },
+  { id: "ground", label: "地面單位", Icon: Truck },
+  { id: "uav",    label: "無人機",   Icon: Bird },
+  { id: "air",    label: "航空器",   Icon: PlaneTakeoff },
 ];
+
+const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = [
+  // 艦船
+  { kind: "ship_surface",     Icon: Ship,         cat: "sea" },
+  { kind: "frigate",          Icon: Navigation,   cat: "sea" },
+  { kind: "missile_boat",     Icon: Sailboat,     cat: "sea" },
+  { kind: "submarine",        Icon: Anchor,       cat: "sea" },
+  { kind: "landing_ship",     Icon: ShipWheel,    cat: "sea" },
+  { kind: "supply_ship",      Icon: Truck,        cat: "sea" },
+  // 地面單位
+  { kind: "missile_launcher", Icon: Rocket,       cat: "ground" },
+  { kind: "mlrs",             Icon: Flame,        cat: "ground" },
+  { kind: "sam_coastal",      Icon: Shield,       cat: "ground" },
+  { kind: "sam_patriot",      Icon: ShieldCheck,  cat: "ground" },
+  { kind: "mobile_radar",     Icon: Radar,        cat: "ground" },
+  { kind: "radar_station",    Icon: Radio,        cat: "ground" },
+  { kind: "ammo_depot",       Icon: Boxes,        cat: "ground" },
+  { kind: "logistics_depot",  Icon: Warehouse,    cat: "ground" },
+  { kind: "airbase",          Icon: Building2,    cat: "ground" },
+  // 無人機
+  { kind: "drone",            Icon: Plane,        cat: "uav" },
+  { kind: "uav_ruiyuan",      Icon: Bird,         cat: "uav" },
+  { kind: "uav_ruihuo",       Icon: Send,         cat: "uav" },
+  { kind: "sowa",             Icon: Crosshair,    cat: "uav" },
+  { kind: "mowa",             Icon: Bomb,         cat: "uav" },
+  // 航空器
+  { kind: "fighter",          Icon: PlaneTakeoff, cat: "air" },
+  { kind: "bomber",           Icon: Swords,       cat: "air" },
+  { kind: "aew",              Icon: ScanEye,      cat: "air" },
+  { kind: "mpa",              Icon: Waves,        cat: "air" },
+  { kind: "asw_helo",         Icon: Wind,         cat: "air" },
+];
+const catOf = (k: UnitKind): KindCategory => KIND_OPTIONS.find((o) => o.kind === k)?.cat ?? "ground";
+
+// 桌面版面板尺寸（右下角拖拉縮放）+ 摺疊狀態，記在 localStorage
+const SIZE_KEY = "wargame.paletteSize.v1";
+const CAT_KEY = "wargame.paletteCat.v1";
+function readSize(): { w: number; h: number | null; min: boolean } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIZE_KEY) ?? "null") as { w?: number; h?: number | null; min?: boolean } | null;
+    if (v && typeof v.w === "number") return { w: v.w, h: typeof v.h === "number" ? v.h : null, min: v.min === true };
+  } catch { /* ignore */ }
+  return { w: 300, h: null, min: false };
+}
+function writeSize(v: { w: number; h: number | null; min: boolean }) {
+  try { localStorage.setItem(SIZE_KEY, JSON.stringify(v)); } catch { /* ignore */ }
+}
 
 /** 多人模式隱藏（換場景 / 放單位 / replay seek 會破壞 host 權威同步） */
 export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean } = {}) {
@@ -100,6 +131,43 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
   const s = getSnapshot();
   const isPlanning = s.mode === "placeUnit";
   const sides = scenarioStore.getState().scenario.sides;
+  const [cat, setCat] = useState<KindCategory>(() => {
+    try { const v = localStorage.getItem(CAT_KEY); if (v && CATEGORIES.some((c) => c.id === v)) return v as KindCategory; } catch { /* ignore */ }
+    return catOf(s.placingKind);
+  });
+  const pickCat = (c: KindCategory) => {
+    setCat(c);
+    try { localStorage.setItem(CAT_KEY, c); } catch { /* ignore */ }
+    // 換分頁 → 改放該分頁第一種（否則點地圖仍放上一分頁的單位，按鈕卻看不到選中）
+    if (catOf(s.placingKind) !== c && !roadblockStore.isPlacing()) {
+      const first = KIND_OPTIONS.find((o) => o.cat === c && isKindAllowed(s.placingSide, o.kind));
+      if (first) editorStore.setPlacingKind(first.kind);
+    }
+  };
+  const [size, setSize] = useState(readSize);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // 使用者拖拉右下角 → 記住寬高（摺疊時不記）
+  useEffect(() => {
+    const el = rootRef.current;
+    if (embedded || !el || size.min || typeof ResizeObserver === "undefined") return;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const ro = new ResizeObserver(() => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => {
+        const w = Math.round(el.offsetWidth);
+        const h = el.style.height ? Math.round(el.offsetHeight) : null;
+        setSize((prev) => {
+          if (prev.w === w && prev.h === h) return prev;
+          const next = { ...prev, w, h };
+          writeSize(next);
+          return next;
+        });
+      }, 150);
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); if (t) clearTimeout(t); };
+  }, [embedded, size.min, isPlanning]);
+  const toggleMin = () => setSize((prev) => { const next = { ...prev, min: !prev.min }; writeSize(next); return next; });
 
   const handleExport = () => {
     const json = scenarioStore.exportScenarioJson();
@@ -125,7 +193,15 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
   }
 
   return (
-    <div style={embedded ? embeddedRoot : containerExpanded}>
+    <div
+      ref={rootRef}
+      data-testid="unit-palette"
+      style={embedded ? embeddedRoot : {
+        ...containerExpanded,
+        width: size.w,
+        ...(size.min ? { height: "auto", minHeight: 0, resize: "none", overflowY: "hidden" } : size.h ? { height: size.h } : {}),
+      }}
+    >
       {/* 標題 + Exit（embedded 時 tab 自身即入口，免標題列） */}
       {!embedded && (
       <div style={{
@@ -137,12 +213,18 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
         <div style={{ fontWeight: 700, fontSize: 19, color: "#fed7aa", display: "flex", alignItems: "center", gap: 6 }}>
           <ClipboardList size={16} /> Plan Mode
         </div>
-        <button onClick={() => editorStore.exitPlaceMode()} className="wg-btn" style={exitBtn}>
-          <X size={11} /> 退出
-        </button>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={toggleMin} className="wg-btn" style={exitBtn} title={size.min ? "展開面板" : "摺疊面板"} data-testid="palette-min">
+            {size.min ? <Plus size={11} /> : <Minus size={11} />}
+          </button>
+          <button onClick={() => editorStore.exitPlaceMode()} className="wg-btn" style={exitBtn}>
+            <X size={11} /> 退出
+          </button>
+        </div>
       </div>
       )}
 
+      {!(size.min && !embedded) && (
       <div style={{ padding: embedded ? "4px 0 12px" : 12, display: "flex", flexDirection: "column", gap: 12 }}>
         {/* 陣營選擇 */}
         <div>
@@ -172,18 +254,47 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
           </div>
         </div>
 
-        {/* 單位種類 */}
+        {/* 單位種類（分類分頁） */}
         <div>
           <div style={labelStyle}>單位種類</div>
+          <div role="tablist" style={{ display: "grid", gridTemplateColumns: `repeat(${CATEGORIES.length}, 1fr)`, gap: 4, marginTop: 6 }}>
+            {CATEGORIES.map(({ id, label, Icon }) => {
+              const active = id === cat;
+              const n = KIND_OPTIONS.filter((o) => o.cat === id && isKindAllowed(s.placingSide, o.kind)).length;
+              return (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`palette-cat-${id}`}
+                  disabled={n === 0}
+                  onClick={() => pickCat(id)}
+                  className="wg-btn"
+                  style={{
+                    padding: "6px 2px", borderRadius: 4,
+                    border: `1px solid ${active ? "#fb923c" : "rgba(148, 163, 184, 0.25)"}`,
+                    background: active ? "rgba(251, 146, 60, 0.22)" : "rgba(30, 41, 59, 0.4)",
+                    color: n === 0 ? "#475569" : active ? "#fed7aa" : "#cbd5e1",
+                    fontSize: 14, fontWeight: active ? 700 : 500, cursor: n === 0 ? "default" : "pointer", fontFamily: "inherit",
+                    display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
+                  }}
+                >
+                  <Icon size={15} />
+                  <span style={{ whiteSpace: "nowrap" }}>{label} {n}</span>
+                </button>
+              );
+            })}
+          </div>
           <div style={{
-            display: "grid", gridTemplateColumns: "1fr 1fr",
-            gap: 6, marginTop: 6,
+            display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))",
+            gap: 6, marginTop: 8,
           }}>
-            {KIND_OPTIONS.filter(({ kind }) => isKindAllowed(s.placingSide, kind)).map(({ kind, Icon }) => {
+            {KIND_OPTIONS.filter(({ kind, cat: c }) => c === cat && isKindAllowed(s.placingSide, kind)).map(({ kind, Icon }) => {
               const active = kind === s.placingKind && !rbPlacing;
               return (
                 <button
                   key={kind}
+                  data-testid={`palette-kind-${kind}`}
                   onClick={() => { roadblockStore.setPlacing(false); editorStore.setPlacingKind(kind); }}
                   className="wg-btn"
                   style={{
@@ -195,10 +306,10 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                     fontSize: 16,
                     cursor: "pointer",
                     fontFamily: "inherit",
-                    display: "flex", alignItems: "center", gap: 8,
+                    display: "flex", alignItems: "center", gap: 8, textAlign: "left",
                   }}
                 >
-                  <Icon size={16} />
+                  <Icon size={16} style={{ flexShrink: 0 }} />
                   {kindLabel(s.placingSide, kind)}
                 </button>
               );
@@ -240,7 +351,11 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
             <Download size={12} /> 匯出場景 JSON
           </button>
         </div>
+        {!embedded && (
+          <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>拖拉右下角可縮放面板 ⤡</div>
+        )}
       </div>
+      )}
     </div>
   );
 }
@@ -263,7 +378,11 @@ const containerExpanded: React.CSSProperties = {
   top: 68,                 // 桌面頂部列下方
   left: 16,
   zIndex: 24,              // 蓋過任務目標 HUD（23）：Plan Mode 時面板優先
-  width: 260,
+  width: 300,
+  minWidth: 240,
+  maxWidth: "min(720px, calc(100vw - 32px))",
+  minHeight: 120,
+  resize: "both",          // 桌面版：右下角拖拉縮放（寬度 / 高度記在 localStorage）
   // 單位種類 + 道路阻絕 + CSV 超過一個螢幕高 → 面板內捲動（否則整頁被捲走、地圖錯位）
   maxHeight: "calc(100vh - 84px)",
   overflowY: "auto",
