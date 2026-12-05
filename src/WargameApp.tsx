@@ -60,7 +60,8 @@ import { noticeStore } from "./wargame/noticeStore";
 import { EMPTY_SCENARIO } from "./wargame/scenarios/empty";
 import { viewStore as handoffViewStore } from "./wargame/viewStore";
 import { wargameClock as handoffClock } from "./wargame/clock";
-import { STUDY_PARAM, studyScenarioFromQuery } from "./wargame/study/outerIslands";
+import { STUDY_PARAM } from "./wargame/study/outerIslands";
+import { studyScenarioFromQuery } from "./wargame/study/studyRunner";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
@@ -183,7 +184,7 @@ export default function WargameApp() {
     // 讓開頂部列與底部控制台
     if (b && map) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 280, left: 80, right: 80 }, duration: 0, maxZoom: 11 });
   }, [bootDone, mapReady]);
-  // 戰術分支研究頁（?mode=study）「在兵推中開啟」→ ?study=A|B&seed=N：跳過主選單直接載入該分支 / 種子
+  // 戰術分支研究頁（?mode=study）「在兵推中開啟」→ ?study=A|B|C&seed=N（C 可加 &phase=pre）：跳過主選單直接載入該分支 / 種子
   const studyDoneRef = useRef(false);
   useEffect(() => {
     if (!bootDone || !mapReady || studyDoneRef.current) return;

@@ -1,5 +1,5 @@
 /**
- * 戰術分支研究 — 機率樹（SVG）：決策 → 分支 → 中盤（航渡損失）→ 終局。
+ * 戰術分支研究 — 機率樹（SVG）：決策 →（外島部署之下：解放軍行動）→ 分支 → 中盤（航渡損失）→ 終局。
  *
  * 邊的粗細 ∝ 該節點在分支中的機率；邊上標條件機率。終局節點左側色條 + 圖示 + 文字標籤
  * （全面 / 主要 / 有限登陸 / 拒止，顏色為紅—灰—藍發散配色，另有圖示與文字，身份不靠顏色單獨辨識）。
@@ -35,9 +35,9 @@ export function OutcomeGlyph({ outcome, x, y, size = 12 }: { outcome: Endgame; x
 
 interface Placed { node: TreeNode; x: number; y: number; w: number; h: number; parent?: Placed }
 
-const COL_X = { decision: 0, branch: 196, phase: 470, outcome: 712 } as const;
-const BOX_W = { decision: 168, branch: 236, phase: 196, outcome: 276 } as const;
-const BOX_H = { decision: 64, branch: 74, phase: 50, outcome: 58 } as const;
+const COL_X = { decision: 0, coa: 148, branch: 350, phase: 604, outcome: 800 } as const;
+const BOX_W = { decision: 128, coa: 180, branch: 214, phase: 152, outcome: 262 } as const;
+const BOX_H = { decision: 64, coa: 64, branch: 74, phase: 50, outcome: 58 } as const;
 const ROW = 66;
 const BRANCH_GAP = 26;
 const PHASE_GAP = 8;
@@ -56,7 +56,7 @@ function layout(root: TreeNode): { placed: Placed[]; height: number } {
     }
     const kids: Placed[] = [];
     node.children.forEach((c, i) => {
-      if (i > 0) y += kind === "decision" ? BRANCH_GAP : kind === "branch" ? PHASE_GAP : 0;
+      if (i > 0) y += kind === "decision" || kind === "coa" ? BRANCH_GAP : kind === "branch" ? PHASE_GAP : 0;
       kids.push(put(c, p));
     });
     p.y = (kids[0]!.y + kids[kids.length - 1]!.y) / 2;
@@ -80,14 +80,15 @@ export function StudyTree({ root, en, selectedId, onSelect }: {
     const par = c.parent!;
     const x1 = par.x + par.w, y1 = par.y, x2 = c.x, y2 = c.y;
     const mx = (x1 + x2) / 2;
-    // 粗細：分支內機率（決策 → 分支用 0.5 固定）
-    const w = 1.5 + 13 * (c.node.kind === "branch" ? 0.5 : c.node.pBranch);
+    // 粗細：分支內機率（決策 → 行動 → 分支用 0.5 固定：分支是假設情境，不是機率）
+    const fixed = c.node.kind === "branch" || c.node.kind === "coa";
+    const w = 1.5 + 13 * (fixed ? 0.5 : c.node.pBranch);
     const color = c.node.outcome ? OUTCOME_COLOR[c.node.outcome] : EDGE;
     return (
       <g key={`e-${c.node.id}`}>
         <path d={`M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`} fill="none" stroke={color}
           strokeOpacity={c.node.outcome ? 0.55 : 0.6} strokeWidth={w} strokeLinecap="round" />
-        {c.node.kind !== "branch" && (
+        {!fixed && (
           <text x={x2 - 8} y={y2 - Math.max(6, w / 2 + 3)} textAnchor="end" fontSize={12.5} fill={INK} fontWeight={600}
             style={{ paintOrder: "stroke", stroke: "#0b1220", strokeWidth: 4 }}>
             {pct(c.node.p)}
@@ -116,8 +117,17 @@ export function StudyTree({ root, en, selectedId, onSelect }: {
       return (
         <g key={n.id} {...common} data-testid="tree-root">
           {rect}
-          <text x={p.x + 12} y={top + 25} fontSize={14.5} fontWeight={700} fill={INK}>{L(n.zh, "Deployment decision")}</text>
+          <text x={p.x + 12} y={top + 25} fontSize={14.5} fontWeight={700} fill={INK}>{L("國軍部署決策", "ROC deployment")}</text>
           <text x={p.x + 12} y={top + 46} fontSize={12} fill={INK2}>{L(`${n.n} 局蒙地卡羅`, `${n.n} Monte Carlo runs`)}</text>
+        </g>
+      );
+    }
+    if (n.kind === "coa") {
+      return (
+        <g key={n.id} {...common} data-testid={`tree-coa-${n.id}`}>
+          {rect}
+          <text x={p.x + 12} y={top + 25} fontSize={14} fontWeight={700} fill={INK}>{L(n.zh, n.en)}</text>
+          <text x={p.x + 12} y={top + 46} fontSize={12} fill={INK2}>{L("解放軍是否先打外島？", "Does the PLA strike first?")}</text>
         </g>
       );
     }
@@ -203,14 +213,15 @@ function tooltip(p: Placed, en: boolean) {
   return (
     <>
       <div style={{ fontWeight: 700, marginBottom: 4 }}>{L(n.zh, n.en)}</div>
-      {n.kind !== "decision" && (
+      {n.kind === "coa" && <div style={{ color: INK2 }}>{L("解放軍的兩種行動：直接登陸（B），或登陸前先由內陸以彈道飛彈打擊外島（C）。", "Two PLA courses of action: land directly (B), or strike the islands from the mainland with ballistic missiles first (C).")}</div>}
+      {(n.kind === "phase" || n.kind === "outcome") && (
         <div>{L("條件機率", "Conditional p")} <b>{pct(n.p)}</b>（{n.n}/{parentN}）· 95% CI {pct(lo)}–{pct(hi)}</div>
       )}
       {(n.kind === "phase" || n.kind === "outcome") && <div>{L("分支內機率", "Share of branch")} <b>{pct(n.pBranch)}</b></div>}
       <div>{L("平均灘頭", "Avg beachheads")} {n.avg.beaches.toFixed(2)} · {L("擊沉登陸艦", "LS sunk")} {n.avg.lsSunk.toFixed(1)}</div>
       <div>{L("本島飛彈車殘存", "Main-island launchers left")} {n.avg.mainMlAliveEnd.toFixed(1)}</div>
       {n.avg.islandMlAliveEnd != null && <div>{L("外島飛彈車殘存", "Island launchers left")} {n.avg.islandMlAliveEnd.toFixed(1)}</div>}
-      {n.kind !== "decision" && <div style={{ color: INK2, marginTop: 4 }}>{L("點擊看這些局的種子", "Click to list these runs")}</div>}
+      {n.kind !== "decision" && n.kind !== "coa" && <div style={{ color: INK2, marginTop: 4 }}>{L("點擊看這些局的種子", "Click to list these runs")}</div>}
     </>
   );
 }

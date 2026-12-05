@@ -449,29 +449,31 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
 
-主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
+主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
 
-- **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce })`。兩分支總兵力相同，只差增援位置。
+- **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce, islandDamage })`。三分支國軍總兵力相同，只差增援位置。
   - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
   - **B**：東引 6 + 6、澎湖 12 + 12，外島無 AST。
+  - **C**：部署同 B，但登陸前有「先制打擊階段」`buildPrestrikeScenario({ seed, reinforce, prestrikeScale })`：只有外島守軍 + 火箭軍 2 個短程彈道飛彈旅（福建內陸古田 / 永春，各 6 輛 `mlrs` 發射車 × 4 枚 `srbm`、射程 600 km）+ 空警-500 目標指示。發射車以 `engage` 指令預擬火力分配（每車先打不同目標，古田 → 東引、永春 → 澎湖），之後由引擎自動改打。`studyRunner.runPrestrike` 跑到彈用罄（約 10 分鐘），被擊毀的外島單位從登陸場景移除、受損的帶剩餘 hp（`islandDamage`），再跑與 B 完全相同的登陸作戰（同種子 → 紅方編隊與擲骰對齊）。發射車不參與登陸階段，以單獨衡量「先打外島」的效果。`prestrikeScale` 2 / 4 = 發射車加倍（96 / 192 枚），做強度敏感度。
   - **紅方**：北路（觀音 / 林口）、中路（大甲 / 伸港）各 8 登陸艦 + 6 054A + 2 052D，以行程表（`Unit.schedule`）在 H 時同步抵達並停在灘頭；另有空警-500、轟-6K、PHL-16。
   - 艦艇近迫武器半徑 1 km（與資產表 052D 一致，只在本場景生效，不改全域 catalog）。
   - 雙方都設定攻擊優序：國軍「反登陸」，紅方打飛彈車 / 防空 / 雷達。
   - 種子同時決定紅方編隊抖動與戰鬥擲骰（`SimulationState.rngSeed` 加進 combat 的 `seedFromStrings`；未設定 = 舊行為，重播不變）。
-- **單局追蹤** `study/studyRunner.ts`：`TrialTracker`（可分段 `advance`）/ `runTrial`。
+- **單局追蹤** `study/studyRunner.ts`：`TrialTracker`（可分段 `advance`）/ `runTrial` / `runPrestrike`（C 在 `TrialTracker` 建構時先跑，約 1 秒）。先制打擊擊毀的單位也算進初始兵力與損失，另記在 `TrialResult.prestrike`（倍率 / 彈數 / 命中 / 各區擊毀）。
   - 每 30 秒取樣灘頭：≥ 2 艘登陸艦在 6 km 內連續 10 分鐘 = 建立灘頭。四處各自判定，不靠 `checkVictory`，因為它分出勝負後就停止計時。
   - 另記錄航渡損失、雙方損失（依區域）、雄風發射 / 命中（依發射區域）、攔截數等。
 - **彙整** `study/studyTree.ts`：
-  - 樹的節點：決策 → 分支 → 中盤（第一艘登陸艦抵達灘頭時的登陸艦損失 < 25% / 25–50% / ≥ 50%）→ 終局。
+  - 樹的節點：國軍部署決策 → A，或「外島部署」→ 解放軍行動（B 直接登陸 / C 先打外島）→ 中盤（第一艘登陸艦抵達灘頭時的登陸艦損失 < 25% / 25–50% / ≥ 50%）→ 終局。
   - 終局依灘頭數分級：4 全面 / 3 主要 / 1–2 有限 / 0 拒止。
-  - 提供 Wilson 95% CI、同種子配對比較（`pairedBeachDelta`）。
+  - 提供 Wilson 95% CI、同種子配對比較（`pairedBeachDelta(trials, from, to)`）、先制打擊強度曲線（`sensitivityCurve`：B = 0 枚、C 各倍率，只取共同種子，A 為參考線）。
 - **批次** `scripts/study/outer-islands.ts`：
-  - 執行：`npx tsx scripts/study/outer-islands.ts run --n 50 --jobs 4 --out <dir>`。單局約 1 分鐘，可中斷續跑。
-  - 彙整：`... aggregate --in <dir>` 產生 `src/wargame/study/outerIslandsResults.generated.ts`，研究頁預設顯示這份結果。
-  - 改了場景參數就要重跑再 aggregate。終局分級改了只需重新 aggregate。
+  - 執行：`npx tsx scripts/study/outer-islands.ts run --n 50 --jobs 4 --out <dir> [--branches A,B,C]`。單局約 1 分鐘，可中斷續跑。
+  - 敏感度：`... run --branches C --scale 2,4 --n 20`（發射車 ×2 / ×4）。
+  - 彙整：`... aggregate --in <dir>` 產生 `src/wargame/study/outerIslandsResults.generated.ts`（`OUTER_ISLANDS_TRIALS` 三分支配對、`OUTER_ISLANDS_SENSITIVITY` 倍率 ≠ 1 的 C），研究頁預設顯示這份結果。run 目錄沒有的局會沿用現有結果檔，所以只加跑某分支不必全部重跑。
+  - 改了共用場景參數就要三分支全部重跑再 aggregate。終局分級改了只需重新 aggregate。
 - **頁面** `src/StudyApp.tsx` + `components/study/StudyTree.tsx`：
   - SVG 機率樹：線寬 = 分支內機率、線上 = 條件機率；滑過看細節，點擊列出該節點的種子。
-  - 終局比例條、主要發現（由資料即時產生）、指標表（平均 ± 標準差）、單局列表。
-  - 「在瀏覽器重跑」：分段執行不卡畫面，可改增援數量做敏感度測試。
-  - 每個分支 / 種子都能「在兵推中開啟」：`?study=A|B&seed=N`，由 `WargameApp` 讀取並跳過主選單載入。即時步進的擲骰時序和批次不同，細節可能有差異。
+  - 終局比例條、主要發現（由資料即時產生）、先制打擊強度敏感度圖（平均灘頭 / ≥ 3 灘頭機率 vs 彈數，含 95% CI 與表格）、指標表（平均 ± 標準差、B − A、C − B）、單局列表。
+  - 「在瀏覽器重跑」：A / B / C 分段執行不卡畫面，可改增援數量做敏感度測試。
+  - 每個分支 / 種子都能「在兵推中開啟」：`?study=A|B|C&seed=N`，由 `WargameApp` 讀取（`studyRunner.studyScenarioFromQuery`）並跳過主選單載入。C 會先在瀏覽器跑完先制打擊再載入外島已受損的登陸作戰；`&phase=pre` 改為觀看先制打擊階段本身。即時步進的擲骰時序和批次不同，細節可能有差異。
 - `sim/initState.ts`：`buildInitialState(scenario, { rngSeed })` 純函式，從 `scenarioStore.loadScenario` 抽出，headless 研究 / 測試共用。

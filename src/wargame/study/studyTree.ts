@@ -1,8 +1,9 @@
 /**
  * 戰術分支研究 — 蒙地卡羅結果彙整成「決策 → 分支 → 中盤（航渡損失）→ 終局」機率樹（純函式）。
  *
- *   決策節點：外島兵力部署方案
- *   分支節點：A / B（各自 n 局）
+ *   決策節點：外島兵力部署方案 → A 集中本島 / 外島部署
+ *   行動節點（外島部署之下）：解放軍是否先由內陸打擊外島 → B 直接登陸 / C 先打外島
+ *   分支節點：A / B / C（各自 n 局）
  *   中盤節點：第一艘登陸艦抵達灘頭時，登陸艦已被擊沉的比例（< 25% / 25–50% / ≥ 50%）
  *   終局節點：全面登陸（4 灘頭）/ 主要登陸（3）/ 有限登陸（1–2）/ 拒止登陸（0）
  *
@@ -10,7 +11,7 @@
  */
 import type { UnitKind } from "../types";
 import { endgameOf, type Endgame, type TrialResult } from "./studyRunner";
-import { STUDY_BEACHES, type StudyBranch } from "./outerIslands";
+import { STUDY_BEACHES, STUDY_BRANCHES, type StudyBranch } from "./outerIslands";
 
 export const ENDGAMES: readonly Endgame[] = ["red_full", "red_major", "red_limited", "blue_deny"];
 export const ENDGAME_INFO: Record<Endgame, { zh: string; en: string; descZh: string; descEn: string }> = {
@@ -79,6 +80,12 @@ export interface TrialMetrics {
   redStrikeFired: number; redStrikeHits: number;
   blueIntercepts: number; redIntercepts: number;
   escortsLost: number;
+  /** 分支 C：先制打擊擊毀的外島飛彈車 / 天弓（其餘分支 0） */
+  preMlKilled: number;
+  preTkKilled: number;
+  /** 外島雄風發射 / 命中 */
+  islandHfFired: number;
+  islandHfHits: number;
 }
 export function metricsOf(t: TrialResult): TrialMetrics {
   const mainMlStart = start(t, MAIN, "missile_launcher");
@@ -95,6 +102,10 @@ export function metricsOf(t: TrialResult): TrialMetrics {
     redStrikeFired: t.redStrikeFired, redStrikeHits: t.redStrikeHits,
     blueIntercepts: t.blueIntercepts, redIntercepts: t.redIntercepts,
     escortsLost: (t.redLost.frigate ?? 0) + (t.redLost.ship_surface ?? 0),
+    preMlKilled: sum(ISLANDS.map((z) => t.prestrike?.killed[z as "dongyin"]?.missile_launcher ?? 0)),
+    preTkKilled: sum(ISLANDS.map((z) => t.prestrike?.killed[z as "dongyin"]?.sam_coastal ?? 0)),
+    islandHfFired: sum(ISLANDS.map((z) => t.hfByZone[z as "dongyin"]?.fired ?? 0)),
+    islandHfHits: sum(ISLANDS.map((z) => t.hfByZone[z as "dongyin"]?.hits ?? 0)),
   };
 }
 
@@ -132,7 +143,8 @@ export function summarizeBranch(branch: StudyBranch, trials: TrialResult[]): Bra
 
 export interface TreeNode {
   id: string;
-  kind: "decision" | "branch" | "phase" | "outcome";
+  /** coa = 解放軍行動（外島部署之下：直接登陸 / 先打外島） */
+  kind: "decision" | "coa" | "branch" | "phase" | "outcome";
   zh: string;
   en: string;
   /** 局數 */
@@ -164,7 +176,7 @@ function avgOf(ts: TrialResult[]): TreeNode["avg"] {
 
 export function buildStudyTree(trials: TrialResult[], branchLabel: (b: StudyBranch) => { zh: string; en: string }): TreeNode {
   const total = trials.length;
-  const branches: TreeNode[] = (["A", "B"] as StudyBranch[]).map((b): TreeNode => {
+  const branchNode = (b: StudyBranch, denom: number): TreeNode => {
     const bt = trials.filter((t) => t.branch === b);
     const phases: TreeNode[] = PHASES.map((ph): TreeNode => {
       const pt = bt.filter((t) => phaseOf(t) === ph);
@@ -184,27 +196,90 @@ export function buildStudyTree(trials: TrialResult[], branchLabel: (b: StudyBran
     }).filter((p) => p.n > 0);
     const lab = branchLabel(b);
     return {
-      id: b, kind: "branch", zh: lab.zh, en: lab.en, n: bt.length, p: total ? bt.length / total : 0, pBranch: 1,
+      id: b, kind: "branch", zh: lab.zh, en: lab.en, n: bt.length, p: denom ? bt.length / denom : 0, pBranch: 1,
       branch: b, avg: avgOf(bt), seeds: bt.map((t) => t.seed), children: phases,
     };
-  });
+  };
+  const present = STUDY_BRANCHES.filter((b) => trials.some((t) => t.branch === b));
+  const children: TreeNode[] = [];
+  if (present.includes("A")) children.push(branchNode("A", total));
+  const isl = present.filter((b) => b !== "A");
+  if (isl.length) {
+    const it = trials.filter((t) => t.branch !== "A");
+    children.push({
+      id: "islands", kind: "coa", zh: "外島部署（東引 / 澎湖）", en: "Garrison the islands",
+      n: it.length, p: total ? it.length / total : 0, pBranch: 1, avg: avgOf(it), seeds: [],
+      children: isl.map((b) => branchNode(b, it.length)),
+    });
+  }
   return {
     id: "root", kind: "decision", zh: "外島兵力部署決策", en: "Outer-island deployment decision",
-    n: total, p: 1, pBranch: 1, avg: avgOf(trials), seeds: [], children: branches,
+    n: total, p: 1, pBranch: 1, avg: avgOf(trials), seeds: [], children,
   };
 }
 
-/** 配對比較（同種子 = 同紅方編隊 / 同擲骰序列）：B 比 A 少 / 同 / 多 幾個灘頭 */
-export function pairedBeachDelta(trials: TrialResult[]): { better: number; same: number; worse: number; meanDelta: number; n: number } {
-  const a = new Map(trials.filter((t) => t.branch === "A").map((t) => [t.seed, t]));
+/** 配對比較（同種子 = 同紅方編隊 / 同擲骰序列）：to 比 from 少 / 同 / 多 幾個灘頭（better = to 讓紅方少建灘頭） */
+export function pairedBeachDelta(trials: TrialResult[], from: StudyBranch = "A", to: StudyBranch = "B"): { better: number; same: number; worse: number; meanDelta: number; n: number } {
+  const a = new Map(trials.filter((t) => t.branch === from).map((t) => [t.seed, t]));
   let better = 0, same = 0, worse = 0;
   const deltas: number[] = [];
-  for (const tb of trials.filter((t) => t.branch === "B")) {
+  for (const tb of trials.filter((t) => t.branch === to)) {
     const ta = a.get(tb.seed);
     if (!ta) continue;
-    const d = tb.beaches.length - ta.beaches.length;     // 負 = B 讓紅方少建灘頭（對藍方較好）
+    const d = tb.beaches.length - ta.beaches.length;     // 負 = to 讓紅方少建灘頭（對藍方較好）
     deltas.push(d);
     if (d < 0) better++; else if (d === 0) same++; else worse++;
   }
   return { better, same, worse, meanDelta: mean(deltas), n: deltas.length };
+}
+
+/** 先制打擊強度敏感度的一個點（同一組種子） */
+export interface SensitivityPoint {
+  /** 先制打擊彈數（0 = 分支 B） */
+  rounds: number;
+  n: number;
+  beachesMean: number;
+  beachesCi: [number, number];
+  /** 紅方 ≥ 3 灘頭（全面 / 主要登陸）的局數與機率 */
+  lodgeK: number;
+  lodge: number;
+  /** 先制打擊擊毀外島單位（飛彈車 + 天弓，/ 36） */
+  islandKilledPre: number;
+  islandStart: number;
+  lsSunk: number;
+}
+
+/**
+ * 敏感度曲線：B（0 枚）+ C 各倍率，只取所有等級都有的種子（配對）。
+ * A 另外算同一組種子的平均當參考線。
+ */
+export function sensitivityCurve(trials: TrialResult[], sens: TrialResult[], roundsPerScale: number): { points: SensitivityPoint[]; ref: SensitivityPoint | null; seeds: number[] } {
+  const levels = new Map<number, TrialResult[]>();
+  levels.set(0, trials.filter((t) => t.branch === "B"));
+  for (const t of [...trials.filter((x) => x.branch === "C"), ...sens.filter((x) => x.branch === "C")]) {
+    const r = (t.prestrike?.scale ?? 1) * roundsPerScale;
+    if (!levels.has(r)) levels.set(r, []);
+    levels.get(r)!.push(t);
+  }
+  if (levels.size < 2) return { points: [], ref: null, seeds: [] };
+  const sets = [...levels.values()].map((ts) => new Set(ts.map((t) => t.seed)));
+  const seeds = [...sets[0]!].filter((x) => sets.every((ss) => ss.has(x))).sort((a, b) => a - b);
+  const keep = new Set(seeds);
+  const pointOf = (rounds: number, ts: TrialResult[]): SensitivityPoint => {
+    const t2 = ts.filter((t) => keep.has(t.seed));
+    const b = t2.map((t) => t.beaches.length);
+    const m = mean(b), e = t2.length > 1 ? 1.96 * sd(b) / Math.sqrt(t2.length) : 0;
+    const lodgeK = t2.filter((t) => t.beaches.length >= 3).length;
+    const ms = t2.map(metricsOf);
+    return {
+      rounds, n: t2.length, beachesMean: m, beachesCi: [Math.max(0, m - e), Math.min(4, m + e)],
+      lodgeK, lodge: t2.length ? lodgeK / t2.length : 0,
+      islandKilledPre: mean(ms.map((x) => x.preMlKilled + x.preTkKilled)),
+      islandStart: mean(ms.map((x) => x.islandMlStart + x.islandTkStart)),
+      lsSunk: mean(ms.map((x) => x.lsSunk)),
+    };
+  };
+  const points = [...levels.entries()].sort((a, b) => a[0] - b[0]).map(([r, ts]) => pointOf(r, ts));
+  const aT = trials.filter((t) => t.branch === "A" && keep.has(t.seed));
+  return { points, ref: aT.length ? pointOf(-1, aT) : null, seeds };
 }
