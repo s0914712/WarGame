@@ -68,7 +68,7 @@ const MENU: { id: MenuId; zh: string; en: string; descZh: string; descEn: string
     descEn: "Step-by-step tour of the whole UI: clock, log, command card, objectives, hex grid and LLM bridge.",
   },
   {
-    id: "search", zh: "無人機搜索", en: "UAV Search Planner",
+    id: "search", zh: "無人機搜索", en: "UAV Search",
     descZh: "獨立的無人機海上搜索規劃器：繪製搜索區、IAMSAR 掃掠寬度與 POD、六大搜索圖形、蒙地卡羅、事前分布與突穿機率。",
     descEn: "Standalone UAV maritime search planner: draw the area, IAMSAR sweep width & POD, six search patterns, Monte Carlo, prior distribution and penetration probability.",
   },
@@ -288,7 +288,8 @@ export function LandingScreen({ map }: Props) {
         left: isMobile ? 16 : "7%", right: isMobile ? 16 : undefined,
         top: isMobile ? undefined : "calc(5% + clamp(150px, 15vw, 210px))",
         bottom: isMobile ? "calc(env(safe-area-inset-bottom, 0px) + 28px)" : undefined,
-        display: "flex", flexDirection: "column", gap: isMobile ? 10 : 18,
+        // 高度也參與縮放：6 個按鈕在 1366×768 / 1280×720 筆電上不能壓到左下版本列
+        display: "flex", flexDirection: "column", gap: isMobile ? 10 : "clamp(8px, 1.6vh, 18px)",
         width: isMobile ? undefined : "clamp(260px, 22vw, 340px)",
       }}>
         {MENU.map((m, i) => (
@@ -378,8 +379,8 @@ function MenuButton({ label, testId, index, isMobile, active, pressKey, onHover,
       className={`wg-ld-menu wg-ld-menu-in${active ? " is-active" : ""}${pressKey ? " is-pressed" : ""}`}
       style={{
         animationDelay: `${0.15 + index * 0.08}s`,
-        fontSize: isMobile ? 22 : "clamp(26px, 2.2vw, 34px)",
-        padding: isMobile ? "12px 18px" : "14px 26px",
+        fontSize: isMobile ? 22 : "clamp(22px, min(2.2vw, 3.4vh), 34px)",
+        padding: isMobile ? "12px 18px" : "clamp(8px, 1.4vh, 14px) 26px",
       }}
     >
       <span className="wg-ld-menu-label">{label}</span>
