@@ -10,8 +10,11 @@
  *   可用合計 ：車上 + AST 庫存
  *   已發射   ：彈艙累計發射數（WeaponMagazine.fired，含已被擊毀的單位）
  *   隨車損失 ：被擊毀單位車上剩下的彈
+ *
+ * 被擊毀的單位會從 state.units 移除 → 從 eventsAll 的 destroyed 事件（lostLoadout）補回，
+ * 「已發射」「隨車損失」才不會在單位陣亡後消失。
  */
-import type { SideId, SimulationState, Unit, WeaponMagazine } from "../types";
+import type { SideId, SimulationState, Unit, UnitKind, WeaponMagazine } from "../types";
 import { astStockKey, depotParams, isAstServed } from "./depotLogistics";
 import { haversineKm } from "./geo";
 import { formatSimClock } from "./schedule";
@@ -70,10 +73,19 @@ const zeroLoad = (): Record<AmmoClass, Load> => ({
 const pos = (u: Unit): [number, number] => [u.position.lng, u.position.lat];
 
 /** 統計對象：AST 可裝填的地面飛彈單位，或任何掛雄風的單位 */
-function isMissileCarrier(u: Unit): boolean {
+function isMissileCarrier(u: Pick<Unit, "kind" | "weapons">): boolean {
   const mags = u.weapons ?? [];
   if (mags.length === 0) return false;
   return isAstServed(u) || mags.some((m: WeaponMagazine) => ammoClassOf(m.weaponId) !== "other");
+}
+
+/** 累加一個彈艙到分彈種載量（非 AST 單位身上的「其他」武器不算 — 只統計雄風） */
+function addMag(load: Record<AmmoClass, Load>, served: boolean, weaponId: string, cur: number, max: number, fired: number) {
+  const c = ammoClassOf(weaponId);
+  if (c === "other" && !served) return;
+  load[c].cur += cur;
+  load[c].max += max;
+  load[c].fired += fired;
 }
 
 export function computeAmmoStats(state: SimulationState, sideId: SideId): AmmoStats {
@@ -85,18 +97,25 @@ export function computeAmmoStats(state: SimulationState, sideId: SideId): AmmoSt
   for (const u of units) {
     if (!isMissileCarrier(u)) continue;
     const load = zeroLoad();
-    for (const m of u.weapons ?? []) {
-      const c = ammoClassOf(m.weaponId);
-      // 非 AST 單位（例如艦艇）身上的「其他」武器不算（只統計雄風）
-      if (c === "other" && !isAstServed(u)) continue;
-      load[c].cur += m.ammoCurrent;
-      load[c].max += m.ammoMax;
-      load[c].fired += m.fired ?? 0;
-    }
+    const served = isAstServed(u);
+    for (const m of u.weapons ?? []) addMag(load, served, m.weaponId, m.ammoCurrent, m.ammoMax, m.fired ?? 0);
     const alive = u.hpCurrent > 0;
     const ast = alive ? liveAsts.find((d) => haversineKm(pos(d), pos(u)) <= depotParams(d).radiusKm) : undefined;
     const notFull = AMMO_CLASSES.some((c) => load[c].cur < load[c].max - 1e-6);
     launchers.push({ id: u.id, callsign: u.callsign, alive, load, atAst: ast?.callsign, reloading: !!ast && notFull });
+  }
+  // 已陣亡（已從 units 移除）的發射車：由 destroyed 事件的 lostLoadout 補回
+  const seen = new Set(launchers.map((l) => l.id));
+  for (const e of state.eventsAll) {
+    if (e.kind !== "destroyed" || e.targetSideId !== sideId || !e.lostLoadout || !e.targetId || seen.has(e.targetId)) continue;
+    const lo = e.lostLoadout;
+    const weapons = lo.weapons.map((w) => ({ weaponId: w.weaponId, ammoCurrent: w.ammo, ammoMax: w.ammoMax }));
+    if (!isMissileCarrier({ kind: lo.kind as UnitKind, weapons })) continue;
+    seen.add(e.targetId);
+    const load = zeroLoad();
+    const served = isAstServed({ kind: lo.kind });
+    for (const w of lo.weapons) addMag(load, served, w.weaponId, w.ammo, w.ammoMax, w.fired);
+    launchers.push({ id: e.targetId, callsign: lo.callsign, alive: false, load, reloading: false });
   }
   launchers.sort((a, b) => a.callsign.localeCompare(b.callsign, "zh-Hant"));
 

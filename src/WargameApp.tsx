@@ -60,6 +60,7 @@ import { noticeStore } from "./wargame/noticeStore";
 import { EMPTY_SCENARIO } from "./wargame/scenarios/empty";
 import { viewStore as handoffViewStore } from "./wargame/viewStore";
 import { wargameClock as handoffClock } from "./wargame/clock";
+import { STUDY_PARAM, studyScenarioFromQuery } from "./wargame/study/outerIslands";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
@@ -181,6 +182,23 @@ export default function WargameApp() {
     const map = mapRef.current;
     // 讓開頂部列與底部控制台
     if (b && map) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 280, left: 80, right: 80 }, duration: 0, maxZoom: 11 });
+  }, [bootDone, mapReady]);
+  // 戰術分支研究頁（?mode=study）「在兵推中開啟」→ ?study=A|B&seed=N：跳過主選單直接載入該分支 / 種子
+  const studyDoneRef = useRef(false);
+  useEffect(() => {
+    if (!bootDone || !mapReady || studyDoneRef.current) return;
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has(STUDY_PARAM)) return;
+    studyDoneRef.current = true;
+    const pick = studyScenarioFromQuery(q);
+    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* file:// 某些瀏覽器不允許 */ }
+    if (!pick) return;
+    handoffClock.reset();
+    scenarioStore.loadScenario(pick.scenario, { rngSeed: pick.seed });
+    handoffViewStore.setActiveView("blue");
+    uiStore.setLandingOpen(false);
+    const c = pick.scenario.camera;
+    mapRef.current?.jumpTo({ center: c.center, zoom: c.zoom, pitch: c.pitch, bearing: c.bearing });
   }, [bootDone, mapReady]);
   // 資料包第一次就緒（多半是開機時從 IndexedDB 還原）→ 切回上次選的衛星 / 道路底圖
   const packStyleRestoredRef = useRef(false);

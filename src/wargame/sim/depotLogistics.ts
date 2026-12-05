@@ -59,7 +59,7 @@ export type AstStockKey = "stockHf2" | "stockHf3" | "stockMissiles";
 export function astStockKey(weaponId: string): AstStockKey {
   return weaponId === "hf2" ? "stockHf2" : weaponId === "hf3" ? "stockHf3" : "stockMissiles";
 }
-export function isAstServed(u: Unit): boolean { return AST_SERVED_KINDS.includes(u.kind); }
+export function isAstServed(u: Pick<Unit, "kind">): boolean { return AST_SERVED_KINDS.includes(u.kind); }
 export function sustainOf(u: Unit): UnitSustain {
   return u.sustain ?? { food: 1, lightAmmo: 1 };
 }

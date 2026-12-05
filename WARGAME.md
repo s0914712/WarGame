@@ -446,3 +446,32 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **發射紀錄**：`WeaponMagazine.fired`（`consumeAmmo` 累加，含攔截彈），隨單位同步（多人 / 回放不需額外欄位）。
 - **彈藥編輯**（`components/wargame/AmmoEditor.tsx`）：底部控制台武器清單「編輯彈藥」→ 屬性彈出層；行動版在單位面板。每個彈艙「目前彈量 / 容量」直接輸入（容量加大時新空位直接裝滿）、卸下彈種、全部補滿；國軍飛彈車可加掛雄二 / 雄三。`scenarioStore.updateUnitWeapons` 同步 aggregate `ammoCurrent / ammoMax`；一次連續輸入記一筆 Ctrl+Z。多人連線不開放（同屬性 slider）。
 - **後勤彈藥統計表**（頂部列「彈藥」、行動版設定 → 行程表 / 彈藥）：`sim/ammoStats.ts` 純函式 `computeAmmoStats(state, sideId)`。總表依彈種（雄二 / 雄三 / 其他）列 發射車數、車上彈量 / 容量、AST 庫存、可用合計、已發射、隨車損失（被擊毀車上未發射的彈）；分頁「各發射車」（含裝填中 @AST）/「各 AST 補給點」；點列選取單位；匯出 CSV（`formatAmmoStatsCsv`）。戰爭迷霧 + 觀點陣營時鎖定己方。
+
+### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
+
+主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
+
+- **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce })`。兩分支總兵力相同，只差增援位置。
+  - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
+  - **B**：東引 6 + 6、澎湖 12 + 12，外島無 AST。
+  - **紅方**：北路（觀音 / 林口）、中路（大甲 / 伸港）各 8 登陸艦 + 6 054A + 2 052D，以行程表（`Unit.schedule`）在 H 時同步抵達並停在灘頭；另有空警-500、轟-6K、PHL-16。
+  - 艦艇近迫武器半徑 1 km（與資產表 052D 一致，只在本場景生效，不改全域 catalog）。
+  - 雙方都設定攻擊優序：國軍「反登陸」，紅方打飛彈車 / 防空 / 雷達。
+  - 種子同時決定紅方編隊抖動與戰鬥擲骰（`SimulationState.rngSeed` 加進 combat 的 `seedFromStrings`；未設定 = 舊行為，重播不變）。
+- **單局追蹤** `study/studyRunner.ts`：`TrialTracker`（可分段 `advance`）/ `runTrial`。
+  - 每 30 秒取樣灘頭：≥ 2 艘登陸艦在 6 km 內連續 10 分鐘 = 建立灘頭。四處各自判定，不靠 `checkVictory`，因為它分出勝負後就停止計時。
+  - 另記錄航渡損失、雙方損失（依區域）、雄風發射 / 命中（依發射區域）、攔截數等。
+- **彙整** `study/studyTree.ts`：
+  - 樹的節點：決策 → 分支 → 中盤（第一艘登陸艦抵達灘頭時的登陸艦損失 < 25% / 25–50% / ≥ 50%）→ 終局。
+  - 終局依灘頭數分級：4 全面 / 3 主要 / 1–2 有限 / 0 拒止。
+  - 提供 Wilson 95% CI、同種子配對比較（`pairedBeachDelta`）。
+- **批次** `scripts/study/outer-islands.ts`：
+  - 執行：`npx tsx scripts/study/outer-islands.ts run --n 50 --jobs 4 --out <dir>`。單局約 1 分鐘，可中斷續跑。
+  - 彙整：`... aggregate --in <dir>` 產生 `src/wargame/study/outerIslandsResults.generated.ts`，研究頁預設顯示這份結果。
+  - 改了場景參數就要重跑再 aggregate。終局分級改了只需重新 aggregate。
+- **頁面** `src/StudyApp.tsx` + `components/study/StudyTree.tsx`：
+  - SVG 機率樹：線寬 = 分支內機率、線上 = 條件機率；滑過看細節，點擊列出該節點的種子。
+  - 終局比例條、主要發現（由資料即時產生）、指標表（平均 ± 標準差）、單局列表。
+  - 「在瀏覽器重跑」：分段執行不卡畫面，可改增援數量做敏感度測試。
+  - 每個分支 / 種子都能「在兵推中開啟」：`?study=A|B&seed=N`，由 `WargameApp` 讀取並跳過主選單載入。即時步進的擲骰時序和批次不同，細節可能有差異。
+- `sim/initState.ts`：`buildInitialState(scenario, { rngSeed })` 純函式，從 `scenarioStore.loadScenario` 抽出，headless 研究 / 測試共用。

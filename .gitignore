@@ -50,3 +50,6 @@ __pycache__/
 /StarCraft-master/
 /WarGame/
 .cache
+
+# 戰術分支研究蒙地卡羅輸出（scripts/study/outer-islands.ts）
+.study-runs/

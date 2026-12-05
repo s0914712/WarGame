@@ -402,6 +402,12 @@ export interface EngagementEvent {
   position?: LngLat;
   /** hit event 的實際傷害（hp）；地圖浮動傷害數字用 */
   damage?: number;
+  /** destroyed event：被擊毀單位當下的彈艙（單位會從 units 移除 → 後勤統計的已發射 / 隨車損失靠這裡） */
+  lostLoadout?: {
+    callsign: string;
+    kind: UnitKind;
+    weapons: { weaponId: string; ammo: number; ammoMax: number; fired: number }[];
+  };
   message: string;
 }
 
@@ -638,5 +644,9 @@ export interface SimulationState {
   holdProgress: Record<number, number | null>;
   /** FLST 補給車（後勤視覺化）；省略 = 無 */
   convoys?: SupplyConvoy[];
+  /**
+   * 隨機種子鹽（蒙地卡羅研究用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
+   */
+  rngSeed?: number;
   outcome: { winner: SideId | null; reason: string; conditionLabel?: string } | null;
 }

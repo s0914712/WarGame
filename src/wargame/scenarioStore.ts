@@ -12,11 +12,11 @@
  */
 
 import type { Command, CoreAttributes, Scenario, SimulationState, Unit, UnitId } from "./types";
+import { buildInitialState } from "./sim/initState";
 // 用 scenarios/empty 的版本（含 sides 配置）— Plan Mode 入口需要
 import { EMPTY_SCENARIO } from "./scenarios/empty";
 import { UNIT_CATALOG } from "./catalog/units";
 import { initUnitWeapons } from "./catalog/weapons";
-import { applyUnitOverride } from "./catalog/assetOverrides";
 
 type Listener = () => void;
 
@@ -62,31 +62,9 @@ export const scenarioStore = {
     return state.units[selectedUnitId] ?? null;
   },
 
-  loadScenario(scenario: Scenario): void {
-    const units: Record<UnitId, Unit> = {};
-    for (const u of scenario.units) {
-      const cat = UNIT_CATALOG[u.kind];
-      // catalog 的 defaultExtensions（滯空 endurance / 作戰半徑 commandRadiusKm 等）
-      // 補進場景單位；場景自己寫的值優先
-      const withExt = cat.defaultExtensions
-        ? { ...u, extensions: { ...cat.defaultExtensions, ...u.extensions } }
-        : u;
-      units[u.id] = initUnitWeapons(applyUnitOverride(scenario.id, withExt), cat.defaultLoadout);
-    }
-    state = {
-      scenario,
-      simTimeSec: scenario.startSimTimeSec,
-      units,
-      pendingCommands: [...scenario.pendingCommands],
-      eventsThisTick: [],
-      eventsAll: [],
-      missiles: [],
-      explosions: [],
-      wreckages: [],
-      sonobuoys: [],
-      holdProgress: {},
-      outcome: null,
-    };
+  /** opts.rngSeed：戰鬥擲骰鹽（戰術分支研究在兵推中開啟某種子時用） */
+  loadScenario(scenario: Scenario, opts?: { rngSeed?: number }): void {
+    state = buildInitialState(scenario, opts);
     selectedUnitId = null;
     notify();
   },
