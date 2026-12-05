@@ -42,6 +42,12 @@ export function studyWargameUrl(branch: StudyBranch, seed: number, reinforce = 1
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const f1 = (x: number) => x.toFixed(1);
 
+/** 外島部署相對 A 的優勢保留比例：(A − 該點) ÷ (A − B)；B 不比 A 好時無意義 → null */
+function retention(p: SensitivityPoint, b: SensitivityPoint | undefined, a: SensitivityPoint): number | null {
+  if (!b || a.beachesMean - b.beachesMean <= 0.05) return null;
+  return (a.beachesMean - p.beachesMean) / (a.beachesMean - b.beachesMean);
+}
+
 type Source = { kind: "precomputed" } | { kind: "browser"; reinforce: number; seeds: [number, number] };
 
 export default function StudyApp() {
@@ -80,7 +86,7 @@ export default function StudyApp() {
       <main style={{ maxWidth: 1180, margin: "0 auto", padding: "16px 16px 60px" }}>
         <Question en={en} />
 
-        <Section title={L("結果樹：決策 → 中盤 → 終局", "Outcome tree: decision → mid-game → endgame")}
+        <Section title={L("結果樹：國軍部署 →（解放軍行動）→ 中盤 → 終局", "Outcome tree: ROC deployment → (PLA action) → mid-game → endgame")}
           note={sourceNote(source, trials, en)}>
           <Legend en={en} />
           <StudyTree root={tree} en={en} selectedId={selected?.id ?? null} onSelect={setSelected} />
@@ -316,11 +322,13 @@ function Findings({ sums, trials, sens, en }: { sums: BranchSummary[]; trials: T
   }
   if (sens.points.length > 2 && sens.ref) {
     const pts = sens.points;
-    const last = pts[pts.length - 1]!;
     const ref = sens.ref;
-    const closeTo = pts.find((p) => p.rounds > 0 && p.beachesMean >= ref.beachesMean - 0.25);
-    items.push(L(`先制打擊強度（種子 ${sens.seeds[0]}–${sens.seeds[sens.seeds.length - 1]} 配對）：${pts.map((p) => `${p.rounds} 枚 → 平均灘頭 ${p.beachesMean.toFixed(2)}、外島損失 ${f1(p.islandKilledPre)} / ${f1(p.islandStart)}`).join("；")}；同種子 A 為 ${ref.beachesMean.toFixed(2)}。${closeTo ? `約 ${closeTo.rounds} 枚時，外島部署的效益已大致被抵銷（與 A 相差 0.25 處以內）。` : `即使 ${last.rounds} 枚，C 平均仍比 A 少 ${(ref.beachesMean - last.beachesMean).toFixed(2)} 處灘頭。`}`,
-      `Strike size (paired seeds ${sens.seeds[0]}–${sens.seeds[sens.seeds.length - 1]}): ${pts.map((p) => `${p.rounds} rounds → avg beachheads ${p.beachesMean.toFixed(2)}, island losses ${f1(p.islandKilledPre)} / ${f1(p.islandStart)}`).join("; ")}; A on the same seeds: ${ref.beachesMean.toFixed(2)}. ${closeTo ? `By about ${closeTo.rounds} rounds the island deployment's benefit is essentially gone (within 0.25 beachheads of A).` : `Even at ${last.rounds} rounds, C still allows ${(ref.beachesMean - last.beachesMean).toFixed(2)} fewer beachheads than A on average.`}`));
+    const base = pts.find((p) => p.rounds === 0);
+    const keep = (p: SensitivityPoint) => retention(p, base, ref);
+    const struck = pts.filter((p) => p.rounds > 0);
+    const worse = struck.find((p) => p.beachesCi[0] > ref.beachesCi[1]);
+    items.push(L(`先制打擊強度（種子 ${sens.seeds[0]}–${sens.seeds[sens.seeds.length - 1]} 配對）：${pts.map((p) => `${p.rounds} 枚${p.rounds === 0 ? "（B）" : ""}平均灘頭 ${p.beachesMean.toFixed(2)}`).join("、")}；同種子 A 為 ${ref.beachesMean.toFixed(2)}。${base ? `外島部署相對 A 的優勢還保留：${struck.map((p) => `${p.rounds} 枚 ${pct(keep(p) ?? 0)}`).join("、")}。` : ""}${worse ? `${worse.rounds} 枚時外島 ${f1(worse.islandKilledPre)} / ${f1(worse.islandStart)} 個單位被毀，結果反而比 A 差（95% CI 不重疊）：這批兵力若留在本島還能作戰。` : ""}`,
+      `Strike size (paired seeds ${sens.seeds[0]}–${sens.seeds[sens.seeds.length - 1]}): ${pts.map((p) => `${p.rounds} rounds${p.rounds === 0 ? " (B)" : ""} → avg beachheads ${p.beachesMean.toFixed(2)}`).join(", ")}; A on the same seeds: ${ref.beachesMean.toFixed(2)}. ${base ? `Share of the island deployment's advantage over A that survives: ${struck.map((p) => `${p.rounds} rounds ${pct(keep(p) ?? 0)}`).join(", ")}. ` : ""}${worse ? `At ${worse.rounds} rounds, ${f1(worse.islandKilledPre)} / ${f1(worse.islandStart)} island units are destroyed and the result is worse than A (95% CIs do not overlap): those forces would still be fighting had they stayed on the main island.` : ""}`));
   }
   return (
     <ul style={{ margin: 0, paddingLeft: 20, lineHeight: 1.75, fontSize: 14.5 }} data-testid="findings">
@@ -346,6 +354,10 @@ function Sensitivity({ curve, en }: { curve: ReturnType<typeof sensitivityCurve>
         {charts.map(({ key, ...c }) => <SensChart key={key} curve={curve} en={en} {...c} />)}
       </div>
       <div style={{ overflowX: "auto", marginTop: 10 }}>
+        <div style={{ fontSize: 12.5, color: INK2, marginBottom: 4 }}>
+          {L("優勢保留 =（A 平均灘頭 − 該點）÷（A − B）：100% = 跟 B 一樣好，0% = 跟 A 一樣，負值 = 比 A 還差。",
+             "Advantage kept = (A avg beachheads − this point) ÷ (A − B): 100% = as good as B, 0% = same as A, negative = worse than A.")}
+        </div>
         <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13.5 }}>
           <thead><tr>
             <th style={{ ...th, textAlign: "left" }}>{L("先制打擊彈數", "Strike rounds")}</th>
@@ -353,6 +365,7 @@ function Sensitivity({ curve, en }: { curve: ReturnType<typeof sensitivityCurve>
             <th style={th}>{L("平均灘頭（95% CI）", "Avg beachheads (95% CI)")}</th>
             <th style={th}>{L("≥ 3 灘頭", "≥ 3 beachheads")}</th>
             <th style={th}>{L("擊沉登陸艦", "LS sunk")}</th>
+            <th style={th}>{L("外島部署優勢保留", "Island advantage kept")}</th>
           </tr></thead>
           <tbody>
             {[...curve.points, ...(curve.ref ? [curve.ref] : [])].map((p) => (
@@ -362,6 +375,11 @@ function Sensitivity({ curve, en }: { curve: ReturnType<typeof sensitivityCurve>
                 <td style={td}>{p.beachesMean.toFixed(2)}（{p.beachesCi[0].toFixed(2)}–{p.beachesCi[1].toFixed(2)}）</td>
                 <td style={td}>{pct(p.lodge)}（{p.lodgeK}/{p.n}）</td>
                 <td style={td}>{f1(p.lsSunk)}</td>
+                <td style={td}>{(() => {
+                  if (p.rounds < 0 || !curve.ref) return "—";
+                  const k = retention(p, curve.points.find((x) => x.rounds === 0), curve.ref);
+                  return k == null ? "—" : pct(k);
+                })()}</td>
               </tr>
             ))}
           </tbody>
@@ -377,7 +395,7 @@ function SensChart({ curve, en, title, max, fmt, val, ci }: {
 }) {
   const L = (zh: string, e: string) => (en ? e : zh);
   const [hover, setHover] = useState<SensitivityPoint | null>(null);
-  const W = 420, H = 230, ml = 44, mr = 16, mt = 14, mb = 46;
+  const W = 420, H = 230, ml = 44, mr = 26, mt = 14, mb = 46;
   const pts = curve.points;
   const xMax = Math.max(...pts.map((p) => p.rounds), 1);
   const x = (r: number) => ml + (r / xMax) * (W - ml - mr);
@@ -399,7 +417,7 @@ function SensChart({ curve, en, title, max, fmt, val, ci }: {
         {ref && (
           <g>
             <line x1={ml} x2={W - mr} y1={y(val(ref))} y2={y(val(ref))} stroke={ACCENT} strokeDasharray="5 4" strokeWidth={1.5} />
-            <text x={W - mr} y={y(val(ref)) - 5} textAnchor="end" fontSize={11.5} fill={INK}
+            <text x={ml + 6} y={y(val(ref)) - 5} textAnchor="start" fontSize={11.5} fill={INK}
               style={{ paintOrder: "stroke", stroke: CARD, strokeWidth: 4 }}>{L(`A 集中本島 ${fmt(val(ref))}`, `A main island ${fmt(val(ref))}`)}</text>
           </g>
         )}
