@@ -15,7 +15,8 @@ import { UNIT_CATALOG } from "../../wargame/catalog/units";
 import { fuelFrac, provisionDaysLeft, provisionDaysOf, sustainOf } from "../../wargame/sim/depotLogistics";
 import { formatSimClock } from "../../wargame/sim/schedule";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
-import { dialogBox, dialogBtn, dialogInput } from "./ScheduleDialog";
+import { dialogBox, dialogBtn, dialogFrame, dialogInput, dialogRect } from "./ScheduleDialog";
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./FloatWindow";
 import { orderToFlag, startPlantFlag } from "./flagActions";
 
 const SIDE_COLOR: Record<string, string> = { blue: "#38bdf8", red: "#f87171" };
@@ -126,13 +127,14 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
   const showAmmo = (unit.weapons?.length ?? 0) > 0 || canMountHf(unit);
 
   return (
-    <div data-testid="attr-dialog" style={{ ...dialogBox, width: "min(560px, calc(100vw - 32px))" }}
+    <FloatWindow id="dlg-attr" testId="attr-dialog" defaultRect={dialogRect(560)} minW={380} frameStyle={dialogFrame} baseZ={55}
       onKeyDown={(e) => { if (e.key === "Escape") unitMenuStore.closeDialog(); }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div data-drag-handle style={{ display: "flex", alignItems: "center", gap: 8, ...dragHandleStyle }}>
         <span style={{ width: 10, height: 10, borderRadius: "50%", background: color, flexShrink: 0 }} />
         <span style={{ fontSize: 17, fontWeight: 700 }}>{en ? "Unit attributes" : "單位屬性"}</span>
         <span style={{ fontSize: 13, color: "#94a3b8" }}>{cat?.displayName ?? unit.kind} · {sideName}</span>
         <span style={{ flex: 1 }} />
+        <WinFontControls />
         <button className="wg-btn" title={en ? "Close" : "關閉"} onClick={() => unitMenuStore.closeDialog()}
           style={{ ...smallBtn, padding: "4px 6px" }}><X size={14} /></button>
       </div>
@@ -228,7 +230,7 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
         <button className="wg-btn" data-testid="attr-close" style={dialogBtn(true)} onClick={() => unitMenuStore.closeDialog()}>{en ? "Done" : "完成"}</button>
       </div>
-    </div>
+    </FloatWindow>
   );
 }
 

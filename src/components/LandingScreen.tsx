@@ -16,7 +16,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { Globe, ArrowLeft, Play, Clapperboard } from "lucide-react";
+import { Globe, ArrowLeft, Play, Clapperboard, Lock } from "lucide-react";
+import { StudyPasswordForm } from "./study/StudyPasswordForm";
+import { isStudyUnlockedHere } from "../wargame/study/studyGate";
 import type { Scenario } from "../wargame/types";
 import { netStore } from "../wargame/net/netStore";
 import { roomSession } from "../wargame/net/session";
@@ -39,7 +41,7 @@ interface Props {
 }
 
 type Pane = "main" | "campaign" | "multiplayer";
-type MenuId = "campaign" | "multiplayer" | "custom" | "tutorial" | "search" | "study";
+type MenuId = "campaign" | "multiplayer" | "custom" | "tutorial" | "search";
 
 /** 設計稿主色（簡報 accent2） */
 const ACCENT = "#E97132";
@@ -72,17 +74,14 @@ const MENU: { id: MenuId; zh: string; en: string; descZh: string; descEn: string
     descZh: "獨立的無人機海上搜索規劃器：繪製搜索區、IAMSAR 掃掠寬度與 POD、六大搜索圖形、蒙地卡羅、事前分布與突穿機率。",
     descEn: "Standalone UAV maritime search planner: draw the area, IAMSAR sweep width & POD, six search patterns, Monte Carlo, prior distribution and penetration probability.",
   },
-  {
-    id: "study", zh: "戰術分支研究", en: "Branch Study",
-    descZh: "蒙地卡羅比較戰術分支對終局的影響：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）或集中本島，以樹狀圖呈現登陸成功 / 局部 / 拒止的機率。",
-    descEn: "Monte Carlo comparison of tactical branches: 18 SAM + 18 anti-ship launchers on the outer islands (Dongyin / Penghu) or on the main island — a probability tree of PLA lodgement / partial landing / denial.",
-  },
 ];
 
 /** 獨立無人機搜索規劃器的網址（保留部署 base path，例：/WarGame/?mode=search） */
 const SEARCH_PLANNER_URL = `${window.location.pathname}?mode=search`;
-/** 戰術分支研究頁 */
+/** 戰術分支研究頁（不在主選單：藏在「H 時 — 共軍登島作戰」場景裡的小按鈕，要密碼） */
 const STUDY_URL = `${window.location.pathname}?mode=study`;
+/** 哪個戰役場景底下放「分支研究」小按鈕 */
+const STUDY_HOST_SCENARIO = "invasion_h_hour_2030";
 
 /** 從多人房間切回單人玩法前先離開房間 */
 function leaveMultiplayerIfAny() {
@@ -207,7 +206,6 @@ export function LandingScreen({ map }: Props) {
       case "custom": startPlanMode(); break;
       case "tutorial": startTutorial(); break;
       case "search": withExit(() => { leaveMultiplayerIfAny(); window.location.assign(SEARCH_PLANNER_URL); }); break;
-      case "study": withExit(() => { leaveMultiplayerIfAny(); window.location.assign(STUDY_URL); }); break;
     }
   };
 
@@ -343,6 +341,7 @@ export function LandingScreen({ map }: Props) {
               setSelectedScenarioId={setSelectedScenarioId}
               selectedSide={selectedSide}
               setSelectedSide={setSelectedSide}
+              onStudy={() => withExit(() => { leaveMultiplayerIfAny(); window.location.assign(STUDY_URL); })}
               onBack={() => setPane("main")}
               onStart={startCampaign}
               onDocumentary={startDocumentary}
@@ -443,7 +442,7 @@ function CampaignPane({
   isMobile,
   selectedScenarioId, setSelectedScenarioId,
   selectedSide, setSelectedSide,
-  onBack, onStart, onDocumentary, busy,
+  onBack, onStart, onDocumentary, onStudy, busy,
 }: {
   isMobile: boolean;
   selectedScenarioId: string | null;
@@ -453,6 +452,8 @@ function CampaignPane({
   onBack: () => void;
   onStart: () => void;
   onDocumentary: () => void;
+  /** 密碼通過 → 前往戰術分支研究頁 */
+  onStudy: () => void;
   /** 已按下進入（轉場中）→ 鎖住所有選擇，開始鈕顯示「部署中」 */
   busy: boolean;
 }) {
@@ -571,6 +572,31 @@ function CampaignPane({
               ? <><span className="wg-spin" aria-hidden /> {lang === "en" ? "Deploying…" : "部署中…"}</>
               : <><Play size={16} fill="currentColor" /> {lang === "en" ? "Deploy" : "進入戰役"}</>}
           </button>
+          {selectedEntry.scenario.id === STUDY_HOST_SCENARIO && <StudyLock en={lang === "en"} disabled={busy} onUnlocked={onStudy} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 登島戰役底下不起眼的小按鈕 → 密碼 → 戰術分支研究 */
+function StudyLock({ en, disabled, onUnlocked }: { en: boolean; disabled: boolean; onUnlocked: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ marginTop: 10, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+      {!open ? (
+        <button type="button" className="wg-btn" data-testid="landing-study-lock" disabled={disabled}
+          onClick={() => { if (isStudyUnlockedHere()) onUnlocked(); else setOpen(true); }}
+          title={en ? "Branch study (password)" : "戰術分支研究（需密碼）"}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 8px", fontSize: 12, fontFamily: "inherit",
+            borderRadius: 4, border: "1px solid rgba(148, 163, 184, 0.18)", background: "transparent", color: "#64748b", cursor: "pointer",
+          }}>
+          <Lock size={11} /> {en ? "Branch study" : "分支研究"}
+        </button>
+      ) : (
+        <div style={{ width: "100%", maxWidth: 360 }}>
+          <StudyPasswordForm en={en} compact onUnlocked={onUnlocked} onCancel={() => setOpen(false)} />
         </div>
       )}
     </div>

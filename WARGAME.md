@@ -466,7 +466,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
 
-主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
+**入口已從主選單移除**：戰役 →「H 時 — 共軍登島作戰 2030」→ 進入戰役鈕下方的小按鈕「🔒 分支研究」→ 輸入密碼（`src/wargame/study/studyGate.ts`，`STUDY_PASSWORD`）。直接打網址 `?mode=study` 會先出現密碼畫面；未解鎖時 `?study=A|B|C&seed=N` 會被忽略。解鎖存 localStorage 12 小時（研究頁「在兵推中開啟」的新分頁不必再輸入）。⚠ 純前端檢查，只防誤入、不是安全機制（密碼與結果都在 bundle 內）。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
 
 - **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce, islandDamage })`。三分支國軍總兵力相同，只差增援位置。
   - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
@@ -519,3 +519,12 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 **後勤單位總表**（頂部列「後勤」→「單位總表」；純函式 `sim/unitRoster.ts`）
 - 每個存活單位：彈藥（合計 + 各彈艙）、糧秣（剩餘 / 上限天）、油料 %、行程下一站（項次 / 地點 / 到達時間，逾時標紅）、目的地旗子；地面 / 海上 / 空中篩選；摘要列（有行程 / 逾時 / 已插旗 / 糧秣 ≤ 1 天 / 油料 ≤ 25% / 彈藥打光）。
 - 點列選取、右側按鈕開屬性對話框；CSV 匯出（`wargame-units-*.csv`，`formatUnitRosterCsv`）。原「飛彈彈藥」統計在同一面板的另一頁。
+
+### 8.9 浮動視窗：移動 / 縮放 / 字體
+
+`src/components/wargame/FloatWindow.tsx` + `src/wargame/ui/windowStore.ts`（localStorage `wargame.windows.v1`）。
+- 套用：行程表 / 重新命名 / 旗子 / 單位屬性對話框、後勤面板、資產面板、Plan Mode 面板（手機版維持原排版）。
+- **移動**：拖曳標題列（`data-drag-handle`；按鈕 / 輸入框不觸發）；至少 80 px 留在畫面內。**雙擊標題列** = 回到預設位置大小。
+- **縮放**：右緣 / 下緣 / 右下角把手（`win-resize-r|b|rb`）。沒拉過高度 = 高度隨內容（上限到畫面底）。
+- **字體**：標題列 A− / A+（80%–180%，CSS `zoom` 放大整個視窗內容）；☰ 選單「視窗字體」一次設定全部（90 / 100 / 115 / 130 / 150%，會清掉各視窗自己的設定）。
+- 點到的視窗排到最上層；位置 / 大小 / 字體重開仍記得。新視窗：包 `<FloatWindow id defaultRect frameStyle>`、標題列加 `data-drag-handle` + `<WinFontControls />`。

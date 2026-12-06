@@ -63,6 +63,7 @@ import { viewStore as handoffViewStore } from "./wargame/viewStore";
 import { wargameClock as handoffClock } from "./wargame/clock";
 import { STUDY_PARAM } from "./wargame/study/outerIslands";
 import { studyScenarioFromQuery } from "./wargame/study/studyRunner";
+import { isStudyUnlockedHere } from "./wargame/study/studyGate";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
@@ -192,7 +193,7 @@ export default function WargameApp() {
     const q = new URLSearchParams(window.location.search);
     if (!q.has(STUDY_PARAM)) return;
     studyDoneRef.current = true;
-    const pick = studyScenarioFromQuery(q);
+    const pick = isStudyUnlockedHere() ? studyScenarioFromQuery(q) : null;   // 研究頁要密碼 → 未解鎖時忽略 ?study=，照常顯示主選單
     try { window.history.replaceState(null, "", window.location.pathname); } catch { /* file:// 某些瀏覽器不允許 */ }
     if (!pick) return;
     handoffClock.reset();
@@ -599,7 +600,7 @@ export default function WargameApp() {
           />
           <HexToolbar top={TOP_BAR_HEIGHT + 12} />
           {/* 資產面板（攻擊優序）：入口在頂部列「資產」鈕；高度停在底部控制台之上 */}
-          <AssetPanel top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
+          <AssetPanel floating top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
           {/* 入口在頂部列「尺規」鈕；這裡只在量測中顯示控制面板（資產面板開著時讓到右側） */}
           <RulerControl hideLauncher withDraw lang={uiLang}
             style={{ top: TOP_BAR_HEIGHT + 12, left: assetOpen ? 16 + ASSET_PANEL_WIDTH + 12 : 16 }} />

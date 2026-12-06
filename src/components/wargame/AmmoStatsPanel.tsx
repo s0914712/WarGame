@@ -7,6 +7,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import type { SideId } from "../../wargame/types";
 import { Download, Flag, Package, ClipboardList, X } from "lucide-react";
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./FloatWindow";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
 import { wargameClock } from "../../wargame/clock";
@@ -98,14 +99,17 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   };
 
   return (
-    <div data-testid="ammo-stats" className="wg-fade-in" style={{
-      position: "absolute", top, right: isMobile ? 8 : 12, left: isMobile ? 8 : undefined, zIndex: 35,
-      width: isMobile ? undefined : panelView === "roster" ? 900 : 600, maxHeight: `calc(100vh - ${top + (isMobile ? 90 : 230)}px)`,
-      display: "flex", flexDirection: "column",
-      borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(245, 158, 11, 0.45)",
-      boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 6px" }}>
+    <FloatWindow id="logistics" testId="ammo-stats" className="wg-fade-in" disabled={isMobile} baseZ={35} minW={420} minH={200}
+      defaultRect={(vp) => { const w = Math.min(900, vp.w - 24); return { x: vp.w - w - 12, y: top, w, h: Math.max(240, vp.h - top - 230) }; }}
+      frameStyle={{
+        borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(245, 158, 11, 0.45)",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
+      }}
+      fallbackStyle={{
+        position: "absolute", top, right: 8, left: 8, zIndex: 35, maxHeight: `calc(100vh - ${top + 90}px)`,
+        display: "flex", flexDirection: "column",
+      }}>
+      <div data-drag-handle style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 6px", flexWrap: "wrap", ...dragHandleStyle }}>
         <Package size={17} color="#fbbf24" />
         <span style={{ fontSize: 17, fontWeight: 700 }}>{en ? "Logistics" : "後勤"}</span>
         <button type="button" className="wg-btn" style={tabBtn(panelView === "roster")} onClick={() => ammoStatsStore.setView("roster")} data-testid="logi-view-roster">
@@ -123,6 +127,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
             </select>
           )}
         <span style={{ flex: 1 }} />
+        <WinFontControls />
         <button type="button" className="wg-btn" data-testid="ammo-csv" onClick={exportCsv} title={en ? "Export CSV" : "匯出 CSV"}
           style={{ ...tabBtn(false), display: "inline-flex", alignItems: "center", gap: 4 }}><Download size={13} /> CSV</button>
         <button type="button" className="wg-btn" onClick={() => ammoStatsStore.setOpen(false)} title={en ? "Close" : "關閉"}
@@ -130,7 +135,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
       </div>
 
       {panelView === "roster" ? <RosterView sideId={sideId} en={en} /> : (
-      <div style={{ overflowY: "auto", padding: "0 12px 12px" }}>
+      <div style={{ overflowY: "auto", padding: "0 12px 12px", flex: 1, minHeight: 0 }}>
         {/* 總表 */}
         <table data-testid="ammo-totals" style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
@@ -232,7 +237,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
         </div>
       </div>
       )}
-    </div>
+    </FloatWindow>
   );
 }
 
@@ -272,7 +277,7 @@ function RosterView({ sideId, en }: { sideId: SideId; en: boolean }) {
   const filters: [DomainFilter, string, string][] = [["all", "全部", "All"], ["land", "地面", "Ground"], ["sea", "海上", "Sea"], ["air", "空中", "Air"]];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: 0, padding: "0 12px 12px" }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, padding: "0 12px 12px" }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
         {filters.map(([f, zh, enL]) => (
           <button key={f} type="button" className="wg-btn" style={chip(filter === f)} onClick={() => setFilter(f)} data-testid={`roster-filter-${f}`}>
@@ -285,7 +290,7 @@ function RosterView({ sideId, en }: { sideId: SideId; en: boolean }) {
           ? <>{sum.units} units · scheduled {sum.scheduled}{sum.overdue ? <span style={{ color: "#f87171" }}> (overdue {sum.overdue})</span> : null} · flagged {sum.flagged} · <span style={{ color: sum.lowFood ? "#fbbf24" : undefined }}>provisions ≤ 1 day {sum.lowFood}</span> · <span style={{ color: sum.lowFuel ? "#fbbf24" : undefined }}>fuel ≤ 25% {sum.lowFuel}</span> · <span style={{ color: sum.noAmmo ? "#f87171" : undefined }}>out of ammo {sum.noAmmo}</span></>
           : <>{sum.units} 個單位 · 有行程 {sum.scheduled}{sum.overdue ? <span style={{ color: "#f87171" }}>（逾時 {sum.overdue}）</span> : null} · 已插旗 {sum.flagged} · <span style={{ color: sum.lowFood ? "#fbbf24" : undefined }}>糧秣 ≤ 1 天 {sum.lowFood}</span> · <span style={{ color: sum.lowFuel ? "#fbbf24" : undefined }}>油料 ≤ 25% {sum.lowFuel}</span> · <span style={{ color: sum.noAmmo ? "#f87171" : undefined }}>彈藥打光 {sum.noAmmo}</span></>}
       </div>
-      <div style={{ overflow: "auto", minHeight: 0 }}>
+      <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
         {shown.length === 0
           ? <div style={{ fontSize: 14, color: "#64748b" }}>{en ? "No units." : "沒有單位。"}</div>
           : (

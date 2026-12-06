@@ -5,7 +5,8 @@ import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { undoStore } from "../../wargame/editor/undoStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { netStore } from "../../wargame/net/netStore";
-import { dialogBox, dialogBtn, dialogInput } from "./ScheduleDialog";
+import { dialogBtn, dialogFrame, dialogInput, dialogRect } from "./ScheduleDialog";
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./FloatWindow";
 
 export function RenameDialog({ unitId }: { unitId: string }) {
   const unit = scenarioStore.getState().units[unitId];
@@ -23,8 +24,11 @@ export function RenameDialog({ unitId }: { unitId: string }) {
     unitMenuStore.closeDialog();
   };
   return (
-    <div data-testid="rename-dialog" style={{ ...dialogBox, width: 380, top: 140 }}>
-      <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>{en ? "Rename unit" : "重新命名"}</div>
+    <FloatWindow id="dlg-rename" testId="rename-dialog" defaultRect={dialogRect(380, 140)} minW={300} frameStyle={dialogFrame} baseZ={55}>
+      <div data-drag-handle style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, ...dragHandleStyle }}>
+        <span style={{ fontSize: 17, fontWeight: 700, flex: 1 }}>{en ? "Rename unit" : "重新命名"}</span>
+        <WinFontControls />
+      </div>
       <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 10 }}>{unit.displayName}</div>
       <input autoFocus value={name} maxLength={40} data-testid="rename-input"
         onChange={(e) => setName(e.target.value)}
@@ -35,6 +39,6 @@ export function RenameDialog({ unitId }: { unitId: string }) {
         <button className="wg-btn" style={dialogBtn(false)} onClick={() => unitMenuStore.closeDialog()}>{en ? "Cancel" : "取消"}</button>
         <button className="wg-btn" data-testid="rename-ok" style={dialogBtn(true)} disabled={!name.trim() || blocked} onClick={ok}>{en ? "OK" : "確定"}</button>
       </div>
-    </div>
+    </FloatWindow>
   );
 }

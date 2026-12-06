@@ -7,6 +7,7 @@
  *
  * 入口：桌面頂部列「資產」鈕。
  */
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./FloatWindow";
 import { useState, useSyncExternalStore } from "react";
 import { ReconTab } from "./ReconTab";
 import { Crosshair, X, RotateCcw, ScanSearch, ChevronDown, ChevronRight } from "lucide-react";
@@ -140,8 +141,10 @@ const SHOOTER_ACCENT = "#38bdf8";
 /**
  * @param width / maxHeight 行動版用：寬度貼齊螢幕、高度避開底部 dock
  */
-export function AssetPanel({ top, left = 16, width = ASSET_PANEL_WIDTH, maxHeight }: {
+export function AssetPanel({ top, left = 16, width = ASSET_PANEL_WIDTH, maxHeight, floating = false }: {
   top: number; left?: number; width?: number | string; maxHeight?: string;
+  /** 桌面版：可移動 / 縮放 / 調字體的浮動視窗 */
+  floating?: boolean;
 }) {
   useSyncExternalStore(assetPanelStore.subscribe, assetPanelStore.getVersion, assetPanelStore.getVersion);
   useSyncExternalStore(scenarioStore.subscribe, scenarioStore.getState, scenarioStore.getState);
@@ -224,22 +227,28 @@ export function AssetPanel({ top, left = 16, width = ASSET_PANEL_WIDTH, maxHeigh
   const skipped = TARGET_CATEGORIES.filter((c) => effective(c, shooterCat).w === 0);
 
   return (
-    <div className="wg-fade-in" style={{
-      position: "absolute", top, left, zIndex: 26, width,
-      maxHeight: maxHeight ?? `calc(100vh - ${top + 24}px)`, overflowY: "auto", boxSizing: "border-box",
-      padding: "10px 12px", borderRadius: 10,
-      background: "rgba(15, 23, 42, 0.95)", backdropFilter: "blur(6px)",
-      border: "1px solid rgba(148, 163, 184, 0.3)", boxShadow: "0 10px 28px rgba(0,0,0,0.45)",
-      color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-      display: "flex", flexDirection: "column", gap: 8,
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <FloatWindow id="assets" className="wg-fade-in" disabled={!floating} baseZ={26} minW={320} minH={160}
+      defaultRect={() => ({ x: typeof left === "number" ? left : 16, y: top, w: typeof width === "number" ? width : ASSET_PANEL_WIDTH })}
+      frameStyle={{
+        padding: "10px 12px", borderRadius: 10,
+        background: "rgba(15, 23, 42, 0.95)", backdropFilter: "blur(6px)",
+        border: "1px solid rgba(148, 163, 184, 0.3)", boxShadow: "0 10px 28px rgba(0,0,0,0.45)",
+        color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
+      }}
+      fallbackStyle={{
+        position: "absolute", top, left, zIndex: 26, width,
+        maxHeight: maxHeight ?? `calc(100vh - ${top + 24}px)`, overflowY: "auto", boxSizing: "border-box",
+        display: "flex", flexDirection: "column", gap: 8,
+      }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div data-drag-handle style={{ display: "flex", alignItems: "center", gap: 8, ...(floating ? dragHandleStyle : {}) }}>
         <Crosshair size={15} color="#f97316" />
         <span style={{ fontSize: 15, fontWeight: 700 }}>{t.title}</span>
         <span style={{ fontSize: 12, color: "#64748b", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {t.subtitle}
         </span>
         <span style={{ flex: 1 }} />
+        <WinFontControls />
         <button className="wg-btn" onClick={() => assetPanelStore.setOpen(false)} style={iconBtn} aria-label="close">
           <X size={13} />
         </button>
@@ -477,7 +486,8 @@ export function AssetPanel({ top, left = 16, width = ASSET_PANEL_WIDTH, maxHeigh
         )}
       </>)}
       </>)}
-    </div>
+      </div>
+    </FloatWindow>
   );
 }
 

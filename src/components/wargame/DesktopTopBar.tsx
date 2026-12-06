@@ -4,9 +4,10 @@
  * ☰ 選單收納不常用功能：底圖、錄製/回放、Plan Mode、簡報、教學、快捷鍵、展示模式、主選單。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { windowStore } from "../../wargame/ui/windowStore";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { Package,
-  Menu, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
+  Menu, Type, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
   Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair,
 } from "lucide-react";
 import { hexStore } from "../../wargame/hex/hexStore";
@@ -227,6 +228,8 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
               </MenuItem>
             </>
           )}
+          <MenuLabel icon={<Type size={13} />}>視窗字體</MenuLabel>
+          <WindowFontRow />
           <MenuItem icon={<Swords size={16} />} onClick={act(onOpenBriefing)}>場景簡報</MenuItem>
           <MenuItem icon={<GraduationCap size={16} />} onClick={act(launchTutorial)}>UI 教學導覽</MenuItem>
           <MenuItem icon={<HelpCircle size={16} />} onClick={act(onOpenCheat)}>快捷鍵 / 介面說明</MenuItem>
@@ -235,6 +238,30 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <MenuItem icon={<Home size={16} />} onClick={act(() => uiStore.setLandingOpen(true))}>返回主選單</MenuItem>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 全部浮動視窗的字體比例（各視窗 A− / A+ 會被重設） */
+const FONT_PRESETS = [0.9, 1, 1.15, 1.3, 1.5];
+function WindowFontRow() {
+  const g = useSyncExternalStore(windowStore.subscribe, windowStore.getGlobalScale);
+  return (
+    <div style={{ display: "flex", gap: 4, padding: "2px 6px 8px", flexWrap: "wrap" }} data-testid="win-font-global">
+      {FONT_PRESETS.map((p) => {
+        const on = Math.abs(g - p) < 1e-6;
+        return (
+          <button key={p} type="button" className="wg-btn" data-testid={`win-font-global-${Math.round(p * 100)}`}
+            onClick={() => windowStore.setGlobalScale(p)}
+            style={{
+              flex: 1, minWidth: 48, height: 30, borderRadius: 6, cursor: "pointer", fontFamily: "inherit",
+              fontSize: 13, fontWeight: 600,
+              border: `1px solid ${on ? "#3b82f6" : "rgba(148, 163, 184, 0.3)"}`,
+              background: on ? "rgba(59, 130, 246, 0.25)" : "transparent", color: "#e2e8f0",
+            }}>{Math.round(p * 100)}%</button>
+        );
+      })}
+      <div style={{ width: "100%", fontSize: 11, color: "#64748b", marginTop: 2 }}>套用到所有對話框 / 面板（各視窗標題列 A− / A+ 可單獨調整；拖曳標題列移動、拉右下角縮放、雙擊標題列復原位置）</div>
     </div>
   );
 }

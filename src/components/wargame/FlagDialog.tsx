@@ -9,7 +9,8 @@ import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { undoStore } from "../../wargame/editor/undoStore";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { useLang } from "../../wargame/i18n/lang";
-import { dialogBox, dialogBtn, dialogInput } from "./ScheduleDialog";
+import { dialogBtn, dialogFrame, dialogInput, dialogRect } from "./ScheduleDialog";
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./FloatWindow";
 
 /** 可指派旗子的單位：同陣營、存活、能移動 */
 export function flagCandidates(sideId: string) {
@@ -42,9 +43,10 @@ export function FlagDialog({ flagId, isNew }: { flagId: string; isNew?: boolean 
     unitMenuStore.closeDialog();
   };
   return (
-    <div data-testid="flag-dialog" style={{ ...dialogBox, width: 400, top: 140 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 17, fontWeight: 700, marginBottom: 4 }}>
-        <Flag size={17} color="#fbbf24" />{isNew ? (en ? "New destination flag" : "插旗（目的地）") : (en ? "Edit flag" : "編輯旗子")}
+    <FloatWindow id="dlg-flag" testId="flag-dialog" defaultRect={dialogRect(400, 140)} minW={320} frameStyle={dialogFrame} baseZ={55}>
+      <div data-drag-handle style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 17, fontWeight: 700, marginBottom: 4, ...dragHandleStyle }}>
+        <Flag size={17} color="#fbbf24" /><span style={{ flex: 1 }}>{isNew ? (en ? "New destination flag" : "插旗（目的地）") : (en ? "Edit flag" : "編輯旗子")}</span>
+        <WinFontControls />
       </div>
       <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 10 }}>
         {en ? "A named marker for where a unit is meant to go. It does not move the unit by itself — right-click the flag → Order to go."
@@ -71,6 +73,6 @@ export function FlagDialog({ flagId, isNew }: { flagId: string; isNew?: boolean 
         <button className="wg-btn" style={dialogBtn(false)} onClick={cancel}>{en ? "Cancel" : "取消"}</button>
         <button className="wg-btn" data-testid="flag-ok" style={dialogBtn(true)} onClick={ok}>{en ? "OK" : "確定"}</button>
       </div>
-    </div>
+    </FloatWindow>
   );
 }

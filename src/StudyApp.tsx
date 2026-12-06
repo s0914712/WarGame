@@ -23,6 +23,8 @@ import {
 } from "./wargame/study/studyTree";
 import { OUTER_ISLANDS_GENERATED_AT, OUTER_ISLANDS_SENSITIVITY, OUTER_ISLANDS_TRIALS } from "./wargame/study/outerIslandsResults.generated";
 import { OUTCOME_COLOR, StudyTree } from "./components/study/StudyTree";
+import { StudyPasswordForm } from "./components/study/StudyPasswordForm";
+import { isStudyUnlockedHere } from "./wargame/study/studyGate";
 
 const BG = "#0b1220";
 const CARD = "#111827";
@@ -50,7 +52,27 @@ function retention(p: SensitivityPoint, b: SensitivityPoint | undefined, a: Sens
 
 type Source = { kind: "precomputed" } | { kind: "browser"; reinforce: number; seeds: [number, number] };
 
+/** 進入前先檢查密碼（登島戰役內小按鈕已解鎖 → 直接進；直接打網址 → 鎖定畫面） */
 export default function StudyApp() {
+  const en = useLang() === "en";
+  const [unlocked, setUnlocked] = useState(isStudyUnlockedHere);
+  useEffect(() => { if (!unlocked) document.title = en ? "Locked · WarGame" : "需要密碼 · 兵棋推演"; }, [unlocked, en]);
+  if (unlocked) return <StudyPage />;
+  return (
+    <div data-testid="study-locked" style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: BG, color: INK, fontFamily: "'Noto Sans TC', system-ui, sans-serif", padding: 16 }}>
+      <div style={{ width: "100%", maxWidth: 380, background: CARD, border: `1px solid ${RING}`, borderRadius: 10, padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 18, fontWeight: 800 }}>
+          <GitBranch size={20} color={ACCENT} /> {en ? "Restricted page" : "限制頁面"}
+        </div>
+        <div style={{ fontSize: 14, color: INK2 }}>{en ? "Enter the password to continue." : "請輸入密碼。"}</div>
+        <StudyPasswordForm en={en} onUnlocked={() => setUnlocked(true)} />
+        <a href={window.location.pathname} style={{ ...linkBtn, alignSelf: "flex-start" }}><ArrowLeft size={16} /> {en ? "WarGame" : "兵推"}</a>
+      </div>
+    </div>
+  );
+}
+
+function StudyPage() {
   const en = useLang() === "en";
   const L = (zh: string, e: string) => (en ? e : zh);
   const [trials, setTrials] = useState<TrialResult[]>(() => withEndgame(OUTER_ISLANDS_TRIALS));

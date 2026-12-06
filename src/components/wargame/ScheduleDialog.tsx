@@ -5,6 +5,7 @@
  * 「套用並出發」→ editorStore.applySchedule：各段沿道路展開、engine 依到達時間自動調速。
  * 預覽以直線距離估算所需速度（沿道路實際會更長）；超過最高速 → 標示來不及。
  */
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./FloatWindow";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CalendarClock, MapPin, Plus, Trash2, X } from "lucide-react";
 import type { ScheduleStop } from "../../wargame/types";
@@ -18,14 +19,21 @@ import { formatDms, parseLngLatLine } from "../../wargame/search/dms";
 import { haversineKm, knotsToKmPerSec } from "../../wargame/sim/geo";
 import { formatSimClock, parseSimClock, requiredKnots } from "../../wargame/sim/schedule";
 
-export const dialogBox: React.CSSProperties = {
-  position: "fixed", right: 16, top: 70, zIndex: 55,
-  width: "min(720px, calc(100vw - 32px))", maxHeight: "calc(100vh - 100px)", overflowY: "auto",
+/** 對話框外觀（浮動視窗框用；位置 / 大小由 FloatWindow 管） */
+export const dialogFrame: React.CSSProperties = {
   padding: "14px 16px", borderRadius: 10,
   background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(148, 163, 184, 0.35)",
   boxShadow: "0 10px 30px rgba(0,0,0,0.5)", color: "#e2e8f0",
   fontFamily: "ui-sans-serif, system-ui, sans-serif",
 };
+export const dialogBox: React.CSSProperties = {
+  position: "fixed", right: 16, top: 70, zIndex: 55,
+  width: "min(720px, calc(100vw - 32px))", maxHeight: "calc(100vh - 100px)", overflowY: "auto",
+  ...dialogFrame,
+};
+/** 對話框預設位置：靠右上 */
+export const dialogRect = (w: number, y = 70) => (vp: { w: number; h: number }) => ({ x: Math.max(8, vp.w - Math.min(w, vp.w - 16) - 16), y, w: Math.min(w, vp.w - 16) });
+
 export const dialogInput: React.CSSProperties = {
   padding: "6px 8px", fontSize: 15, borderRadius: 6, boxSizing: "border-box",
   background: "rgba(30, 41, 59, 0.9)", color: "#e2e8f0", border: "1px solid rgba(148, 163, 184, 0.35)",
@@ -194,15 +202,16 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
     );
   }
   return (
-    <div data-testid="schedule-dialog" style={dialogBox} onKeyDown={(e) => {
+    <FloatWindow id="dlg-schedule" testId="schedule-dialog" defaultRect={dialogRect(720)} minW={460} frameStyle={dialogFrame} baseZ={55} onKeyDown={(e) => {
       // 打字時不觸發兵推快捷鍵；Esc 在這裡處理（window 監聽收不到被擋下的事件）
       e.stopPropagation();
       if (e.key === "Escape") unitMenuStore.closeDialog();
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+      <div data-drag-handle style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, ...dragHandleStyle }}>
         <CalendarClock size={18} />
         <div style={{ fontSize: 18, fontWeight: 700 }}>{en ? "Schedule" : "行程表"} — {unit.callsign}</div>
         <span style={{ flex: 1 }} />
+        <WinFontControls />
         <button className="wg-btn" title={en ? "Close" : "關閉"} onClick={() => unitMenuStore.closeDialog()}
           style={{ ...dialogBtn(false), padding: "4px 8px" }}><X size={14} /></button>
       </div>
@@ -292,6 +301,6 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
           {en ? "Apply & go" : "套用並出發"}
         </button>
       </div>
-    </div>
+    </FloatWindow>
   );
 }

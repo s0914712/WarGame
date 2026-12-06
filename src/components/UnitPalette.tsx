@@ -7,7 +7,8 @@
  * - 場景中既有單位：點選後可在 UnitEditorPanel 按「刪除」（Plan Mode 才出現）
  * - [💾 Export]：當前場景下載為 JSON
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { FloatWindow, WinFontControls, dragHandleStyle } from "./wargame/FloatWindow";
 import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore } from "../wargame/editor/editorStore";
@@ -155,28 +156,6 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     }
   };
   const [size, setSize] = useState(readSize);
-  const rootRef = useRef<HTMLDivElement>(null);
-  // 使用者拖拉右下角 → 記住寬高（摺疊時不記）
-  useEffect(() => {
-    const el = rootRef.current;
-    if (embedded || !el || size.min || typeof ResizeObserver === "undefined") return;
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const ro = new ResizeObserver(() => {
-      if (t) clearTimeout(t);
-      t = setTimeout(() => {
-        const w = Math.round(el.offsetWidth);
-        const h = el.style.height ? Math.round(el.offsetHeight) : null;
-        setSize((prev) => {
-          if (prev.w === w && prev.h === h) return prev;
-          const next = { ...prev, w, h };
-          writeSize(next);
-          return next;
-        });
-      }, 150);
-    });
-    ro.observe(el);
-    return () => { ro.disconnect(); if (t) clearTimeout(t); };
-  }, [embedded, size.min, isPlanning]);
   const toggleMin = () => setSize((prev) => { const next = { ...prev, min: !prev.min }; writeSize(next); return next; });
 
   const handleExport = () => {
@@ -229,19 +208,22 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
   }
 
   return (
-    <div
-      ref={rootRef}
-      data-testid="unit-palette"
-      style={embedded ? embeddedRoot : {
-        ...containerExpanded,
-        width: size.w,
-        ...(size.min ? { height: "auto", minHeight: 0, resize: "none", overflowY: "hidden" } : size.h ? { height: size.h } : {}),
-      }}
+    <FloatWindow
+      id="palette"
+      testId="unit-palette"
+      disabled={embedded}
+      fallbackStyle={embeddedRoot}
+      collapsed={size.min}
+      defaultRect={() => ({ x: 16, y: 68, w: size.w })}
+      minW={240}
+      baseZ={24}
+      frameStyle={embedded ? undefined : containerExpanded}
     >
       {/* 標題 + Exit（embedded 時 tab 自身即入口，免標題列） */}
       {!embedded && (
-      <div style={{
-        display: "flex", justifyContent: "space-between", alignItems: "center",
+      <div data-drag-handle style={{
+        ...dragHandleStyle,
+        display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6,
         padding: "10px 14px",
         borderBottom: "1px solid rgba(251, 146, 60, 0.3)",
         background: "rgba(251, 146, 60, 0.15)",
@@ -249,7 +231,8 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
         <div style={{ fontWeight: 700, fontSize: 19, color: "#fed7aa", display: "flex", alignItems: "center", gap: 6 }}>
           <ClipboardList size={16} /> Plan Mode
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <WinFontControls />
           <button onClick={toggleMin} className="wg-btn" style={exitBtn} title={size.min ? "展開面板" : "摺疊面板"} data-testid="palette-min">
             {size.min ? <Plus size={11} /> : <Minus size={11} />}
           </button>
@@ -403,11 +386,11 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
           )}
         </div>
         {!embedded && (
-          <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>拖拉右下角可縮放面板 ⤡</div>
+          <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>拖曳標題列可移動 · 拉右下角可縮放 ⤡</div>
         )}
       </div>
       )}
-    </div>
+    </FloatWindow>
   );
 }
 
@@ -425,18 +408,7 @@ const containerCollapsed: React.CSSProperties = {
 };
 
 const containerExpanded: React.CSSProperties = {
-  position: "absolute",
-  top: 68,                 // 桌面頂部列下方
-  left: 16,
-  zIndex: 24,              // 蓋過任務目標 HUD（23）：Plan Mode 時面板優先
-  width: 300,
-  minWidth: 240,
-  maxWidth: "min(720px, calc(100vw - 32px))",
-  minHeight: 120,
-  resize: "both",          // 桌面版：右下角拖拉縮放（寬度 / 高度記在 localStorage）
-  // 單位種類 + 道路阻絕 + CSV 超過一個螢幕高 → 面板內捲動（否則整頁被捲走、地圖錯位）
-  maxHeight: "calc(100vh - 84px)",
-  overflowY: "auto",
+  // 位置 / 大小 / 層級由 FloatWindow 管（可拖曳標題列移動、右 / 下 / 右下角縮放）
   overscrollBehavior: "contain",
   background: "rgba(15, 23, 42, 0.94)",
   backdropFilter: "blur(8px)",
