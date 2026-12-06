@@ -5,9 +5,9 @@
  * 但不載入場景、不跑模擬引擎、不掛戰鬥圖層 —— 純粹的搜索規劃工具：
  * 左側參數面板、右側地圖，中英切換。
  *
- * 沒有 Mapbox token 時仍可完整使用：改以經緯度數字輸入框定義搜索區。
+ * 地圖引擎無法啟動（無 WebGL 2）時仍可使用：改以經緯度數字輸入框定義搜索區。
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
@@ -17,8 +17,10 @@ import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { searchStrings } from "./wargame/search/i18n";
 import { langStore, useLang } from "./wargame/i18n/lang";
-import { DEFAULT_STYLE_ID, getStyleById } from "./wargame/mapStyles";
+import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
+import { mapPackStore } from "./map/mapPack";
 import { MapStyleSwitcher } from "./components/MapStyleSwitcher";
+import { detectWebGL2, mapFailHelp, type MapFailKind } from "./map/mapSupport";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
 import { RulerControl } from "./components/RulerControl";
@@ -31,9 +33,20 @@ export default function SearchPlannerApp() {
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   const rulerDetachRef = useRef<(() => void) | null>(null);
-  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
+  const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
+  const changeStyle = useCallback((id: string) => { setStyleId(id); rememberPackStyle(id); }, []);
+  const packStyleRestoredRef = useRef(false);
+  useEffect(() => {   // 資料包還原後切回上次選的衛星 / 道路底圖
+    if (packVersion === 0 || packStyleRestoredRef.current) return;
+    packStyleRestoredRef.current = true;
+    const want = rememberedPackStyle();
+    if (want) setStyleId(want);
+  }, [packVersion]);
   const [mapReady, setMapReady] = useState(false);
-  const [mapFailed, setMapFailed] = useState(false);
+  // 地圖起不來的原因（null = 正常）。只有「引擎無法啟動 / 樣式載入前就出錯」才算，載入後的單一資源錯誤不算
+  const [mapFail, setMapFail] = useState<{ kind: MapFailKind; detail?: string } | null>(null);
+  const mapFailed = mapFail !== null;
   const langRaw = useLang();
   const lang: "zh" | "en" = langRaw === "en" ? "en" : "zh";
   const t = searchStrings(lang);
@@ -65,26 +78,35 @@ export default function SearchPlannerApp() {
 
   useEffect(() => {
     if (!mapContainerRef.current) return;
-    const token = import.meta.env.VITE_MAPBOX_TOKEN;
-    if (!token) { setMapFailed(true); return; }
-    mapboxgl.accessToken = token;
+    setupMapboxToken(mapboxgl);   // 無 token（離線版）→ 假 token + 離線底圖
+    mapPackStore.restore();       // 上次載入過的離線地圖資料包（IndexedDB）
+    if (!detectWebGL2()) { setMapFail({ kind: "webgl" }); return; }
 
     let map: mapboxgl.Map;
     try {
       map = new mapboxgl.Map({
         container: mapContainerRef.current,
-        style: getStyleById(DEFAULT_STYLE_ID).url,
+        style: resolveMapStyle(INITIAL_STYLE_ID),
         center: DEFAULT_CAMERA.center,
         zoom: DEFAULT_CAMERA.zoom,
+        ...localMapOptions(),
       });
-    } catch {
-      setMapFailed(true);
+    } catch (e) {
+      setMapFail({ kind: "webgl", detail: e instanceof Error ? e.message : String(e) });
       return;
     }
     mapRef.current = map;
-    map.on("error", (e) => { if (e?.error) setMapFailed(true); });
+    // 樣式載入前、且不是某個 source（圖磚 / 圖層資料）的錯誤 → 底圖起不來；其餘只記 log，不蓋掉地圖
+    let loaded = false;
+    map.on("error", (e) => {
+      const ev = e as { error?: Error; sourceId?: string };
+      if (!ev?.error) return;
+      if (loaded || ev.sourceId) { console.warn("[map]", ev.error.message); return; }
+      setMapFail({ kind: "load", detail: ev.error.message });
+    });
 
     map.on("load", () => {
+      loaded = true;
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
       map.on("click", (e) => {
@@ -118,22 +140,25 @@ export default function SearchPlannerApp() {
   // 底圖切換。只在真的換了底圖時才動：mapReady 首次變 true 也會觸發這個 effect，
   // 若此時 detach 再 setStyle(同一個 url)，Mapbox 會 diff 出「無變更」而**不發 style.load**，
   // 搜索圖層（含地圖繪製搜索區的點擊處理）就再也掛不回來 —— 地圖點不出搜索區。
-  const appliedStyleRef = useRef(DEFAULT_STYLE_ID);
+  const appliedStyleRef = useRef(INITIAL_STYLE_ID);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (appliedStyleRef.current === styleId) return;
-    appliedStyleRef.current = styleId;
+    const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
+    if (appliedStyleRef.current === key) return;
+    appliedStyleRef.current = key;
     detachRef.current?.();
     detachRef.current = null;
     rulerDetachRef.current?.();
     rulerDetachRef.current = null;
-    map.setStyle(getStyleById(styleId).url);
+    // diff: false → 一律完整重載並發 style.load（離線樣式彼此只差圖層，diff 成功時不發 style.load，兵棋圖層就掛不回來）
+    map.setStyle(resolveMapStyle(styleId), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
     map.once("style.load", () => {
+      applyStyleExtras(map, styleId);
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
     });
-  }, [styleId, mapReady]);
+  }, [styleId, mapReady, packVersion]);
 
   const langButton = (
     <div style={{ position: "absolute", top: 12, right: 12, zIndex: 30, display: "flex", gap: 8 }}>
@@ -180,7 +205,7 @@ export default function SearchPlannerApp() {
     return (
       <div style={{ position: "relative", width: "100vw", height: "100dvh", background: "#020617", overflow: "hidden" }}>
         <div ref={mapContainerRef} style={{ position: "absolute", inset: 0 }} />
-        {mapFailed && <NoMapFallback lang={lang} compact />}
+        {mapFailed && <NoMapFallback lang={lang} fail={mapFail} compact />}
         {!mapFailed && <RulerControl lang={lang} style={{ top: 12, left: 12 }} />}
         {pickHintEl}
         {langButton}
@@ -230,24 +255,26 @@ export default function SearchPlannerApp() {
       </div>
       <div style={{ flex: 1, position: "relative", minWidth: 0 }}>
         <div ref={mapContainerRef} style={{ position: "absolute", inset: 0 }} />
-        {mapFailed && <NoMapFallback lang={lang} />}
+        {mapFailed && <NoMapFallback lang={lang} fail={mapFail} />}
         {!mapFailed && <RulerControl lang={lang} style={{ top: 12, left: 12 }} />}
         {pickHintEl}
         {langButton}
-        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={setStyleId} />}
+        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={changeStyle} />}
       </div>
     </div>
   );
 }
 
 /**
- * 無 Mapbox token 時的替代輸入 —— 直接打經緯度定義搜索區，
- * 讓規劃器在沒有底圖的環境（離線 / 未設 token）仍完全可用。
+ * 地圖起不來時的替代輸入 —— 直接打經緯度定義搜索區，
+ * 讓規劃器在無法繪製地圖的環境（無 WebGL 2 等）仍完全可用。
  */
 /**
  * @param compact 手機版：靠上排版並縮小，避免被底部抽屜蓋住而點不到
  */
-function NoMapFallback({ lang, compact = false }: { lang: "zh" | "en"; compact?: boolean }) {
+function NoMapFallback({ lang, fail, compact = false }: {
+  lang: "zh" | "en"; fail: { kind: MapFailKind; detail?: string } | null; compact?: boolean;
+}) {
   const { a, b } = searchPlannerStore.getCorners();
   const [aLng, setALng] = useState(a?.[0] ?? 119.3);
   const [aLat, setALat] = useState(a?.[1] ?? 23.2);
@@ -256,13 +283,14 @@ function NoMapFallback({ lang, compact = false }: { lang: "zh" | "en"; compact?:
 
   const apply = () => searchPlannerStore.setRectangle([aLng, aLat], [bLng, bLat]);
 
+  const help = mapFailHelp(lang, fail?.kind ?? "load", fail?.detail);
   const txt = lang === "en" ? {
-    title: "Map unavailable",
-    body: "No Mapbox token is configured (VITE_MAPBOX_TOKEN), so the basemap cannot load. The planner still works — enter the search area corners directly.",
+    title: help.title,
+    body: `The planner still works — enter the search area corners below.\n\n${help.body}`,
     cornerA: "Corner A (lng, lat)", cornerB: "Corner B (lng, lat)", apply: "Set search area",
   } : {
-    title: "地圖無法載入",
-    body: "未設定 Mapbox token（VITE_MAPBOX_TOKEN），底圖無法顯示。規劃器仍可完整使用 —— 直接輸入搜索區兩個對角的經緯度即可。",
+    title: help.title,
+    body: `規劃器仍可使用 —— 在下方直接輸入搜索區兩個對角的經緯度即可。\n\n${help.body}`,
     cornerA: "角 A（經度, 緯度）", cornerB: "角 B（經度, 緯度）", apply: "設定搜索區",
   };
 
@@ -282,7 +310,8 @@ function NoMapFallback({ lang, compact = false }: { lang: "zh" | "en"; compact?:
       fontFamily: "ui-sans-serif, system-ui, sans-serif",
     }}>
       <div style={{
-        maxWidth: 440, padding: compact ? 12 : 20, borderRadius: 8,
+        maxWidth: 520, maxHeight: "calc(100% - 48px)", overflowY: "auto",
+        padding: compact ? 12 : 20, borderRadius: 8,
         pointerEvents: "auto",
         background: "rgba(15,23,42,0.95)", border: "1px solid rgba(148,163,184,0.25)",
       }}>
@@ -290,7 +319,7 @@ function NoMapFallback({ lang, compact = false }: { lang: "zh" | "en"; compact?:
           <MapIcon size={18} /> {txt.title}
         </div>
         {!compact && (
-          <p style={{ color: "#cbd5e1", fontSize: 15, lineHeight: 1.6, marginTop: 8 }}>{txt.body}</p>
+          <p style={{ color: "#cbd5e1", fontSize: 14, lineHeight: 1.6, marginTop: 8, whiteSpace: "pre-line" }}>{txt.body}</p>
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: compact ? 8 : 12 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#94a3b8" }}>

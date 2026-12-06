@@ -262,7 +262,7 @@ export function runCombat(
     if (!(dist <= TORPEDO_DECOY_WINDOW_KM && dist + stepKm > TORPEDO_DECOY_WINDOW_KM)) continue;
     if (target.lastDecoySimSec != null && simSec - target.lastDecoySimSec < decoy.cooldownSec) continue;
     units = { ...units, [target.id]: { ...target, lastDecoySimSec: simSec } };
-    const rng = makeRng(seedFromStrings(`decoy-${m.id}`, simSec));
+    const rng = makeRng(seedFromStrings(`decoy-${m.id}`, simSec, state.rngSeed ?? ""));
     if (rng() < decoy.pDefeat) {
       destroyedThreatIds.add(m.id);
       explosions = [...explosions, {
@@ -296,7 +296,7 @@ export function runCombat(
 
     if (dist <= MISSILE_ARRIVE_THRESHOLD_KM || stepKm >= dist) {
       // 抵達 → 擲骰判定攔截
-      const rng = makeRng(seedFromStrings(mi.id, simSec));
+      const rng = makeRng(seedFromStrings(mi.id, simSec, state.rngSeed ?? ""));
       const success = rng() < (mi.interceptPKill ?? 0.5);
       explosions = [...explosions, {
         id: `exp-${mi.id}`,
@@ -351,7 +351,7 @@ export function runCombat(
       // 抵達 → 解算
       const target = units[m.targetId];
       if (target && target.hpCurrent > 0) {
-        const rng = makeRng(seedFromStrings(m.id, simSec));
+        const rng = makeRng(seedFromStrings(m.id, simSec, state.rngSeed ?? ""));
         const outcome = ruleSet.resolveImpact(m, target, rng);
         if (outcome.hit) {
           const dmg = Math.round(outcome.damageFrac * target.core.hpMax);
@@ -378,6 +378,12 @@ export function runCombat(
               targetSideId: target.sideId,
               position: [target.position.lng, target.position.lat],
               message: `${target.callsign} 被擊毀`,
+              ...(target.weapons && target.weapons.length > 0 ? {
+                lostLoadout: {
+                  callsign: target.callsign, kind: target.kind,
+                  weapons: target.weapons.map((w) => ({ weaponId: w.weaponId, ammo: w.ammoCurrent, ammoMax: w.ammoMax, fired: w.fired ?? 0 })),
+                },
+              } : {}),
             });
             // 推進殘骸（會渲染為 ✗ marker、30 秒後消失）
             wreckages = [...wreckages, {

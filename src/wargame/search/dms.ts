@@ -60,7 +60,7 @@ export function formatDms(value: number, axis: CoordAxis): string {
  * 解析單一座標字串，接受：
  *   119°30′15.5″E · 119°30'15.5"E · 119 30 15.5 · 119-30-15 · 119度30分15秒
  *   E119°30′ · 23°12.5′N（度 + 十進位分）· 119.5（十進位度）· -23.2
- * 半球字母 W / S（或負號）→ 負值。失敗回 null。
+ * 半球字母 W / S（或負號）→ 負值。「?」當分隔（Excel 存 Big5 時 ″ 變 ?）。失敗回 null。
  */
 export function parseCoordinate(text: string, axis: CoordAxis): number | null {
   let s = text.trim().toUpperCase();
@@ -80,9 +80,10 @@ export function parseCoordinate(text: string, axis: CoordAxis): number | null {
     neg = true;
     s = s.trim().slice(1);
   }
-  // 度分秒符號（含全形 / 中文）統一成空白分隔
+  // 度分秒符號（含全形 / 中文）統一成空白分隔；
+  // 「?」/ U+FFFD 也算：中文 Excel 另存 Big5 CSV 會把 ″（Big5 沒有）換成 ?
   const parts = s
-    .replace(/[°º˚度'′’‘分"″”“秒:：-]/g, " ")
+    .replace(/[°º˚度'′’‘分"″”“秒:：?？\uFFFD-]/g, " ")
     .trim()
     .split(/\s+/)
     .filter(Boolean);

@@ -52,7 +52,7 @@ function inverseOf(cmd: Command): Command[] | null {
   const roe = u.roe ?? scenarioStore.getState().scenario.sides.find((s) => s.id === u.sideId)?.roe ?? "weapons_free";
   switch (cmd.kind) {
     case "set_waypoints":
-      return [{ ...base, id: id("wp"), kind: "set_waypoints", waypoints: u.waypoints }];
+      return [{ ...base, id: id("wp"), kind: "set_waypoints", waypoints: u.waypoints, schedule: u.schedule ?? null }];
     case "set_speed":
       return [{ ...base, id: id("spd"), kind: "set_speed", speedKnots: u.position.speedKnots }];
     case "hold":
@@ -117,6 +117,11 @@ export const undoStore = {
 
   recordAddUnit(unitId: string): void {
     set({ label: "放置單位", run: () => scenarioStore.removeUnit(unitId) });
+  },
+
+  /** 自訂復原動作（例：CSV 匯入整批撤回） */
+  recordCustom(label: string, run: () => void): void {
+    set({ label, run });
   },
 
   canUndo(): boolean { return entry != null; },

@@ -11,11 +11,15 @@
  */
 import { scenarioStore } from "../scenarioStore";
 import { wargameClock } from "../clock";
+import type { SimulationState } from "../types";
+import { uiStore } from "../uiStore";
 import type { Recording } from "./recorder";
 
 let recording: Recording | null = null;
 let isActive = false;
 let currentIndex = 0;
+/** 進 replay 前的兵推狀態（退出時還原） */
+let saved: { state: SimulationState; simSec: number } | null = null;
 
 const listeners = new Set<() => void>();
 function notify() { for (const cb of listeners) cb(); }
@@ -30,6 +34,11 @@ export const replayPlayer = {
     if (!rec || rec.version !== "wargame-replay-v1" || !Array.isArray(rec.snapshots)) {
       return false;
     }
+    // 已在 replay 中再載入另一檔 → 保留最初的兵推狀態
+    if (!isActive) saved = { state: scenarioStore.getState(), simSec: wargameClock.getSimTime() };
+    // 換了場景 id 時簡報會自動跳出蓋住回放 → 抑制這一次（id 相同不會觸發，不能設旗標以免吃掉之後的簡報）
+    const recId = rec.snapshots[0]?.state?.scenario?.id;
+    if (recId && recId !== scenarioStore.getState().scenario.id) uiStore.setSuppressBriefingOnce();
     recording = rec;
     isActive = true;
     currentIndex = 0;
@@ -45,7 +54,10 @@ export const replayPlayer = {
     const snap = recording.snapshots[clamped];
     if (!snap) return;
     currentIndex = clamped;
-    scenarioStore.setState(structuredClone(snap.state));
+    const st = structuredClone(snap.state);
+    // 新格式：事件紀錄只存一份（見 recorder.ts 檔頭）
+    if (snap.eventsLen != null && recording.events) st.eventsAll = structuredClone(recording.events.slice(0, snap.eventsLen));
+    scenarioStore.setState(st);
     wargameClock.seek(snap.simSec);
     notify();
   },
@@ -57,6 +69,14 @@ export const replayPlayer = {
     recording = null;
     isActive = false;
     currentIndex = 0;
+    // 還原進 replay 前的兵推（否則畫面停在回放最後一格，甚至是另一個場景）
+    if (saved) {
+      if (saved.state.scenario.id !== scenarioStore.getState().scenario.id) uiStore.setSuppressBriefingOnce();
+      wargameClock.pause();
+      scenarioStore.setState(saved.state);
+      wargameClock.seek(saved.simSec);
+      saved = null;
+    }
     notify();
   },
 

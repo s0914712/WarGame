@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-offline
 .env
 .env.local
 *.local
@@ -48,3 +49,7 @@ __pycache__/
 # 注意：必須用根錨點 /；Windows core.ignorecase=true 下裸 WarGame/ 會誤殺 src/wargame/
 /StarCraft-master/
 /WarGame/
+.cache
+
+# 戰術分支研究蒙地卡羅輸出（scripts/study/outer-islands.ts）
+.study-runs/

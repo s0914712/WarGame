@@ -55,6 +55,9 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   bomber: "aircraft",
   missile_boat: "surface_combatant",
   mlrs: "missile_launcher",
+  frigate: "surface_combatant",
+  ammo_depot: "base_logistics",
+  logistics_depot: "base_logistics",
 };
 
 /** 各類別包含的單位種類（UI 說明用） */

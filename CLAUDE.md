@@ -8,8 +8,9 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 22 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 25 種單位 / 戰鬥模擬 / LLM 介接
 - **`?mode=search`**：獨立無人機搜索規劃器 — IAMSAR 掃掠寬度 / POD / 蒙地卡羅 / 六大圖形（中英雙語）
+- **`?mode=study`**：戰術分支研究 — 外島兵力部署（A 本島 / B 外島 / C 外島遭先制打擊）蒙地卡羅 + 機率樹（中英雙語）
 
 兵棋部分的完整文件見 [`WARGAME.md`](./WARGAME.md)（專案說明 / 模組地圖 / 架構 / 多方對戰 roadmap）。
 
@@ -115,6 +116,15 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 
 - **Pages base path**：`vite.config.ts` 用 `VITE_BASE_PATH || (mode === "production" ? "./" : "/")`；GH Actions 在 build 前 export `VITE_BASE_PATH=/{repo}/`。本地 build 預覽用 `./` 才能直接打開 `dist/index.html`。
 - **唯一 Pages workflow**：`.github/workflows/deploy.yml`。**禁止**讓 GitHub UI 自動建 `static.yml`（會跟 deploy.yml 在 `concurrency: pages` group race，上傳 raw source 蓋掉 build）。
+- **離線單檔版**：`npm run build:offline` → `dist-offline/WarGame-offline/`（HTML + `Start-WarGame.bat` 軟體繪圖啟動器），無網路 / 無 npm 電腦雙擊即開（內建海岸線底圖、不帶 Mapbox token）。地圖起不來多半是**無 WebGL 2**，不是 token。細節見 `WARGAME.md` §八；改 `src/map/offlineBasemap.ts` 後要用 `file://` + 斷網實測。
+- **離線地圖資料包**（衛星 2016 CC BY + OSM 主要道路，~36 MB）：`build:offline` **之後**跑 `node scripts/offline/build-mapdata.mjs` → `dist-offline/WarGame-mapdata.wgmap`（vite 會清空 dist-offline）。隨身碟帶，app 內「載入地圖資料包…」選一次即存 IndexedDB。啟用沿道路 / 繞陸地自動路徑（`src/wargame/routing/*` 純函式）。見 `WARGAME.md` §8.1。
+- **道路阻絕 / 單位 CSV**（Plan Mode 面板）：阻絕讓地面自動路徑繞道、新阻絕自動改道在途單位；CSV 匯入匯出用 60 進位經緯度（`src/wargame/io/unitCsv.ts` 純函式）。見 `WARGAME.md` §8.2。
+- **搜索規劃步驟 4 派機試飛**：每條搜索航線自動產生 SRCH-NN 無人機沿航線飛（`src/wargame/search/searchLaunch.ts`）；獨立規劃器經 localStorage `wargame.searchHandoff.v1` + `?searchLaunch=1` 開新分頁交接到兵推。見 `WARGAME.md` §8.3。
+- **地面後勤 AST / FLST**：AST 彈藥補給點（飛彈庫存 0–500，半徑內地面飛彈單位自動裝填）、FLST 後勤整補點（糧食 / 輕彈藥 / 油料，派補給車 `state.convoys` 去整補飛彈車與雷達車）。引擎 `src/wargame/sim/depotLogistics.ts`、圖層 `src/map/wargameConvoyLayer.ts`。見 `WARGAME.md` §8.4。
+- **地面單位行程表 / 改名 / 行程 CSV**：右鍵己方地面單位 → 行程表（項次 / 到達時間 T+HH:MM / 地點，engine `src/wargame/sim/schedule.ts` 依到達時間自動調速）、重新命名；☰ 選單匯出行程表 CSV（`src/wargame/io/scheduleCsv.ts`）。見 `WARGAME.md` §8.5。
+- **雄風二型 / 三型 + 彈藥統計**：武器 `hf2` / `hf3`、AST 分彈種庫存（`stockHf2` / `stockHf3` / `stockMissiles`）、彈艙 `fired` 計數；控制台「編輯彈藥」（`AmmoEditor.tsx`）；頂部列「彈藥」統計表（`src/wargame/sim/ammoStats.ts`）。見 `WARGAME.md` §8.6。
+- **目的地旗子 / 全單位右鍵屬性 / 後勤單位總表**：右鍵任何己方單位 → 屬性（行程 / 彈藥 / 糧秣天數 / 油料）、重新命名、插旗（`src/wargame/editor/flagStore.ts`，旗子只是標記，右鍵旗子「命令前往」才移動）；糧秣上限 `extensions.provisionDays`；頂部「後勤」→ 單位總表 + CSV（`src/wargame/sim/unitRoster.ts`）。見 `WARGAME.md` §8.8。
+- **戰術分支研究頁 `?mode=study`**：外島（東引 / 澎湖）vs 本島部署 18 天弓 + 18 雄風的蒙地卡羅機率樹，分支 C = 外島部署 + 解放軍登陸前由內陸彈道飛彈先打外島（含打擊強度敏感度）（`src/StudyApp.tsx`、`src/wargame/study/*` 純函式）。預先計算結果由 `npx tsx scripts/study/outer-islands.ts run|aggregate` 產生 `outerIslandsResults.generated.ts`（**改共用場景參數要三分支全部重跑**）；`?study=A|B|C&seed=N`（C 加 `&phase=pre` 看先制打擊）在兵推中開啟某局。見 `WARGAME.md` §8.7。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 
 ## Wargame 資料模型守則

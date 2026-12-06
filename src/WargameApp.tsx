@@ -5,7 +5,7 @@ import "./wargame/styles.css";
 import { LLMPanel } from "./components/LLMPanel";
 import { CinemaControls } from "./components/CinemaControls";
 import { BattleStatsHud } from "./components/BattleStatsHud";
-import { UnitPalette } from "./components/UnitPalette";
+import { UnitPalette, CAMERA_REQUEST_EVENT } from "./components/UnitPalette";
 import { SearchPlannerPanel } from "./components/SearchPlannerPanel";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
 import { attachDrawLayer, drawStore } from "./map/drawTool";
@@ -36,6 +36,12 @@ import { hexStore } from "./wargame/hex/hexStore";
 import { HexToolbar } from "./components/wargame/HexToolbar";
 import { attachWargameRadarLayer } from "./map/wargameRadarLayer";
 import { attachWargameWrecksLayer } from "./map/wargameWrecksLayer";
+import { attachWargameConvoyLayer } from "./map/wargameConvoyLayer";
+import { attachWargameScheduleLayer } from "./map/wargameScheduleLayer";
+import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
+import { AmmoStatsPanel } from "./components/wargame/AmmoStatsPanel";
+import { unitMenuStore } from "./wargame/editor/unitMenuStore";
+import { netStore } from "./wargame/net/netStore";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
 import { useCameraFollow } from "./hooks/useCameraFollow";
 import { useWargameHotkeys } from "./hooks/useWargameHotkeys";
@@ -44,13 +50,30 @@ import { editorStore } from "./wargame/editor/editorStore";
 import { attachWargameRangeRings } from "./map/wargameRangeRings";
 import { attachWargameSymbolLayer, SYMBOL_LAYER_ID } from "./map/wargameSymbolLayer";
 import { attachWargameRouteLayer } from "./map/wargameRouteLayer";
+import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargameRoadblockLayer";
+import { attachWargameFlagLayer, FLAG_HIT_LAYERS } from "./map/wargameFlagLayer";
+import { flagStore } from "./wargame/editor/flagStore";
+import { roadblockStore } from "./wargame/editor/roadblockStore";
+import { nearestRoadNode } from "./wargame/routing/roadGraph";
+import { RouteNoticeBanner } from "./components/wargame/RouteNoticeBanner";
+import { applySearchHandoff, SEARCH_HANDOFF_PARAM, takeSearchHandoff, tracksBounds } from "./wargame/search/searchLaunch";
+import { noticeStore } from "./wargame/noticeStore";
+import { EMPTY_SCENARIO } from "./wargame/scenarios/empty";
+import { viewStore as handoffViewStore } from "./wargame/viewStore";
+import { wargameClock as handoffClock } from "./wargame/clock";
+import { STUDY_PARAM } from "./wargame/study/outerIslands";
+import { studyScenarioFromQuery } from "./wargame/study/studyRunner";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
-import { DEFAULT_STYLE_ID, getStyleById } from "./wargame/mapStyles";
+import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
+import { mapPackStore } from "./map/mapPack";
+import { preloadLandForRouting } from "./map/autoRoute";
+import { detectWebGL2, mapFailHelp } from "./map/mapSupport";
+import { langStore } from "./wargame/i18n/lang";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { WargameMobileLayout } from "./components/wargame/WargameMobileLayout";
 import { DesktopTopBar, TOP_BAR_HEIGHT } from "./components/wargame/DesktopTopBar";
@@ -131,7 +154,65 @@ export default function WargameApp() {
   const [artReady, setArtReady] = useState(false);
   const bootRef = useRef({ art: false, style: false, tiles: false });
   const [llmOpen, setLlmOpen] = useState(false);
-  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
+  // 離線地圖資料包換了 → 使用中的道路 / 衛星底圖要重建
+  const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
+  const changeStyle = useCallback((id: string) => { setStyleId(id); rememberPackStyle(id); }, []);
+
+  // 獨立搜索規劃器「步驟 4 派機試飛」→ 新分頁帶 ?searchLaunch=1 進來：
+  // 跳過主選單、開空白戰場、還原搜索區 / 航線並派出無人機
+  const handoffDoneRef = useRef(false);
+  useEffect(() => {
+    if (!bootDone || !mapReady || handoffDoneRef.current) return;
+    if (!new URLSearchParams(window.location.search).has(SEARCH_HANDOFF_PARAM)) return;
+    handoffDoneRef.current = true;
+    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* file:// 某些瀏覽器不允許 */ }
+    let h = null;
+    try { h = takeSearchHandoff(window.localStorage); } catch { /* 無 storage */ }
+    if (!h) {
+      noticeStore.set("找不到搜索規劃資料（逾時或已使用過），請回搜索規劃器再按一次「派出無人機試飛」",
+        "Search plan not found (expired or already used) — press Launch again in the planner", true);
+      return;
+    }
+    handoffClock.reset();
+    scenarioStore.loadScenario(EMPTY_SCENARIO);
+    handoffViewStore.setActiveView("blue");
+    uiStore.setLandingOpen(false);
+    const r = applySearchHandoff(h);
+    noticeStore.set(r.message, r.messageEn, !r.ok);
+    const b = tracksBounds(h.tracks);
+    const map = mapRef.current;
+    // 讓開頂部列與底部控制台
+    if (b && map) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 280, left: 80, right: 80 }, duration: 0, maxZoom: 11 });
+  }, [bootDone, mapReady]);
+  // 戰術分支研究頁（?mode=study）「在兵推中開啟」→ ?study=A|B|C&seed=N（C 可加 &phase=pre）：跳過主選單直接載入該分支 / 種子
+  const studyDoneRef = useRef(false);
+  useEffect(() => {
+    if (!bootDone || !mapReady || studyDoneRef.current) return;
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has(STUDY_PARAM)) return;
+    studyDoneRef.current = true;
+    const pick = studyScenarioFromQuery(q);
+    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* file:// 某些瀏覽器不允許 */ }
+    if (!pick) return;
+    handoffClock.reset();
+    scenarioStore.loadScenario(pick.scenario, { rngSeed: pick.seed });
+    handoffViewStore.setActiveView("blue");
+    uiStore.setLandingOpen(false);
+    const c = pick.scenario.camera;
+    mapRef.current?.jumpTo({ center: c.center, zoom: c.zoom, pitch: c.pitch, bearing: c.bearing });
+  }, [bootDone, mapReady]);
+  // 資料包第一次就緒（多半是開機時從 IndexedDB 還原）→ 切回上次選的衛星 / 道路底圖
+  const packStyleRestoredRef = useRef(false);
+  useEffect(() => {
+    if (packVersion === 0 || packStyleRestoredRef.current) return;
+    packStyleRestoredRef.current = true;
+    const want = rememberedPackStyle();
+    if (want) setStyleId(want);
+  }, [packVersion]);
+  // 底圖逾時仍未載入 → 進主選單後顯示原因與排除方式（不再默默給一張空白地圖）
+  const [mapProblem, setMapProblem] = useState<{ title: string; body: string } | null>(null);
+  const mapErrorRef = useRef<string | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [cheatOpen, setCheatOpen] = useState(false);
   const demoMode = useSyncExternalStore(uiStore.subscribe, isDemo, isDemo);
@@ -172,7 +253,13 @@ export default function WargameApp() {
     }
     const slow = window.setTimeout(() => bootLoader.hint(
       "底圖載入較慢，請稍候…", "The basemap is loading slowly, please wait…"), BOOT_SLOW_MS);
-    const giveUp = window.setTimeout(() => { bootLoader.done(); setBootDone(true); }, BOOT_TIMEOUT_MS);
+    const giveUp = window.setTimeout(() => {
+      bootLoader.done();
+      setBootDone(true);
+      if (!mapReady && mapRef.current) {
+        setMapProblem(mapFailHelp(langStore.get(), "load", mapErrorRef.current ?? undefined));
+      }
+    }, BOOT_TIMEOUT_MS);
     return () => { window.clearTimeout(slow); window.clearTimeout(giveUp); };
   }, [mapReady, artReady, bootDone]);
 
@@ -186,6 +273,8 @@ export default function WargameApp() {
     detachersRef.current.push(
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
+      attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
+      attachWargameFlagLayer(map),       // 目的地旗子（右鍵單位 → 插旗）
       attachWargameObjectiveLayer(map),
       attachWargameRadarLayer(map),
       attachWargameSelectionLayer(map),
@@ -193,6 +282,8 @@ export default function WargameApp() {
       attachWargameRangeRings(map),
       attachWargameRouteLayer(map),
       attachWargameWrecksLayer(map),
+      attachWargameConvoyLayer(map),     // FLST 補給車 + 後勤點範圍
+      attachWargameScheduleLayer(map),   // 地面單位行程表站點（項次 / 地點 / 到達時間）
       attachWargameSonobuoyLayer(map),
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）
@@ -208,22 +299,44 @@ export default function WargameApp() {
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
+    setupMapboxToken(mapboxgl);   // 無 token（離線版）→ 假 token + 離線底圖
+    mapPackStore.restore();       // 上次載入過的離線地圖資料包（IndexedDB）
+    preloadLandForRouting();      // 海岸線 → 船艦自動繞過陸地
     // 預設用 empty 場景的相機（台海中線）；LandingScreen 選完場景才會 loadScenario + flyTo
     const scenario = scenarioStore.getState().scenario;
 
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: getStyleById(DEFAULT_STYLE_ID).url,
-      center: scenario.camera.center,
-      zoom: scenario.camera.zoom,
-      pitch: scenario.camera.pitch,
-      bearing: scenario.camera.bearing,
-      antialias: true,
-    });
+    // 地圖引擎起不來（無 WebGL 2）→ 停在開機畫面並說明原因 / 排除方式，而不是丟出看不懂的例外
+    const failMap = (detail?: string) => {
+      const help = mapFailHelp(langStore.get(), "webgl", detail);
+      bootLoader.fail(`${help.title}\n${help.body}`);
+    };
+    if (!detectWebGL2()) { failMap(); return; }
+    let map: mapboxgl.Map;
+    try {
+      map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style: resolveMapStyle(INITIAL_STYLE_ID),
+        center: scenario.camera.center,
+        zoom: scenario.camera.zoom,
+        pitch: scenario.camera.pitch,
+        bearing: scenario.camera.bearing,
+        antialias: true,
+        ...localMapOptions(),
+      });
+    } catch (e) {
+      failMap(e instanceof Error ? e.message : String(e));
+      return;
+    }
     mapRef.current = map;
+    // 記下載入完成前的第一個錯誤，逾時說明時附上（載入後的單一圖磚 / 資源錯誤不算）
+    const onEarlyError = (e: { error?: Error }) => {
+      if (!mapErrorRef.current && e?.error) mapErrorRef.current = e.error.message;
+    };
+    map.on("error", onEarlyError);
+    map.once("load", () => map.off("error", onEarlyError));
     bootLoader.stage(...bootStage(bootRef.current));
     map.once("style.load", () => {
+      applyStyleExtras(map, INITIAL_STYLE_ID);
       bootRef.current.style = true;
       bootLoader.stage(...bootStage(bootRef.current));
     });
@@ -256,6 +369,8 @@ export default function WargameApp() {
           searchPlannerStore.setLkpAt(e.lngLat.lng, e.lngLat.lat);
           return;
         }
+        // 行程表「地圖選點」：點擊 → 回填該項次的座標
+        if (unitMenuStore.deliverPick(e.lngLat.lng, e.lngLat.lat)) return;
         const mode = editorStore.getMode();
         if (mode === "planRoute") {
           editorStore.appendWaypoint(e.lngLat.lng, e.lngLat.lat);
@@ -269,6 +384,18 @@ export default function WargameApp() {
           // A 鍵攻擊選標：點到有效敵方 → 接戰；點空白 / 非敵方 → 取消
           const targetId = unitAtPoint(map, e.point);
           if (!targetId || !editorStore.pickAttackTarget(targetId)) editorStore.cancel();
+          return;
+        }
+        if (mode === "placeUnit" && roadblockStore.isPlacing()) {
+          // 道路阻絕：點到既有阻絕 → 移除；否則放在最近的道路上（1 km 內才吸附）
+          const hit = map.queryRenderedFeatures(e.point, { layers: ROADBLOCK_HIT_LAYERS });
+          const hitId = hit[0]?.properties?.id as string | undefined;
+          if (hitId) { roadblockStore.remove(hitId); return; }
+          let { lng, lat } = e.lngLat;
+          const g = mapPackStore.roadGraph();
+          const near = g ? nearestRoadNode(g, lng, lat) : null;
+          if (g && near && near.meters <= 1000) { lng = g.lng[near.node]!; lat = g.lat[near.node]!; }
+          roadblockStore.add(lng, lat);
           return;
         }
         if (mode === "placeUnit") {
@@ -288,6 +415,29 @@ export default function WargameApp() {
       map.on("contextmenu", (e) => {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
+        if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
+        // 右鍵點到己方單位 → 單位選單（屬性 / 行程表 / 重新命名 / 插旗）；點到目的地旗子 → 旗子選單
+        if (editorStore.getMode() === "view" || editorStore.getMode() === "placeUnit") {
+          const pov = handoffViewStore.getActiveSideId();
+          const fhit = map.queryRenderedFeatures(e.point, { layers: FLAG_HIT_LAYERS.filter((l) => map.getLayer(l)) });
+          const fl = flagStore.get(fhit[0]?.properties?.id as string);
+          if (fl && netStore.canControlSide(fl.sideId) && (!pov || pov === fl.sideId)) {
+            e.preventDefault();
+            const oe = e.originalEvent as MouseEvent;
+            unitMenuStore.openFlagMenu(fl.id, oe.clientX, oe.clientY);
+            return;
+          }
+          const hitId = unitAtPoint(map, e.point);
+          const hu = hitId ? scenarioStore.getState().units[hitId] : undefined;
+          if (hu && hu.hpCurrent > 0
+              && netStore.canControlSide(hu.sideId) && (!pov || pov === hu.sideId)) {
+            e.preventDefault();
+            const oe = e.originalEvent as MouseEvent;
+            scenarioStore.setSelectedUnitId(hu.id);
+            unitMenuStore.openMenu(hu.id, oe.clientX, oe.clientY);
+            return;
+          }
+        }
         if (editorStore.getMode() !== "view") return;   // 規劃 / 放置模式不攔右鍵
         if (searchPlannerStore.isMapClickMode()) return;
         const unitId = scenarioStore.getSelectedUnitId();
@@ -306,11 +456,12 @@ export default function WargameApp() {
         const canvas = map.getCanvas();
         const mode = editorStore.getMode();
         if (hexStore.getBrush()) { canvas.style.cursor = "crosshair"; return; }
-        const picking = searchPlannerStore.isMapClickMode();
+        const picking = searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking();
         canvas.style.cursor = (picking || mode === "planRoute" || mode === "placeUnit" || mode === "defineSonobuoyArea" || mode === "attackTarget") ? "crosshair" : "";
       };
       editorStore.subscribe(updateCursor);
       searchPlannerStore.subscribe(updateCursor);
+      unitMenuStore.subscribe(updateCursor);
       map.on("mouseenter", SYMBOL_LAYER_ID, () => {
         if (editorStore.getMode() === "view" && !hexStore.getBrush() && !drawStore.isCapturing() && !rulerStore.isActive()) map.getCanvas().style.cursor = "pointer";
       });
@@ -340,27 +491,38 @@ export default function WargameApp() {
       : { top: 0, bottom: 0, left: 0, right: 0 });
   }, [desktopChrome, consoleH, mapReady]);
 
+  // 沒拿到 map 的元件（Plan Mode「匯入場景 JSON」）要求移動鏡頭
+  useEffect(() => {
+    const onCam = (e: Event) => {
+      const c = (e as CustomEvent<{ center: [number, number]; zoom: number; pitch: number; bearing: number }>).detail;
+      if (c) mapRef.current?.flyTo({ center: c.center, zoom: c.zoom, pitch: c.pitch, bearing: c.bearing, duration: 1200 });
+    };
+    window.addEventListener(CAMERA_REQUEST_EVENT, onCam);
+    return () => window.removeEventListener(CAMERA_REQUEST_EVENT, onCam);
+  }, []);
+
   // 處理底圖切換：detach → setStyle → 等 load 事件 → re-mount。
   // 以「已套用的底圖 id」判斷是否真的要換：mapReady 首次變 true 也會觸發此 effect，
   // 若此時 detach 再 setStyle(同一個 url)，Mapbox diff 出無變更而不發 style.load，
   // 所有兵棋圖層就掛不回來（原本以 sprite url 比對，遇到無 sprite 的樣式會失效）。
-  const appliedStyleRef = useRef(DEFAULT_STYLE_ID);
+  const appliedStyleRef = useRef(INITIAL_STYLE_ID);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (appliedStyleRef.current === styleId) return;
-    appliedStyleRef.current = styleId;
-    const target = getStyleById(styleId);
-
+    const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
+    if (appliedStyleRef.current === key) return;
+    appliedStyleRef.current = key;
     for (const d of detachersRef.current) d();
     detachersRef.current = [];
 
-    map.setStyle(target.url);
+    // diff: false → 一律完整重載並發 style.load（離線樣式彼此只差圖層，diff 成功時不發 style.load，兵棋圖層就掛不回來）
+    map.setStyle(resolveMapStyle(styleId), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
     map.once("style.load", () => {
+      applyStyleExtras(map, styleId);   // 衛星圖 custom source（style JSON 放不進去）
       // setStyle 完成 → 重新掛 wargame layer 集合
       mountAllLayers(map);
     });
-  }, [styleId, mapReady]);
+  }, [styleId, mapReady, packVersion]);
 
   return (
     <div
@@ -385,9 +547,28 @@ export default function WargameApp() {
       <UICheatSheet open={cheatOpen} onClose={() => setCheatOpen(false)} />
       <AcousticEnvironmentConfigModal />
       {bootDone && <LandingScreen map={mapRef.current} />}
+      {mapProblem && !mapReady && (
+        <div role="alert" style={{
+          position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 2147483001,
+          width: "min(560px, calc(100vw - 32px))", padding: "14px 16px", borderRadius: 8,
+          background: "rgba(69, 10, 10, 0.95)", border: "1px solid rgba(248, 113, 113, 0.5)",
+          color: "#fecaca", fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-line",
+          fontFamily: "ui-sans-serif, system-ui, sans-serif",
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontWeight: 700, fontSize: 16, color: "#fee2e2" }}>
+            <span>{mapProblem.title}</span>
+            <button type="button" onClick={() => setMapProblem(null)} aria-label="close"
+              style={{ background: "none", border: "none", color: "#fecaca", fontSize: 18, cursor: "pointer" }}>×</button>
+          </div>
+          <div style={{ marginTop: 6 }}>{mapProblem.body}</div>
+        </div>
+      )}
+      <RouteNoticeBanner top={isMobile ? 72 : TOP_BAR_HEIGHT + 12} />
       <PlayerRosterHUD isMobile={isMobile} top={isMobile ? undefined : TOP_BAR_HEIGHT + 12} />
       {/* LLM 面板：桌面 / 行動版共用（行動版由選單抽屜開啟），故移出 !demoMode 分支 */}
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
+      <UnitContextMenu />
+      <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
       {!demoMode && !llmOpen && (
         <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />
@@ -400,7 +581,7 @@ export default function WargameApp() {
             map={mapRef.current}
             isLandscape={isLandscape}
             styleId={styleId}
-            onStyleChange={setStyleId}
+            onStyleChange={changeStyle}
             onOpenLlm={() => setLlmOpen(true)}
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}
@@ -411,7 +592,7 @@ export default function WargameApp() {
           <DesktopTopBar
             map={mapRef.current}
             styleId={styleId}
-            onStyleChange={setStyleId}
+            onStyleChange={changeStyle}
             onOpenLlm={() => setLlmOpen(true)}
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}

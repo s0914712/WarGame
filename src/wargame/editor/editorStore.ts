@@ -11,16 +11,16 @@
  *   3. ✓ 確認 → editorStore.commit() → enqueueCommand 寫進 scenarioStore
  *   4. ✗ 取消 → editorStore.cancel() → 清空 pending
  */
-import type { LngLat, SideId, Unit, UnitId, UnitKind } from "../types";
+import type { LngLat, ScheduleStop, SideId, Unit, UnitId, UnitKind } from "../types";
 import { scenarioStore } from "../scenarioStore";
 import { viewStore } from "../viewStore";
 import { wargameClock } from "../clock";
-import { UNIT_CATALOG } from "../catalog/units";
-import { allowedKinds, isKindAllowed, kindLabel } from "../catalog/sideCatalog";
+import { allowedKinds, isKindAllowed } from "../catalog/sideCatalog";
 import { DEFAULT_MDR_KM } from "../sim/sonobuoyField";
 import { submitCommand } from "../net/commandBus";
 import { netStore } from "../net/netStore";
 import { undoStore } from "./undoStore";
+import { createUnit } from "./unitFactory";
 
 /** 規劃時暫停時鐘 — 多人模式不可本地暫停（會跟 host 不同步），改為邊跑邊規劃 */
 function pauseForPlanning(): boolean {
@@ -56,6 +56,27 @@ let placingSide: SideId = "blue";
 
 const listeners = new Set<Listener>();
 
+/**
+ * 自動路徑（沿道路 / 繞過陸地）注入點 —— 實作在 src/map/autoRoute.ts（需要地圖資料），
+ * 這裡保持零依賴；未注入時一律直線（headless / 測試行為不變）。
+ */
+export interface RouteAssist {
+  /** 一段 from → to 展開成航點（不含 from，最後一點為 to） */
+  routeLeg(unit: Unit, from: LngLat, to: LngLat): LngLat[];
+  /** 是否為自動產生的中途航點 */
+  isAuto(p: LngLat): boolean;
+}
+let routeAssist: RouteAssist | null = null;
+
+function expandLeg(unit: Unit | undefined, from: LngLat, to: LngLat): LngLat[] {
+  if (!unit || !routeAssist) return [to];
+  try {
+    return routeAssist.routeLeg(unit, from, to);
+  } catch {
+    return [to];   // 路徑計算出錯不擋操作，退回直線
+  }
+}
+
 function notify() {
   for (const cb of listeners) cb();
 }
@@ -65,6 +86,10 @@ function makeCmdId(): string {
 }
 
 export const editorStore = {
+  setRouteAssist(assist: RouteAssist | null): void {
+    routeAssist = assist;
+  },
+
   getMode(): EditorMode {
     return mode;
   },
@@ -114,29 +139,7 @@ export const editorStore = {
   /** 點地圖放單位（Plan Mode 內） */
   placeUnitAt(lng: number, lat: number): Unit | null {
     if (mode !== "placeUnit") return null;
-    const cat = UNIT_CATALOG[placingKind];
-    const id = `${placingSide.toUpperCase()}-${placingKind.slice(0, 2).toUpperCase()}-${Math.random().toString(36).slice(2, 7)}`;
-    const unit: Unit = {
-      id,
-      sideId: placingSide,
-      kind: placingKind,
-      callsign: id,
-      displayName: kindLabel(placingSide, placingKind),
-      position: {
-        lng, lat,
-        altMeters: cat.defaultAltitudeM,
-        headingDeg: 0, speedKnots: 0,
-      },
-      waypoints: [],
-      core: { ...cat.defaultCore },
-      extensions: { ...(cat.defaultExtensions ?? {}) },
-      distanceTravelledKm: 0,
-      hpCurrent: cat.defaultCore.hpMax,
-      ammoMax: cat.defaultAmmoMax,
-      ammoCurrent: cat.defaultAmmoMax,
-      detectedBy: {},
-      lastTickSimSec: 0,
-    };
+    const unit = createUnit(placingSide, placingKind, lng, lat);
     scenarioStore.addUnit(unit);
     undoStore.recordAddUnit(unit.id);
     return unit;
@@ -185,13 +188,19 @@ export const editorStore = {
 
   appendWaypoint(lng: number, lat: number): void {
     if (mode !== "planRoute" || !planningUnitId) return;
-    pendingWaypoints = [...pendingWaypoints, [lng, lat]];
+    const unit = scenarioStore.getState().units[planningUnitId];
+    const from: LngLat = pendingWaypoints[pendingWaypoints.length - 1]
+      ?? (unit ? [unit.position.lng, unit.position.lat] : [lng, lat]);
+    pendingWaypoints = [...pendingWaypoints, ...expandLeg(unit, from, [lng, lat])];
     notify();
   },
 
+  /** 退回上一次點擊：移除最後航點，連同它前面自動產生的中途點 */
   removeLastWaypoint(): void {
     if (mode !== "planRoute" || pendingWaypoints.length === 0) return;
-    pendingWaypoints = pendingWaypoints.slice(0, -1);
+    let n = pendingWaypoints.length - 1;
+    while (n > 0 && routeAssist?.isAuto(pendingWaypoints[n - 1]!)) n--;
+    pendingWaypoints = pendingWaypoints.slice(0, n);
     notify();
   },
 
@@ -313,13 +322,56 @@ export const editorStore = {
       }
       base = pendingWps ?? unit.waypoints;
     }
-    const waypoints: LngLat[] = [...base, [lng, lat]];
+    const from: LngLat = base[base.length - 1] ?? [unit.position.lng, unit.position.lat];
+    const waypoints: LngLat[] = [...base, ...expandLeg(unit, from, [lng, lat])];
     const simAtSec = wargameClock.getSimTime();
     submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints });
     if (unit.position.speedKnots <= 0) {
       const cruise = Math.max(1, Math.round(unit.core.speedKnots * 0.6));
       submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: cruise });
     }
+  },
+
+  /**
+   * 行程表（右鍵 → 行程表）：依項次展開各段（地面沿道路 / 艦艇繞陸），段尾 = 站點，
+   * 送出 set_waypoints + schedule；engine 依到達時間調速。stops 空陣列 = 清除行程並停車。
+   * 回傳無法沿路到達的項次（道路阻絕 / 無路）— 這些段落以直線補上站點。
+   */
+  applySchedule(unitId: UnitId, stops: ScheduleStop[]): { unreachable: number[] } {
+    const unit = scenarioStore.getState().units[unitId];
+    if (!unit || !netStore.canControlSide(unit.sideId)) return { unreachable: [] };
+    const simAtSec = wargameClock.getSimTime();
+    if (stops.length === 0) {
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints: [], schedule: null });
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: 0 });
+      return { unreachable: [] };
+    }
+    const sorted = [...stops].sort((a, b) => a.seq - b.seq);
+    const waypoints: LngLat[] = [];
+    const unreachable: number[] = [];
+    let from: LngLat = [unit.position.lng, unit.position.lat];
+    for (const st of sorted) {
+      if (st.reachedSimSec !== undefined) continue;   // 已到達的項次保留紀錄、不再前往
+      const to: LngLat = [st.lng, st.lat];
+      const leg = expandLeg(unit, from, to);
+      const last = leg[leg.length - 1];
+      waypoints.push(...leg);
+      if (!last || last[0] !== to[0] || last[1] !== to[1]) {
+        unreachable.push(st.seq);
+        waypoints.push(to);   // 站點必須是航線錨點 → 以直線補上
+      }
+      from = to;
+    }
+    const schedule = sorted.map((s) => ({
+      seq: s.seq, arriveSimSec: s.arriveSimSec, lng: s.lng, lat: s.lat,
+      ...(s.name ? { name: s.name } : {}),
+      ...(s.reachedSimSec !== undefined ? { reachedSimSec: s.reachedSimSec } : {}),
+    }));
+    submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints, schedule });
+    if (unit.position.speedKnots <= 0) {
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: Math.max(1, Math.round(unit.core.speedKnots * 0.6)) });
+    }
+    return { unreachable };
   },
 
   /**

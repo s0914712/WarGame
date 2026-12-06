@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 22 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 25 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 22 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` |
+| `UnitKind` | 25 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -59,7 +59,7 @@
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
 ### `src/wargame/catalog/units.ts` — 單位目錄
-`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 22 種：
+`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 25 種：
 - `domain` / `iconShape` / `defaultAltitudeM`
 - `defaultCore` — 場景未指定就用這套
 - `defaultExtensions` — 放置 / 載入場景時預填的 extension（如 UAV 的 `endurance` 滯空時數、`commandRadiusKm` 作戰半徑）
@@ -73,6 +73,7 @@
 |---|---|
 | `empty.ts` | Phase 1 預設空場景 |
 | `strait_2030.ts` | 台海中線對峙 ~35 單位 |
+| `north_coast_2030.ts` | 北部沿岸防衛：國軍岸置飛彈車 18（北部 12 / 新竹 4 / 宜蘭 2）+ 雷達車 5 vs 登陸艦 20 / 054A 30 / 052D 10 |
 
 未來加場景：新 `.ts` 檔，匯出 `Scenario` 物件即可被 ScenarioPicker 載入。
 
@@ -102,7 +103,7 @@
 ### `src/wargame/symbology/` — NATO 符號
 | 檔 | 用途 |
 |---|---|
-| `sidc.ts` | 22 種 × 5 陣營 = 110 SIDC，iconNameOf() 對應 |
+| `sidc.ts` | 25 種 × 5 陣營 = 125 SIDC，iconNameOf() 對應 |
 | `loadSymbols.ts` | 啟動時用 milsymbol 產 SVG → Mapbox `addImage` |
 
 ### `src/wargame/search/` — 無人機搜索規劃（IAMSAR）
@@ -341,3 +342,180 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 - 加新 Mapbox layer 必須提供 cleanup function（HMR 友善）
 - TS 嚴格 `noUncheckedIndexedAccess` 開啟 — array 存取要 fallback 或顯式判 undefined
 - Commit 前 `npx tsc -b` 必須 pass
+
+## 八、離線單檔版（無網路 / 無 npm 的電腦）
+
+`npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 9 MB 單一檔案 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
+GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 artifact `WarGame-offline`（Actions 頁面下載，保留 90 天）。
+
+| 項目 | 作法 |
+|---|---|
+| 單檔打包 | `vite-plugin-singlefile`（`vite.config.ts` 的 `mode === "offline"` 分支）。一般 `dist/` 用外部 `<script type="module">`，`file://` 會被瀏覽器擋 |
+| 底圖 | `src/map/offlineBasemap.ts`：本地 GeoJSON（Natural Earth 陸地 / 海岸線 / 國界；東亞 10m、其他 50m）+ 經緯網格。資料由 `scripts/preprocess/build-offline-basemap.mjs` 產生 |
+| Mapbox token | 離線版**不帶真 token**；Mapbox GL v3 無 token 拒絕初始化 → 給格式正確的假 token，並把 `mapboxgl.baseApiUrl` 清空。⚠️ 不清空的話，**有網路**的電腦會把假 token 送去 map-sessions → 401 → Mapbox 關掉繪圖、地圖全黑（完全斷網時不會發生，所以斷網測試抓不到） |
+| 字型 | 不向 Mapbox 取 glyphs，`localFontFamily` 用系統字型在本機產生（含中文） |
+| 需要 WebGL 2 | Mapbox GL v3 需要 WebGL 2。離線 / 內網電腦常見「圖形加速關閉、VM、遠端桌面、舊驅動被列黑名單」→ 地圖引擎起不來（Chrome 137+ 不再自動退回軟體繪圖）。`src/map/mapSupport.ts` 先探測 WebGL 2，失敗時開機畫面 / 搜索規劃器顯示原因與排除方式（不再誤報 token） |
+| 軟體繪圖啟動器 | `scripts/offline/Start-WarGame.bat`：用獨立設定檔啟動 Chrome / Edge，帶 `--ignore-gpu-blocklist --enable-unsafe-swiftshader`，無顯示卡加速也能畫地圖 |
+| 不可用功能 | LLM 面板、多人對戰、灰色地帶即時資料、搜索模式的海流資料（皆需網路，離線時自然失敗不影響其餘功能） |
+
+一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。
+
+### 8.1 離線地圖資料包（衛星圖 / 道路圖 / 沿道路路徑規劃）
+
+資料包 `WarGame-mapdata.wgmap`（約 36 MB）太大，不塞進 HTML、也不能 email → 另外用隨身碟帶。使用者在 ☰ → 底圖 →「載入地圖資料包…」選檔**一次**，之後存在瀏覽器 IndexedDB、每次開啟自動還原（並切回上次選的衛星 / 道路底圖）。
+
+```bash
+npm run build:offline                       # 先：vite 會清空 dist-offline/
+node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-mapdata.wgmap（需網路，下載快取在 .cache/mapdata，可續傳）
+#   選項：--bbox w,s,e,n（預設 117.8,21.7,122.4,26.6 台澎金馬 + 福建沿岸）--zmax 12 --protomaps YYYYMMDD --cache DIR
+```
+
+| 項目 | 內容 / 作法 |
+|---|---|
+| 衛星影像 | EOX Sentinel-2 cloudless **2016**（CC BY 4.0，可商用；2018+ 版為 CC BY-NC-SA 不可商用），z5–12 ≈ 38 m/像素。EOX 對無資料海域回 116 bytes PNG → 不收（該處透出離線海岸線底圖） |
+| 道路 | Protomaps 每日 build（© OpenStreetMap contributors, ODbL）z12 `roads`：國道 / 快速道路 / 省道 / 縣道（motorway–tertiary + links）+ 鐵路。線段**精確裁切**到 tile 邊界（Liang–Barsky），相鄰 tile 才接得起來成路網 |
+| 檔案格式 | magic `WGMAP\0\1\0` + uint32 表頭長度 + 表頭 JSON + 資料區（衛星 JPEG 逐張 offset/len、道路 gzip GeoJSON）。app 用 `Blob.slice` 按需讀（`file://` 不能 fetch 同資料夾檔案，只能 `<input type=file>`） |
+| 衛星底圖 | Mapbox `CustomSourceInterface` raster source（`loadTile` → `createImageBitmap`），style JSON 放不進去 → `applyStyleExtras()` 在 style.load 後加 |
+| 出處標示 | 地圖右下角 attribution 自動顯示 OSM / EOX，**不可移除**（授權條件） |
+| 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）。右鍵移動 / 規劃航線時：**地面單位**沿道路走最快路徑（需資料包；A* 依道路等級時速加權）；**水面艦 / 潛艦**直線碰到陸地就繞行（用內建海岸線，不需資料包）；空中維持直線。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
+| 程式位置 | 純函式 `src/wargame/routing/{roadGraph,seaRoute}.ts`（MCP server 也能用）；資料包 `src/map/mapPack.ts`；接線 `src/map/autoRoute.ts` 注入 `editorStore.setRouteAssist()`（`src/wargame` 不依賴 `src/map`） |
+
+坑：
+- 路網 junction 頂點相距 12–15 m，snap 太小 → 路網碎成數百個連通元件（台南→台東找不到路）。現用 snap 20 m + 斷頭路 60 m 內接起來 + 起終點落在不同元件時改吸附到對方元件。
+- 海上繞行除了海岸線，也一併避開 sim 的粗略陸地（`getTerrainProbe().isLand`），產生的航點才會通過 `validatePlan` 的 domain 檢查。
+- 山路彎多，200 km 可上千個點 → 自動放寬簡化容差到 ≤ 200 點。
+- 離線樣式彼此只差圖層，`setStyle` 走 diff 成功時**不發 `style.load`** → 兵棋圖層掛不回來。切底圖一律 `setStyle(style, { diff: false })`。
+- Mapbox paint 的 `["zoom"]` 只能在最外層 `interpolate` / `step`，不能包在 `["*", …]` 裡。
+
+### 8.2 道路阻絕 + 單位 CSV 匯入 / 匯出（Plan Mode 面板）
+
+**道路阻絕**（`src/wargame/editor/roadblockStore.ts`、圖層 `src/map/wargameRoadblockLayer.ts`）
+- Plan Mode →「放置道路阻絕」→ 點道路設阻絕（吸附 1 km 內最近道路節點，半徑 150 m）；點既有阻絕 = 移除；換場景清空。
+- 路徑：`blockedEdgeMask()` 把半徑內的路段在 A* 標為不可通行 → 自動繞道；無替代道路 → `truncateBeforeBlock()` 停在阻絕點前（半徑 + 80 m）。
+- 自動避障：新增阻絕時，**路線穿過它的地面單位**（含已排隊未套用的指令）自動以 set_waypoints 重新規劃，保留玩家點的航點、自動點重算；地圖上方橫幅回報改道 / 受阻結果（`RouteNoticeBanner`）。
+- 只影響「沿道路」的自動路徑（需資料包 + 自動路徑開啟）；sim 本身不擋單位實體通過（關掉自動路徑畫直線仍可穿越）。
+- 航線圖層改畫「已排隊但未套用」的 set_waypoints → 暫停中右鍵移動 / 自動改道立即看得到新航線。
+
+**單位 CSV**（純函式 `src/wargame/io/unitCsv.ts`、UI `src/components/wargame/UnitCsvPanel.tsx`）
+- 匯出：`單位,陣營,類型,緯度,經度,代碼,型號,彈藥,後勤,說明`，座標 60 進位（`24°09′00.0″N`，用 ′″ 避免 CSV 引號問題），UTF-8 BOM + CRLF（Excel 直接開）；道路阻絕也一併匯出（類型「道路阻絕」）。
+  - **彈藥**：每個彈艙「武器名 目前/容量」以「；」分隔（`雄風二型 3/4`、`艦載 SAM 32/32；…`）；匯入時有填就整個彈艙以此為準（沒列的彈種移除、射程沿用類型預設），武器名收中文名 / 代碼（`hf2`）/ `HF-2`，`x4` = 4/4。無法解析 → 警告並用預設掛載。
+  - **後勤**：AST `雄二 100；雄三 100；其他飛彈 200；半徑 3km`、FLST `糧食 300；輕彈藥 120；油料 20000；補給車 4；半徑 60km；門檻 70%`；超出滑桿範圍會夾到範圍內並警告；非 AST / FLST 填了 → 警告略過。
+  - **說明** = `displayName`（與類型預設相同時留空）；**型號**欄國軍飛彈車依實際彈種（雄二 / 雄三）。
+  - 三欄都選填：舊版 7 欄匯出檔、5 欄手填檔照樣匯入（用類型預設值）。類型寫「雄風二型 / 雄二」且沒有彈藥欄 → 掛雄二（預設是雄三）。
+- 匯入：UTF-8 / Big5 自動判斷；逗號 / Tab / 分號；表頭中英文別名、順序不拘；無表頭 = `單位, [陣營,] 類型, 經緯度`。
+  座標用 `parseCoordinate` / `parseLngLatLine`（搜索規劃器的 DMS 解析），經緯寫反依數值範圍自動校正。
+  **中文 Excel 另存成 Big5 CSV 時 `″` 會變成 `?`**（Big5 沒有 ″）→ 解析器把 `?` / U+FFFD 當度分秒分隔符號，照樣讀得回來。
+  沒勾「取代」又匯入與現有單位同名的資料 → 提醒（多半是重複匯入同一份檔案）。
+  類型可填代碼 / 類別名 / 型號（含「P-3C」這種型號片段）/ 常用稱呼；陣營不合（例：解放軍放愛國者）→ 該列報錯略過；地面單位在海上 / 艦艇在陸上 → 警告仍匯入。
+- 選項「取代現有單位與阻絕」；Ctrl+Z 整批復原（`undoStore.recordCustom`，排在自動改道指令的 microtask 之後）。
+- **CSV 公式注入防護**（`src/wargame/io/csvCell.ts`，單位 / 行程表 / 彈藥統計三種 CSV 共用）：文字以 `= + - @` / Tab 開頭 → 匯出時前面加 `'`（Excel 不會當公式執行，例：單位名 `=HYPERLINK(...)`）；單位 CSV 匯入時 `unguardCsvText` 去掉這個 `'` → 名稱來回一致。數字欄不加（負數照常）。
+- 坑：Plan Mode 面板加了兩區後超過一個螢幕高 → 面板必須 `maxHeight + overflowY:auto`，否則瀏覽器捲動整頁、地圖跑掉（點擊座標全錯）。
+
+**場景 JSON**（純函式 `src/wargame/io/scenarioJson.ts`；Plan Mode 面板底部「匯出 / 匯入場景 JSON」）
+- 匯出：Scenario 原欄位 + 目前存活單位（彈艙、AST / FLST 庫存、行程表、改名都在）+ `roadblocks`（道路阻絕，選填）。
+- 匯入：取代目前場景（有單位時先確認，無法 Ctrl+Z）、時鐘歸零暫停、還原道路阻絕、留在 Plan Mode、鏡頭飛到場景相機（`CAMERA_REQUEST_EVENT` 由 `WargameApp` 接）。寬鬆補預設：缺陣營 / 相機 / 時間 / 勝負條件 → 預設值；單位缺 core / 彈艙 → 依類型；未知類型 / 陣營、壞座標 → 略過並列出；重複 id → 改新 id；偵測狀態清空；已擊毀單位不載入；選到回放檔 → 提示改用回放載入。
+- 注意：從進行中的兵推匯出的是「當下位置」，匯入後時鐘從場景開始時間重算（行程表到達時間仍是絕對 T+）。
+
+**回放檔**（`src/wargame/replay/recorder.ts` / `player.ts`，☰ 選單「錄製 / 載入」）
+- 事件紀錄（`eventsAll`，只增不減）只存一份 `Recording.events`，每張 snapshot 記 `eventsLen`。舊做法每張都複製整串事件：3 小時登陸戰 ~850 MB，超過瀏覽器字串上限 → `JSON.stringify` 例外、下載失敗、錄影遺失；現在約 1/4–1/5 大小，仍過大時跳提示。舊回放檔（每張含 eventsAll）照樣能播；錄影中途換場景 → 該張退回完整保存。
+- 退出回放 → 還原進回放前的場景與時鐘（以前會停在回放最後一格，甚至是另一個場景）。
+
+### 8.3 搜索規劃「步驟 4：派出無人機試飛」
+
+`src/wargame/search/searchLaunch.ts`（純邏輯）+ `SearchPlannerPanel` 的 `LaunchStep` / 航線區「自動產生 N 架無人機並試飛」。
+- 每條搜索航線產生一架無人機（呼號 `SRCH-01…`），放在航線起點、朝第一段航向；高度 = 規劃搜索高度、速度 = 規劃搜索速度（掃區時間才對得上），滯空不足就補到規劃值。
+- 機種：該陣營可用的無人機（銳鳶 / 銳穫 / 一般無人機）中巡航速度最接近規劃速度者。
+- 航線直接寫進新單位、登記為規劃器的指派單位；時鐘暫停就開始走 = 試飛。Ctrl+Z 一次撤回。不自動選取（選取會啟動相機跟隨，看不到整個搜索區）。
+- 搜索區多邊形匯入（CSV / TXT / GeoJSON / KML）以 bytes 讀檔、`decodeCsvBytes` 判斷 UTF-8 / Big5（中文 Excel 存的「經度, 緯度」表頭與 `″`→`?` 都讀得回來）。
+- 獨立規劃器（`?mode=search`）沒有兵推引擎 → 交接資料（航線 / 搜索區 / 速度高度滯空）存 localStorage `wargame.searchHandoff.v1`，`window.open(?searchLaunch=1)` 開新分頁 → `WargameApp` 開機後跳過主選單、載入空白戰場、還原並派機、fitBounds（讓開頂部列 / 底部控制台）。交接資料 10 分鐘有效、讀一次即刪。
+- 提示橫幅改用中性的 `src/wargame/noticeStore.ts`（`autoRoute.ts` 的 `routeNoticeStore` 是它的別名）。
+
+### 8.4 地面後勤：AST 彈藥補給點 / FLST 後勤整補點 + 054A
+
+引擎：`src/wargame/sim/depotLogistics.ts`（純函式，tick 第 6b 步、通用 RAS 之後）。兩種都是固定設施、無武器、不走通用 `supplyRangeKm`（避免變成「什麼都補」的基地）。參數全放 `Unit.extensions`（新增 7 個 `ExtensionKey`：`stockMissiles / stockFood / stockLightAmmo / stockFuel / truckCount / supplyRadiusKm / resupplyThresholdPct`）。
+
+- **AST（`ammo_depot`）**：庫存分彈種 — 雄風二型 `stockHf2` / 雄風三型 `stockHf3`（各 0–500，預設 100）/ 其他飛彈 `stockMissiles`（預設 200）；裝填半徑（預設 3 km）。半徑內同陣營飛彈車 / 火箭車 / 海岸 SAM / 愛國者自動裝填，每輛每 20 秒 1 枚，各彈艙依彈種扣對應庫存（`astStockKey`）。
+- **FLST（`logistics_depot`）**：糧食（人日份）/ 輕彈藥（箱）/ 油料（L）庫存、補給車數（預設 4）、服務半徑（預設 60 km）、派車門檻（預設 70%）。
+  - 服務對象：飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 機動雷達車。存量 `Unit.sustain {food, lightAmmo}`（0–1，基本攜行量比例）+ 油料沿用 `distanceTravelledKm`（1 L/km）。
+  - 基本攜行量：糧食 = 乘員 × 3 天、輕彈藥 = 乘員 × 1.5 箱；乘員 = `extensions.crewSize` 或依類型預設。消耗：糧食 3 天吃完、輕彈藥警戒 5 天、被命中一次再扣 25%。**只在該陣營有 FLST 時才消耗**（舊場景結果不變）。見底目前只顯示，不影響戰鬥。
+  - 每 5 秒檢查：任一項 < 門檻、半徑內、沒有車正在前往、距上次整補 ≥ 30 分 → 有空車就派（最缺的先）。出發即從庫存扣貨（缺多少裝多少）。
+  - 補給車 `SimulationState.convoys`（`SupplyConvoy`，不是 Unit：不可選取 / 攻擊）：去程 30 kn → 卸載（5 分 + 0.3 秒/L）→ 回程。目標開走 → 追；目標被毀 → 載貨回庫；FLST 被毀 → 車隊移除。
+  - 道路：`setConvoyRouter` 由 `src/map/autoRoute.ts` 注入（有地圖資料包道路 + 自動路徑開啟時沿路、避開道路阻絕），否則直線（MCP / 無資料包）。
+  - 多人：`convoys` 在 host 快照內同步（`net/snapshot.ts`）。
+- 顯示：`src/map/wargameConvoyLayer.ts` 卡車圖示（陣營色 SDF）+ 剩餘路線虛線 + 標籤（車號 → 目標、去程距離 / ETA、卸載倒數、回程、貨量）+ 後勤點半徑虛線圓；戰爭迷霧下只看得到己方。底部控制台 chip（庫存、出勤車數、每輛車狀態 / 服務對象的糧食輕彈藥與來車）；「屬性」彈出層有庫存 / 參數 slider（`components/wargame/LogisticsSection.tsx`）。
+- **054A（`frigate`）**：解放軍限定（`sideCatalog` 紅方「054A 護衛艦」）。27 kn、HHQ-16 ×32（50 km）、YJ-83 ×8（180 km）、730 近迫、魚雷 ×6、拖曳 / 變深聲納（`createUnit` 設 `hasTowedArray`）。CSV「054A / 護衛艦 / 江凱」→ frigate；國軍寫「護衛艦」會改歸一般水面艦。
+- **Plan Mode 面板**：單位分四個分頁（艦船 / 地面單位 / 無人機 / 航空器 — 戰機 / 預警機等不屬於前三類，另成一類），換分頁自動改選該頁第一種。桌面版右下角拖拉縮放（CSS `resize: both`，寬高記 localStorage `wargame.paletteSize.v1`）、標題列「－」摺疊。
+
+### 8.5 地面單位行程表（右鍵）/ 重新命名 / 行程表 CSV
+
+- **右鍵選單**：地圖上對「可控制的己方地面單位」按右鍵（檢視 / Plan Mode 皆可，不需先選取）→「行程表…」/「重新命名…」（`components/wargame/UnitContextMenu.tsx`、狀態 `wargame/editor/unitMenuStore.ts`）。觸控裝置：底部控制台標題列 📅 / ✏ 按鈕、行動版單位面板「行程表 / 重新命名」。
+- **行程表**（`ScheduleDialog.tsx`）：每列 項次 / 到達時間（兵推時鐘 `T+HH:MM`，也收 `1:30`、`45`（分）、`1h30m`）/ 地點名稱 / 座標（60 進位或十進位，📍 地圖選點 — 選點時對話框縮成一條提示）。預覽直線距離與所需速度，超過最高速標「會延誤」。
+  - 套用 → `editorStore.applySchedule`：依項次排序，每段用 `expandLeg` 展開（地面沿道路、避開阻絕；艦艇繞陸），段尾必為站點；送 `set_waypoints { schedule }`。
+  - 引擎 `sim/schedule.ts` `applySchedule()`（tick 移動前）：對下一個未到站點算「剩餘路徑距離 ÷ 剩餘時間」設速度（1 kn ~ 最高速，遲到全速），到站（0.5 km 內）記 `reachedSimSec`；全部到站且無航點 → 停車。
+  - `set_waypoints` 的 `schedule`：`undefined` = 若所有未到站點仍在新航線上則保留（道路阻絕自動改道），否則清除；`null` = 清除。手動改航線即放棄行程。Ctrl+Z 復原含行程。
+  - 地圖：`map/wargameScheduleLayer.ts` 編號圓點 + 「呼號 #項次 地點 / T+HH:MM ✓」+ 單位→各站虛線；編輯中草稿為橘色。
+- **重新命名**：改 `callsign`（`scenarioStore.renameUnit`），Ctrl+Z 可復原。多人連線 client 端不開放（會被主持人快照覆蓋）。
+- **行程表 CSV**：☰ 選單「匯出行程表 CSV」（行動版：設定 → 行程表）→ `wargame-schedule-*.csv`，`io/scheduleCsv.ts` 純函式。欄位：單位名稱, 類型, 陣營, 項次, 到達時間, 地點, 緯度, 經度（60 進位）, 狀態（已到達 / 延誤 / 前往中）, 實際到達。無行程的單位一列「目前位置」。戰爭迷霧 + 觀點陣營時只匯出己方。
+
+### 8.6 雄風二型 / 三型、飛彈車彈藥編輯、後勤彈藥統計表
+
+- **武器**：`catalog/weapons.ts` 新增 `hf2`（雄風二型，次音速掠海，數值同 `asm`）、`hf3`（雄風三型，超音速，數值同 `asm_super`），射程皆 `"core"`。國軍飛彈車在 Plan Mode / CSV 新放置時預設 `hf3 ×4`（`unitFactory.hfLoadout`）；既有場景沿用 `asm`（平衡不變），統計表列為「其他飛彈」。`north_coast_2030`：北部單數號雄三、雙數號雄二，新竹雄二、宜蘭雄三，林口 / 基隆各一處 AST。
+- **發射紀錄**：`WeaponMagazine.fired`（`consumeAmmo` 累加，含攔截彈），隨單位同步（多人 / 回放不需額外欄位）。
+- **彈藥編輯**（`components/wargame/AmmoEditor.tsx`）：底部控制台武器清單「編輯彈藥」→ 屬性彈出層；行動版在單位面板。每個彈艙「目前彈量 / 容量」直接輸入（容量加大時新空位直接裝滿）、卸下彈種、全部補滿；國軍飛彈車可加掛雄二 / 雄三。`scenarioStore.updateUnitWeapons` 同步 aggregate `ammoCurrent / ammoMax`；一次連續輸入記一筆 Ctrl+Z。多人連線不開放（同屬性 slider）。
+- **後勤彈藥統計表**（頂部列「彈藥」、行動版設定 → 行程表 / 彈藥）：`sim/ammoStats.ts` 純函式 `computeAmmoStats(state, sideId)`。總表依彈種（雄二 / 雄三 / 其他）列 發射車數、車上彈量 / 容量、AST 庫存、可用合計、已發射、隨車損失（被擊毀車上未發射的彈）；分頁「各發射車」（含裝填中 @AST）/「各 AST 補給點」；點列選取單位；匯出 CSV（`formatAmmoStatsCsv`）。戰爭迷霧 + 觀點陣營時鎖定己方。
+
+### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
+
+主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
+
+- **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce, islandDamage })`。三分支國軍總兵力相同，只差增援位置。
+  - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
+  - **B**：東引 6 + 6、澎湖 12 + 12，外島無 AST。
+  - **C**：部署同 B，但登陸前有「先制打擊階段」`buildPrestrikeScenario({ seed, reinforce, prestrikeScale })`：只有外島守軍 + 火箭軍 2 個短程彈道飛彈旅（福建內陸古田 / 永春，各 6 輛 `mlrs` 發射車 × 4 枚 `srbm`、射程 600 km）+ 空警-500 目標指示。發射車以 `engage` 指令預擬火力分配（每車先打不同目標，古田 → 東引、永春 → 澎湖），之後由引擎自動改打。`studyRunner.runPrestrike` 跑到彈用罄（約 10 分鐘），被擊毀的外島單位從登陸場景移除、受損的帶剩餘 hp（`islandDamage`），再跑與 B 完全相同的登陸作戰（同種子 → 紅方編隊與擲骰對齊）。發射車不參與登陸階段，以單獨衡量「先打外島」的效果。`prestrikeScale` 2 / 4 = 發射車加倍（96 / 192 枚），做強度敏感度。
+  - **紅方**：北路（觀音 / 林口）、中路（大甲 / 伸港）各 8 登陸艦 + 6 054A + 2 052D，以行程表（`Unit.schedule`）在 H 時同步抵達並停在灘頭；另有空警-500、轟-6K、PHL-16。
+  - 艦艇近迫武器半徑 1 km（與資產表 052D 一致，只在本場景生效，不改全域 catalog）。
+  - 雙方都設定攻擊優序：國軍「反登陸」，紅方打飛彈車 / 防空 / 雷達。
+  - 種子同時決定紅方編隊抖動與戰鬥擲骰（`SimulationState.rngSeed` 加進 combat 的 `seedFromStrings`；未設定 = 舊行為，重播不變）。
+- **單局追蹤** `study/studyRunner.ts`：`TrialTracker`（可分段 `advance`）/ `runTrial` / `runPrestrike`（C 在 `TrialTracker` 建構時先跑，約 1 秒）。先制打擊擊毀的單位也算進初始兵力與損失，另記在 `TrialResult.prestrike`（倍率 / 彈數 / 命中 / 各區擊毀）。
+  - 每 30 秒取樣灘頭：≥ 2 艘登陸艦在 6 km 內連續 10 分鐘 = 建立灘頭。四處各自判定，不靠 `checkVictory`，因為它分出勝負後就停止計時。
+  - 另記錄航渡損失、雙方損失（依區域）、雄風發射 / 命中（依發射區域）、攔截數等。
+- **彙整** `study/studyTree.ts`：
+  - 樹的節點：國軍部署決策 → A，或「外島部署」→ 解放軍行動（B 直接登陸 / C 先打外島）→ 中盤（第一艘登陸艦抵達灘頭時的登陸艦損失 < 25% / 25–50% / ≥ 50%）→ 終局。
+  - 終局依灘頭數分級：4 全面 / 3 主要 / 1–2 有限 / 0 拒止。
+  - 提供 Wilson 95% CI、同種子配對比較（`pairedBeachDelta(trials, from, to)`）、先制打擊強度曲線（`sensitivityCurve`：B = 0 枚、C 各倍率，只取共同種子，A 為參考線）。
+- **批次** `scripts/study/outer-islands.ts`：
+  - 執行：`npx tsx scripts/study/outer-islands.ts run --n 50 --jobs 4 --out <dir> [--branches A,B,C]`。單局約 1 分鐘，可中斷續跑。
+  - 敏感度：`... run --branches C --scale 2,4 --n 20`（發射車 ×2 / ×4）。
+  - 彙整：`... aggregate --in <dir>` 產生 `src/wargame/study/outerIslandsResults.generated.ts`（`OUTER_ISLANDS_TRIALS` 三分支配對、`OUTER_ISLANDS_SENSITIVITY` 倍率 ≠ 1 的 C），研究頁預設顯示這份結果。run 目錄沒有的局會沿用現有結果檔，所以只加跑某分支不必全部重跑。
+  - 改了共用場景參數就要三分支全部重跑再 aggregate。終局分級改了只需重新 aggregate。
+- **頁面** `src/StudyApp.tsx` + `components/study/StudyTree.tsx`：
+  - SVG 機率樹：線寬 = 分支內機率、線上 = 條件機率；滑過看細節，點擊列出該節點的種子。
+  - 終局比例條、主要發現（由資料即時產生）、先制打擊強度敏感度圖（平均灘頭 / ≥ 3 灘頭機率 vs 彈數，含 95% CI 與表格）、指標表（平均 ± 標準差、B − A、C − B）、單局列表。
+  - 「在瀏覽器重跑」：A / B / C 分段執行不卡畫面，可改增援數量做敏感度測試。
+  - 每個分支 / 種子都能「在兵推中開啟」：`?study=A|B|C&seed=N`，由 `WargameApp` 讀取（`studyRunner.studyScenarioFromQuery`）並跳過主選單載入。C 會先在瀏覽器跑完先制打擊再載入外島已受損的登陸作戰；`&phase=pre` 改為觀看先制打擊階段本身。即時步進的擲骰時序和批次不同，細節可能有差異。
+- `sim/initState.ts`：`buildInitialState(scenario, { rngSeed })` 純函式，從 `scenarioStore.loadScenario` 抽出，headless 研究 / 測試共用。
+
+### 8.8 目的地旗子（旗子訂位）/ 全單位右鍵屬性 / 後勤單位總表
+
+**右鍵選單**（`src/components/wargame/UnitContextMenu.tsx`，`WargameApp` contextmenu）：所有可控制的己方單位（地面 / 海上 / 空中）右鍵都有：
+屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
+控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）。
+
+**目的地旗子**（`src/wargame/editor/flagStore.ts`、圖層 `src/map/wargameFlagLayer.ts`、動作 `components/wargame/flagActions.ts`）
+- 有名稱的規劃標記：`{ label, lng, lat, sideId, forUnitId? }`。插下後跳出對話框改名（預設「<呼號> 目的地」）、可改指派單位或不指定。
+- **旗子不會自己讓單位移動**；「命令前往」= `editorStore.quickMove`（地面沿道路 / 艦艇繞陸，同右鍵移動）。
+- 地圖：依陣營上色的燕尾旗（canvas 畫、SDF 上色；離線底圖沒有 ⚑ 字形）+ 旗名 +「→ 單位」+ 單位到旗子的虛線。觀點陣營切到別方時看不到。
+- 換場景清空；場景 JSON 匯出 / 匯入帶 `flags`（單位不在場景 → 改為不指定並警告）。Ctrl+Z 可復原插旗 / 改名 / 移動 / 刪除。
+- 多人連線：旗子是本機規劃標記，不同步給其他玩家。
+
+**單位屬性對話框**（`UnitAttributesDialog.tsx`）：名稱、行程（下一站 / 到達時間 / 已到站數 → 編輯行程表）、目的地旗子（編輯 / 前往 / 插旗）、彈藥（`AmmoEditor`）、糧秣天數（剩餘 / 攜行上限）、油料 %。
+每項改完即生效、Ctrl+Z 復原最後一項（undo 本來就是單層）。多人連線的 client 端唯讀。
+
+**糧秣天數**（`sim/depotLogistics.ts`：`provisionDaysOf` / `provisionDaysLeft`）
+- 攜行上限 = `extensions.provisionDays`（新增的 ExtensionKey），省略 → 地面 3 天、海上 / 水下 30 天；空中單位與 AST / FLST 不計。
+- 剩餘 = `sustain.food`（0–1）× 上限。所有地面 / 海上單位每 60 sim 秒結算一次（每天扣 1 天份）；FLST 服務對象照舊逐 tick 計並由補給車補回。見底只顯示警示，不影響戰鬥（研究頁結果不變，已驗證 A/B/C 各一局逐位相同）。
+- 屬性對話框把剩餘天數設得比上限大 → 上限一起拉高（例：外島預囤 30 天）。
+
+**後勤單位總表**（頂部列「後勤」→「單位總表」；純函式 `sim/unitRoster.ts`）
+- 每個存活單位：彈藥（合計 + 各彈艙）、糧秣（剩餘 / 上限天）、油料 %、行程下一站（項次 / 地點 / 到達時間，逾時標紅）、目的地旗子；地面 / 海上 / 空中篩選；摘要列（有行程 / 逾時 / 已插旗 / 糧秣 ≤ 1 天 / 油料 ≤ 25% / 彈藥打光）。
+- 點列選取、右側按鈕開屬性對話框；CSV 匯出（`wargame-units-*.csv`，`formatUnitRosterCsv`）。原「飛彈彈藥」統計在同一面板的另一頁。

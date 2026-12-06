@@ -239,5 +239,8 @@ function domainOf(kind: Unit["kind"]): Domain {
     case "bomber": return "air";
     case "missile_boat": return "sea";
     case "mlrs": return "land";
+    case "frigate": return "sea";
+    case "ammo_depot": return "land";
+    case "logistics_depot": return "land";
   }
 }

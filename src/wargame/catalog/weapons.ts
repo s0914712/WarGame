@@ -41,6 +41,16 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: "asm_super", name: "超音速反艦飛彈", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 1700, damageFrac: 0.7,
   },
+  // 雄風二型（HF-2）：次音速掠海反艦飛彈 — 數值同 asm（換掉 asm 不改變平衡）
+  hf2: {
+    id: "hf2", name: "雄風二型", rangeKm: "core", pKill: 0.6,
+    targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 600, damageFrac: 0.6,
+  },
+  // 雄風三型（HF-3）：超音速（Mach 2+）反艦飛彈 — 數值同 asm_super
+  hf3: {
+    id: "hf3", name: "雄風三型", rangeKm: "core", pKill: 0.6,
+    targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 1700, damageFrac: 0.7,
+  },
   // 導引火箭（GMLRS 70–84 km / PHL-16 制導火箭）：GPS 導引、對地，彈道剖面只有反彈道 SAM 能攔
   rocket: {
     id: "rocket", name: "導引火箭", rangeKm: "core", pKill: 0.7,
@@ -178,7 +188,7 @@ export function consumeAmmo(unit: Unit, weaponId: string, simSec: number): Unit 
   const weapons = unit.weapons.map((m) => {
     if (!done && m.weaponId === weaponId && m.ammoCurrent > 0) {
       done = true;
-      return { ...m, ammoCurrent: Math.max(0, m.ammoCurrent - 1), lastFireSimSec: simSec };
+      return { ...m, ammoCurrent: Math.max(0, m.ammoCurrent - 1), lastFireSimSec: simSec, fired: (m.fired ?? 0) + 1 };
     }
     return m;
   });

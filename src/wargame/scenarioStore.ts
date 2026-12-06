@@ -12,11 +12,12 @@
  */
 
 import type { Command, CoreAttributes, Scenario, SimulationState, Unit, UnitId } from "./types";
+import { buildInitialState } from "./sim/initState";
 // 用 scenarios/empty 的版本（含 sides 配置）— Plan Mode 入口需要
 import { EMPTY_SCENARIO } from "./scenarios/empty";
 import { UNIT_CATALOG } from "./catalog/units";
 import { initUnitWeapons } from "./catalog/weapons";
-import { applyUnitOverride } from "./catalog/assetOverrides";
+import { formatScenarioJson } from "./io/scenarioJson";
 
 type Listener = () => void;
 
@@ -62,31 +63,9 @@ export const scenarioStore = {
     return state.units[selectedUnitId] ?? null;
   },
 
-  loadScenario(scenario: Scenario): void {
-    const units: Record<UnitId, Unit> = {};
-    for (const u of scenario.units) {
-      const cat = UNIT_CATALOG[u.kind];
-      // catalog 的 defaultExtensions（滯空 endurance / 作戰半徑 commandRadiusKm 等）
-      // 補進場景單位；場景自己寫的值優先
-      const withExt = cat.defaultExtensions
-        ? { ...u, extensions: { ...cat.defaultExtensions, ...u.extensions } }
-        : u;
-      units[u.id] = initUnitWeapons(applyUnitOverride(scenario.id, withExt), cat.defaultLoadout);
-    }
-    state = {
-      scenario,
-      simTimeSec: scenario.startSimTimeSec,
-      units,
-      pendingCommands: [...scenario.pendingCommands],
-      eventsThisTick: [],
-      eventsAll: [],
-      missiles: [],
-      explosions: [],
-      wreckages: [],
-      sonobuoys: [],
-      holdProgress: {},
-      outcome: null,
-    };
+  /** opts.rngSeed：戰鬥擲骰鹽（戰術分支研究在兵推中開啟某種子時用） */
+  loadScenario(scenario: Scenario, opts?: { rngSeed?: number }): void {
+    state = buildInitialState(scenario, opts);
     selectedUnitId = null;
     notify();
   },
@@ -133,6 +112,48 @@ export const scenarioStore = {
     notify();
   },
 
+  /** 重新命名（呼號）。回傳舊名；空字串 / 無變化 → null */
+  renameUnit(unitId: UnitId, callsign: string): string | null {
+    const unit = state.units[unitId];
+    const name = callsign.trim();
+    if (!unit || !name || unit.callsign === name) return null;
+    const prev = unit.callsign;
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, callsign: name } } };
+    notify();
+    return prev;
+  },
+
+  /** 編輯彈艙（彈藥量 / 容量 / 彈種增減）；同步 aggregate ammoCurrent / ammoMax */
+  updateUnitWeapons(unitId: UnitId, weapons: import("./types").WeaponMagazine[]): void {
+    const unit = state.units[unitId];
+    if (!unit) return;
+    const ammoMax = weapons.reduce((s, m) => s + m.ammoMax, 0);
+    const ammoCurrent = weapons.reduce((s, m) => s + m.ammoCurrent, 0);
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, weapons, ammoMax, ammoCurrent } } };
+    notify();
+  },
+
+  /** 調整單位 extension（AST / FLST 庫存與參數；UnitEditorPanel 用） */
+  updateUnitExtension(unitId: UnitId, key: import("./types").ExtensionKey, value: number | string): void {
+    const unit = state.units[unitId];
+    if (!unit || unit.extensions[key] === value) return;
+    state = { ...state, units: { ...state.units, [unitId]: { ...unit, extensions: { ...unit.extensions, [key]: value } } } };
+    notify();
+  },
+
+  /** 屬性對話框：糧秣存量（sustain）/ 油料（distanceTravelledKm）。回傳修改前的值（復原用） */
+  updateUnitSupply(unitId: UnitId, patch: { sustain?: import("./types").UnitSustain; distanceTravelledKm?: number }): { sustain?: import("./types").UnitSustain; distanceTravelledKm: number } | null {
+    const unit = state.units[unitId];
+    if (!unit) return null;
+    const prev = { sustain: unit.sustain, distanceTravelledKm: unit.distanceTravelledKm };
+    const next = { ...unit };
+    if ("sustain" in patch) { if (patch.sustain) next.sustain = patch.sustain; else delete next.sustain; }
+    if (patch.distanceTravelledKm !== undefined) next.distanceTravelledKm = Math.max(0, patch.distanceTravelledKm);
+    state = { ...state, units: { ...state.units, [unitId]: next } };
+    notify();
+    return prev;
+  },
+
   /** 套用使用者設定的聲學環境（場景開始前設定畫面）→ 寫入 scenario.acousticEnv */
   applyAcousticEnv(env: import("./types").AcousticEnvironment): void {
     state = { ...state, scenario: { ...state.scenario, acousticEnv: env } };
@@ -176,6 +197,28 @@ export const scenarioStore = {
     notify();
   },
 
+  /** CSV 匯入：一次加入多個單位（只通知一次） */
+  addUnits(units: Unit[]): void {
+    if (units.length === 0) return;
+    const next = { ...state.units };
+    for (const unit of units) {
+      const u = initUnitWeapons(unit, UNIT_CATALOG[unit.kind].defaultLoadout);
+      next[u.id] = u;
+    }
+    state = { ...state, units: next };
+    notify();
+  },
+
+  /** CSV 匯入（取代）/ 復原：一次移除多個單位 */
+  removeUnits(unitIds: UnitId[]): void {
+    if (unitIds.length === 0) return;
+    const next = { ...state.units };
+    for (const id of unitIds) delete next[id];
+    state = { ...state, units: next };
+    if (selectedUnitId && !next[selectedUnitId]) selectedUnitId = null;
+    notify();
+  },
+
   /** Plan Mode：刪除單位 */
   removeUnit(unitId: UnitId): void {
     if (!state.units[unitId]) return;
@@ -186,14 +229,9 @@ export const scenarioStore = {
     notify();
   },
 
-  /** Plan Mode：把當前 units / sides / camera export 成 Scenario JSON */
-  exportScenarioJson(): string {
-    const s = state.scenario;
-    const exported = {
-      ...s,
-      units: Object.values(state.units),
-    };
-    return JSON.stringify(exported, null, 2);
+  /** Plan Mode：把當前 units / sides / camera（+ 道路阻絕）export 成 Scenario JSON（格式見 io/scenarioJson.ts） */
+  exportScenarioJson(roadblocks: readonly import("./io/scenarioJson").ScenarioJsonRoadblock[] = [], flags: readonly import("./io/scenarioJson").ScenarioJsonFlag[] = []): string {
+    return formatScenarioJson(state, roadblocks, flags);
   },
 
   subscribe(cb: Listener): () => void {

@@ -1,7 +1,7 @@
 /**
  * 航線視覺化 — 已套用航線（current）與規劃中航線（pending）兩條。
  *
- * - current：選中單位的 unit.waypoints（淡藍虛線 + 編號圓點）
+ * - current：選中單位的 unit.waypoints（淡藍虛線 + 編號圓點；有已排隊的 set_waypoints 則畫排隊中的）
  * - pending：editorStore.pendingWaypoints（亮橘虛線 + 編號圓點）
  *
  * 兩條都從單位當前位置畫出第一段。
@@ -14,6 +14,7 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { editorStore } from "../wargame/editor/editorStore";
 import { validatePlan } from "../wargame/sim/validate";
 import { wargameClock } from "../wargame/clock";
+import { autoRouteStore } from "./autoRoute";
 
 const SRC_CURRENT_LINE = "wg-route-current-line-src";
 const SRC_CURRENT_PTS = "wg-route-current-pts-src";
@@ -42,14 +43,20 @@ function lineFC(unit: Unit | null, waypoints: LngLat[]): GeoJSON.FeatureCollecti
   };
 }
 
+/** 航點；自動路徑產生的中途點（沿道路 / 繞陸）畫成小點、不編號，編號只算使用者點的 */
 function ptFC(waypoints: LngLat[], invalidIdx: Set<number> = new Set()): GeoJSON.FeatureCollection {
+  let userIdx = 0;
   return {
     type: "FeatureCollection",
-    features: waypoints.map((wp, i) => ({
-      type: "Feature",
-      properties: { idx: i + 1, invalid: invalidIdx.has(i) },
-      geometry: { type: "Point", coordinates: wp },
-    })),
+    features: waypoints.map((wp, i) => {
+      const auto = i < waypoints.length - 1 && autoRouteStore.isAuto(wp);
+      if (!auto) userIdx++;
+      return {
+        type: "Feature",
+        properties: { idx: userIdx, label: auto ? "" : String(userIdx), auto, invalid: invalidIdx.has(i) },
+        geometry: { type: "Point", coordinates: wp },
+      };
+    }),
   };
 }
 
@@ -90,7 +97,7 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     source: SRC_CURRENT_PTS,
     paint: {
       "circle-color": "#60a5fa",
-      "circle-radius": 8,
+      "circle-radius": ["case", ["get", "auto"], 3, 8],
       "circle-stroke-color": "#0f172a",
       "circle-stroke-width": 2,
       "circle-opacity": 0.85,
@@ -101,7 +108,7 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     type: "symbol",
     source: SRC_CURRENT_PTS,
     layout: {
-      "text-field": ["to-string", ["get", "idx"]],
+      "text-field": ["get", "label"],
       "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
       "text-size": 11,
       "text-allow-overlap": true,
@@ -133,7 +140,7 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
         "#ef4444",
         "#fb923c",
       ],
-      "circle-radius": 9,
+      "circle-radius": ["case", ["get", "auto"], 3.5, 9],
       "circle-stroke-color": "#0f172a",
       "circle-stroke-width": 2,
     },
@@ -143,7 +150,7 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     type: "symbol",
     source: SRC_PENDING_PTS,
     layout: {
-      "text-field": ["to-string", ["get", "idx"]],
+      "text-field": ["get", "label"],
       "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
       "text-size": 12,
       "text-allow-overlap": true,
@@ -162,8 +169,15 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     const currentSrc = map.getSource(SRC_CURRENT_LINE) as mapboxgl.GeoJSONSource | undefined;
     const currentPtsSrc = map.getSource(SRC_CURRENT_PTS) as mapboxgl.GeoJSONSource | undefined;
     if (currentSrc && currentPtsSrc) {
-      currentSrc.setData(lineFC(targetUnit, targetUnit?.waypoints ?? []));
-      currentPtsSrc.setData(ptFC(targetUnit?.waypoints ?? []));
+      // 已下令但尚未套用（暫停中右鍵移動 / 道路阻絕自動改道）→ 先畫新航線，免得看起來沒反應
+      let wps = targetUnit?.waypoints ?? [];
+      if (targetUnit) {
+        for (const c of scenarioStore.getState().pendingCommands) {
+          if (c.unitId === targetUnit.id && c.kind === "set_waypoints") wps = c.waypoints;
+        }
+      }
+      currentSrc.setData(lineFC(targetUnit, wps));
+      currentPtsSrc.setData(ptFC(wps));
     }
 
     // pending route：editorStore.pendingWaypoints（+ 驗證標紅）

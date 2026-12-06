@@ -62,3 +62,31 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # 離線單檔版：給完全無網路 / 沒裝 npm 的電腦（下載 artifact → 解壓 → 雙擊 HTML；地圖不出來改用 Start-WarGame.bat）。
+  # 獨立 job：失敗不影響 Pages 部署。刻意不帶 VITE_MAPBOX_TOKEN（離線版只用內建海岸線底圖）。
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build offline single-file
+        # 產出 dist-offline/WarGame-offline/：HTML + Start-WarGame.bat（軟體繪圖啟動器）+ 說明
+        run: npm run build:offline
+
+      - name: Upload offline artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WarGame-offline
+          path: dist-offline/WarGame-offline/
+          retention-days: 90

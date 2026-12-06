@@ -68,8 +68,8 @@ export function advanceUnit(unit: Unit, dtSec: number): Unit {
   const target = unit.waypoints[0]!;
   const toTarget = haversineKm(here, target);
 
-  if (toTarget <= ARRIVE_THRESHOLD_KM) {
-    // 抵達 → 消耗該 waypoint，下個 tick 處理下一個
+  // 一步就到 → 落在航點上並消耗
+  if (toTarget <= stepKm) {
     return {
       ...unit,
       position: { ...unit.position, lng: target[0], lat: target[1] },
@@ -78,8 +78,24 @@ export function advanceUnit(unit: Unit, dtSec: number): Unit {
     };
   }
 
-  const heading = bearingDeg(here, target);
-  const [nlng, nlat] = advanceTowardKm(here, target, stepKm);
+  // 進入到點距離（但一步還到不了）→ 消耗該航點、直接朝下一個前進。
+  // 不瞬移到航點：沿道路的密集航點若每點都跳 0.5 km，實際速度會遠超設定（行程表會提早到）。
+  let aim = target;
+  let rest = unit.waypoints;
+  if (toTarget <= ARRIVE_THRESHOLD_KM && unit.waypoints.length > 1) {
+    rest = unit.waypoints.slice(1);
+    aim = rest[0]!;
+  }
+  const heading = bearingDeg(here, aim);
+  const [nlng, nlat] = advanceTowardKm(here, aim, Math.min(stepKm, haversineKm(here, aim)));
+  if (rest !== unit.waypoints) {
+    return {
+      ...unit,
+      position: { ...unit.position, lng: nlng, lat: nlat, headingDeg: heading },
+      waypoints: rest,
+      distanceTravelledKm: unit.distanceTravelledKm + stepKm,
+    };
+  }
   return {
     ...unit,
     position: {

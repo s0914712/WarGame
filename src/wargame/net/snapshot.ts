@@ -32,6 +32,7 @@ export interface StateSnapshot {
   explosions: SimulationState["explosions"];
   wreckages: SimulationState["wreckages"];
   sonobuoys: SimulationState["sonobuoys"];
+  convoys?: SimulationState["convoys"];
   passiveContacts?: SimulationState["passiveContacts"];
   holdProgress: SimulationState["holdProgress"];
   outcome: SimulationState["outcome"];
@@ -61,6 +62,7 @@ export function buildSnapshot(
     explosions: state.explosions,
     wreckages: state.wreckages,
     sonobuoys: state.sonobuoys,
+    convoys: state.convoys,
     passiveContacts: state.passiveContacts,
     holdProgress: state.holdProgress,
     outcome: state.outcome,
@@ -99,6 +101,7 @@ export function restoreFullState(snap: StateSnapshot): void {
     explosions: snap.explosions,
     wreckages: snap.wreckages,
     sonobuoys: snap.sonobuoys,
+    convoys: snap.convoys,
     passiveContacts: snap.passiveContacts,
     holdProgress: snap.holdProgress,
     outcome: snap.outcome,
@@ -168,6 +171,7 @@ function frame() {
     explosions: cur.explosions,
     wreckages: cur.wreckages,
     sonobuoys: cur.sonobuoys,
+    convoys: cur.convoys,
     passiveContacts: cur.passiveContacts,
     holdProgress: cur.holdProgress,
     outcome: cur.outcome,

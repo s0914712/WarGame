@@ -36,6 +36,9 @@ import {
 import { altitudeLookupKind, suggestWeatherFactor, type SearchTargetClass } from "../wargame/search/sweepWidth";
 import { UNIT_CATALOG } from "../wargame/catalog/units";
 import { useLang } from "../wargame/i18n/lang";
+import { buildSearchHandoff, launchSearchDrones, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_PARAM } from "../wargame/search/searchLaunch";
+import { noticeStore } from "../wargame/noticeStore";
+import { decodeCsvBytes } from "../wargame/io/unitCsv";
 import {
   searchStrings, formatNotice, coverageNote, patternReason, patternLabel,
 } from "../wargame/search/i18n";
@@ -204,8 +207,8 @@ export function SearchPlannerPanel(
       <div style={embedded ? bodyEmbedded : body}>
         <TargetTypeSection lang={lang} />
         {isMob
-          ? <MobDriftSection t={t} lang={lang} fmtHr={fmtHr} />
-          : <VesselSection t={t} lang={lang} fmtHr={fmtHr} />}
+          ? <MobDriftSection t={t} lang={lang} fmtHr={fmtHr} standalone={standalone} embedded={embedded} />
+          : <VesselSection t={t} lang={lang} fmtHr={fmtHr} standalone={standalone} embedded={embedded} />}
 
         {/* ① 搜索區 */}
         <Section title={t.secArea}>
@@ -595,6 +598,13 @@ export function SearchPlannerPanel(
                         {t.vsEstimate} {estTrackNm.toFixed(0)} nm: +{((actualTrackNm / estTrackNm - 1) * 100).toFixed(0)}%
                       </div>
                     </div>
+                    <button className="wg-btn" data-testid="tracks-launch"
+                      style={{ ...primaryBtn, marginTop: 8, background: "rgba(74,222,128,0.16)", borderColor: "rgba(74,222,128,0.5)", color: "#dcfce7" }}
+                      onClick={() => launchFromPlanner(standalone, embedded)}>
+                      <Send size={13} /> {lang === "en"
+                        ? `Auto-create ${tracks.length} drone(s) & fly${standalone ? " (opens wargame)" : ""}`
+                        : `自動產生 ${tracks.length} 架無人機並試飛${standalone ? "（開啟兵推）" : ""}`}
+                    </button>
                     {units.length > 0 && (
                       <>
                         <div style={{ fontSize: 15, color: "#94a3b8", marginTop: 8, marginBottom: 4 }}>{t.assignTo}</div>
@@ -1191,7 +1201,9 @@ function PolygonEditor({ t, polygon, corners }: {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const r = importPolygon(String(reader.result ?? ""), order);
+      // UTF-8（含 BOM）讀不了就當 Big5（中文 Excel 另存 CSV 的預設）—— 與單位 CSV 匯入同一套
+      const text = reader.result instanceof ArrayBuffer ? decodeCsvBytes(reader.result) : String(reader.result ?? "");
+      const r = importPolygon(text, order);
       if (typeof r === "string") { say(t.polyIssue[r]); return; }
       setRows(r.points.map(vertexFrom));
       draw(r.points, t.polyImported
@@ -1199,7 +1211,7 @@ function PolygonEditor({ t, polygon, corners }: {
         .replace("{fmt}", r.format === "text" ? "TXT" : r.format === "geojson" ? "GeoJSON" : r.format.toUpperCase()));
     };
     reader.onerror = () => say(t.polyIssue.parse_failed);
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
 
   const doExport = (format: ExportFormat) => {
@@ -1871,7 +1883,7 @@ const MOB_TEXT = {
     windMissing: "部分粒子漂出風場範圍，該段只算海流",
     next: "下一步",
     step1: "以 95% 粒子設搜索區", step2: "套用最佳搜索矩形（依可用架數）", step3: "產生搜索航線",
-    step4: "到下方「航線」區勾選無人機並下達",
+    step4: "派出無人機試飛（自動產生無人機單位）",
     needArea: "先完成上一步",
   },
   en: {
@@ -1890,7 +1902,7 @@ const MOB_TEXT = {
     windMissing: "Some particles left the wind grid; current only there",
     next: "Next steps",
     step1: "Set area to 95% of particles", step2: "Apply optimal rectangle (for available assets)", step3: "Generate search tracks",
-    step4: "Pick drones and task them in the Tracks section below",
+    step4: "Launch drones & fly (auto-create drone units)",
     needArea: "Finish the previous step first",
   },
 } as const;
@@ -1925,7 +1937,7 @@ function driftStats(res: NonNullable<ReturnType<typeof searchPlannerStore.getDri
   };
 }
 
-function MobDriftSection({ t, lang, fmtHr }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string }) {
+function MobDriftSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string; standalone: boolean; embedded: boolean }) {
   const m = MOB_TEXT[lang];
   const inputs = searchPlannerStore.getInputs();
   const drift = searchPlannerStore.getDrift();
@@ -2062,7 +2074,8 @@ function MobDriftSection({ t, lang, fmtHr }: { t: SearchStrings; lang: "zh" | "e
                 onClick={() => searchPlannerStore.applyOptimalRectangle()} />
               <MobStep n={3} done={hasTracks} label={m.step3} disabled={!sol} hint={!hasArea ? m.needArea : undefined}
                 onClick={() => searchPlannerStore.generateTracks()} />
-              <MobStep n={4} done={searchPlannerStore.getAssignedUnitIds().length > 0} label={m.step4} disabled />
+              <LaunchStep n={4} label={m.step4} disabled={!sol} hint={!hasArea ? m.needArea : undefined}
+                standalone={standalone} embedded={embedded} lang={lang} />
             </>
           )}
         </>
@@ -2095,6 +2108,53 @@ function MobStep({ n, label, done, disabled = false, hint, onClick, idPrefix = "
       </span>
       <span style={{ flex: 1 }}>{label}</span>
     </button>
+  );
+}
+
+/**
+ * 步驟 4：依搜索航線自動產生無人機單位並試飛。
+ *   - 兵推中：直接在目前戰場派機、時鐘開始走（Ctrl+Z 撤回）
+ *   - 獨立規劃器：交接資料存 localStorage，開新分頁進兵推（空白戰場）再派機
+ */
+export function launchFromPlanner(standalone: boolean, embedded: boolean): { ok: boolean; message: string; messageEn: string } {
+  if (standalone) {
+    const h = buildSearchHandoff();
+    if (!h) return { ok: false, message: "尚無搜索航線：請先設定搜索區並產生航線", messageEn: "No search tracks yet" };
+    try { localStorage.setItem(SEARCH_HANDOFF_KEY, JSON.stringify(h)); } catch {
+      return { ok: false, message: "瀏覽器不允許暫存資料，無法交接到兵推", messageEn: "Browser storage unavailable" };
+    }
+    const url = new URL(window.location.href);
+    url.search = `?${SEARCH_HANDOFF_PARAM}=1`;
+    url.hash = "";
+    window.open(url.toString(), "_blank");
+    return { ok: true, message: `已在新分頁開啟兵推，派出 ${h.tracks.length} 架無人機試飛`, messageEn: `Opened the wargame in a new tab with ${h.tracks.length} drones` };
+  }
+  const r = launchSearchDrones();
+  if (r.ok) {
+    noticeStore.set(r.message, r.messageEn);
+    if (!embedded) searchPlannerStore.setOpen(false);   // 收起面板看無人機飛
+  }
+  return r;
+}
+
+function LaunchStep({ n, label, disabled, hint, standalone, embedded, lang, idPrefix = "mob" }: {
+  n: number; label: string; disabled: boolean; hint?: string; standalone: boolean; embedded: boolean; lang: "zh" | "en"; idPrefix?: string;
+}) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const done = searchPlannerStore.getAssignedUnitIds().length > 0;
+  return (
+    <>
+      <MobStep idPrefix={idPrefix} n={n} done={done} label={label} disabled={disabled} hint={hint}
+        onClick={() => {
+          const r = launchFromPlanner(standalone, embedded);
+          setMsg({ ok: r.ok, text: lang === "en" ? r.messageEn : r.message });
+        }} />
+      {msg && (
+        <div data-testid={`${idPrefix}-launch-msg`} style={{ fontSize: 13, lineHeight: 1.5, color: msg.ok ? "#86efac" : "#fca5a5" }}>
+          {msg.text}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -2153,7 +2213,7 @@ const VESSEL_TEXT = {
     pick: "點地圖標最後已知位置", picking: "點地圖上的最後已知位置…", cancel: "取消",
     next: "下一步",
     step1: "以 95% 機率分布設搜索區", step2: "套用最佳搜索矩形（依可用架數）", step3: "產生搜索航線",
-    step4: "到下方「航線」區勾選無人機並下達",
+    step4: "派出無人機試飛（自動產生無人機單位）",
     needArea: "先完成上一步",
   },
   en: {
@@ -2162,12 +2222,12 @@ const VESSEL_TEXT = {
     pick: "Mark LKP on map", picking: "Click the last known position on the map…", cancel: "Cancel",
     next: "Next steps",
     step1: "Set area to 95% of the distribution", step2: "Apply optimal rectangle (for available assets)", step3: "Generate search tracks",
-    step4: "Pick drones and task them in the Tracks section below",
+    step4: "Launch drones & fly (auto-create drone units)",
     needArea: "Finish the previous step first",
   },
 } as const;
 
-function VesselSection({ t, lang, fmtHr }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string }) {
+function VesselSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string; standalone: boolean; embedded: boolean }) {
   const x = VESSEL_TEXT[lang];
   const inputs = searchPlannerStore.getInputs();
   const picking = searchPlannerStore.getLkpPickTarget()?.kind === "vessel";
@@ -2203,7 +2263,8 @@ function VesselSection({ t, lang, fmtHr }: { t: SearchStrings; lang: "zh" | "en"
             onClick={() => searchPlannerStore.applyOptimalRectangle()} />
           <MobStep idPrefix="vessel" n={3} done={hasTracks} label={x.step3} disabled={!sol} hint={!hasArea ? x.needArea : undefined}
             onClick={() => searchPlannerStore.generateTracks()} />
-          <MobStep idPrefix="vessel" n={4} done={searchPlannerStore.getAssignedUnitIds().length > 0} label={x.step4} disabled />
+          <LaunchStep idPrefix="vessel" n={4} label={x.step4} disabled={!sol} hint={!hasArea ? x.needArea : undefined}
+            standalone={standalone} embedded={embedded} lang={lang} />
         </>
       )}
     </Section>
