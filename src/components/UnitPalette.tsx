@@ -16,6 +16,7 @@ import { isKindAllowed, kindLabel } from "../wargame/catalog/sideCatalog";
 import type { SideId, UnitKind } from "../wargame/types";
 import { netStore } from "../wargame/net/netStore";
 import { roadblockStore } from "../wargame/editor/roadblockStore";
+import { flagStore } from "../wargame/editor/flagStore";
 import { RoadblockControls } from "./wargame/RoadblockControls";
 import { UnitCsvPanel } from "./wargame/UnitCsvPanel";
 import { parseScenarioJson } from "../wargame/io/scenarioJson";
@@ -179,7 +180,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
   const toggleMin = () => setSize((prev) => { const next = { ...prev, min: !prev.min }; writeSize(next); return next; });
 
   const handleExport = () => {
-    const json = scenarioStore.exportScenarioJson(roadblockStore.getBlocks());
+    const json = scenarioStore.exportScenarioJson(roadblockStore.getBlocks(), flagStore.getFlags());
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -204,11 +205,13 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     undoStore.clear();
     roadblockStore.clear();
     if (parsed.roadblocks.length) roadblockStore.addMany(parsed.roadblocks);
+    flagStore.clear();
+    for (const f of parsed.flags) flagStore.add(f);
     editorStore.enterPlaceMode();
     flyToCamera(parsed.scenario.camera);
     setJsonMsg({
       ok: true,
-      text: `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}`,
+      text: `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}`,
       warnings: parsed.warnings,
     });
   };

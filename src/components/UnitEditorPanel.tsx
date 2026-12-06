@@ -352,7 +352,7 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
         <AmmoEditor key={targetUnit.id} unit={targetUnit} locked={attrLocked} color={sideColor} />
       )}
       {isOwnUnit && <LogisticsSection unit={targetUnit} locked={attrLocked} color={sideColor} />}
-      {isOwnUnit && UNIT_CATALOG[targetUnit.kind].domain === "land" && !attrLocked && (
+      {isOwnUnit && !attrLocked && (
         <div style={{ padding: "6px 14px" }}><UnitScheduleActions unit={targetUnit} /></div>
       )}
 

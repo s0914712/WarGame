@@ -135,7 +135,8 @@ export type ExtensionKey =
   | "stockFuel"            // FLST 油料庫存（公升）
   | "truckCount"           // FLST 補給車數
   | "supplyRadiusKm"       // AST 裝填半徑 / FLST 派車服務半徑（km）
-  | "resupplyThresholdPct"; // FLST 派車門檻：任一項低於此百分比就派車（%）
+  | "resupplyThresholdPct" // FLST 派車門檻：任一項低於此百分比就派車（%）
+  | "provisionDays";       // 糧秣基本攜行天數（滿載可吃幾天；省略 = 地面 3 / 海上 30，空中不計）
 
 export type ExtensionAttributes = Partial<Record<ExtensionKey, number | string>>;
 

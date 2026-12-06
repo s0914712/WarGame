@@ -141,6 +141,19 @@ export const scenarioStore = {
     notify();
   },
 
+  /** 屬性對話框：糧秣存量（sustain）/ 油料（distanceTravelledKm）。回傳修改前的值（復原用） */
+  updateUnitSupply(unitId: UnitId, patch: { sustain?: import("./types").UnitSustain; distanceTravelledKm?: number }): { sustain?: import("./types").UnitSustain; distanceTravelledKm: number } | null {
+    const unit = state.units[unitId];
+    if (!unit) return null;
+    const prev = { sustain: unit.sustain, distanceTravelledKm: unit.distanceTravelledKm };
+    const next = { ...unit };
+    if ("sustain" in patch) { if (patch.sustain) next.sustain = patch.sustain; else delete next.sustain; }
+    if (patch.distanceTravelledKm !== undefined) next.distanceTravelledKm = Math.max(0, patch.distanceTravelledKm);
+    state = { ...state, units: { ...state.units, [unitId]: next } };
+    notify();
+    return prev;
+  },
+
   /** 套用使用者設定的聲學環境（場景開始前設定畫面）→ 寫入 scenario.acousticEnv */
   applyAcousticEnv(env: import("./types").AcousticEnvironment): void {
     state = { ...state, scenario: { ...state.scenario, acousticEnv: env } };
@@ -217,8 +230,8 @@ export const scenarioStore = {
   },
 
   /** Plan Mode：把當前 units / sides / camera（+ 道路阻絕）export 成 Scenario JSON（格式見 io/scenarioJson.ts） */
-  exportScenarioJson(roadblocks: readonly import("./io/scenarioJson").ScenarioJsonRoadblock[] = []): string {
-    return formatScenarioJson(state, roadblocks);
+  exportScenarioJson(roadblocks: readonly import("./io/scenarioJson").ScenarioJsonRoadblock[] = [], flags: readonly import("./io/scenarioJson").ScenarioJsonFlag[] = []): string {
+    return formatScenarioJson(state, roadblocks, flags);
   },
 
   subscribe(cb: Listener): () => void {

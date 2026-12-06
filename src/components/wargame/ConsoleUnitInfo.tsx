@@ -8,7 +8,7 @@
  * - 「屬性」鈕（單人）：在控制台上方彈出 5 個屬性 slider
  */
 import { useState, useSyncExternalStore } from "react";
-import { SlidersHorizontal, X, MousePointerClick, Trash2, CalendarClock, Pencil } from "lucide-react";
+import { SlidersHorizontal, X, MousePointerClick, Trash2, CalendarClock, Pencil, ClipboardList } from "lucide-react";
 import type { RoeMode } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
@@ -142,13 +142,17 @@ export function ConsoleUnitInfo() {
             ROE · {ROE_SHORT[roe].label}
           </span>
         )}
-        {isOwn && !destroyed && cat.domain === "land" && (
+        {isOwn && !destroyed && (
           <>
-            <button className="wg-btn" data-testid="unit-schedule-btn" title={lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵"}
+            <button className="wg-btn" data-testid="unit-attr-btn" title={lang === "en" ? "Attributes: schedule / ammo / provisions / flags — or right-click the unit" : "屬性：行程 / 彈藥 / 糧秣 / 目的地旗子 — 也可在地圖上對單位按右鍵"}
+              style={iconBtn(false)} onClick={() => unitMenuStore.openDialog("attributes", unit.id)}>
+              <ClipboardList size={14} />
+            </button>
+            {unit.core.speedKnots > 0 && <button className="wg-btn" data-testid="unit-schedule-btn" title={lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵"}
               style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4 }}
               onClick={() => unitMenuStore.openDialog("schedule", unit.id)}>
               <CalendarClock size={14} />{unit.schedule?.length ? ` ${unit.schedule.length}` : ""}
-            </button>
+            </button>}
             <button className="wg-btn" data-testid="unit-rename-btn" title={lang === "en" ? "Rename" : "重新命名"} style={iconBtn(false)}
               onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
               <Pencil size={14} />
@@ -382,7 +386,7 @@ function EmptyHint() {
       <MousePointerClick size={34} color="#475569" style={{ flexShrink: 0 }} />
       <div style={{ lineHeight: 1.8 }}>
         <div style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>未選擇單位</div>
-        <div><b style={{ color: "#e2e8f0" }}>左鍵</b> 點符號選取 · <b style={{ color: "#e2e8f0" }}>右鍵</b> 地圖移動 / 敵方攻擊 · <b style={{ color: "#e2e8f0" }}>Shift＋右鍵</b> 排隊航點 · <b style={{ color: "#e2e8f0" }}>右鍵己方地面單位</b> 行程表 / 重新命名</div>
+        <div><b style={{ color: "#e2e8f0" }}>左鍵</b> 點符號選取 · <b style={{ color: "#e2e8f0" }}>右鍵</b> 地圖移動 / 敵方攻擊 · <b style={{ color: "#e2e8f0" }}>Shift＋右鍵</b> 排隊航點 · <b style={{ color: "#e2e8f0" }}>右鍵己方單位</b> 屬性 / 行程表 / 重新命名 / 插旗 · <b style={{ color: "#e2e8f0" }}>右鍵旗子</b> 命令前往</div>
         <div><b style={{ color: "#e2e8f0" }}>Tab</b> 輪選己方單位 · <b style={{ color: "#e2e8f0" }}>Space</b> 暫停 · <b style={{ color: "#e2e8f0" }}>1–4</b> 速率 · 指令卡字母即快捷鍵</div>
       </div>
     </div>

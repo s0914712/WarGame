@@ -109,9 +109,9 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           <Crosshair size={15} />{!iconOnly && (lang === "en" ? " Assets" : " 資產")}
         </BarButton>
         <BarButton accent="#f59e0b" active={ammoOpen} testId="topbar-ammo"
-          title={lang === "en" ? "Logistics ammo stats — HF-2 / HF-3 on launchers and AST stock" : "後勤彈藥統計：雄風二型 / 三型車上彈量、AST 庫存、已發射"}
+          title={lang === "en" ? "Logistics — unit roster (ammo / provisions / fuel / schedule / flags) and missile ammo stats" : "後勤：單位總表（彈藥 / 糧秣 / 油料 / 行程 / 旗子）與飛彈彈藥統計"}
           onClick={() => ammoStatsStore.toggle()}>
-          <Package size={15} />{!iconOnly && (lang === "en" ? " Ammo" : " 彈藥")}
+          <Package size={15} />{!iconOnly && (lang === "en" ? " Logistics" : " 後勤")}
         </BarButton>
         <GrayzoneBarButton iconOnly={iconOnly} renderButton={({ active, onClick, title, children }) => (
           <BarButton accent="#22d3ee" active={active} onClick={onClick} title={title} testId="topbar-grayzone">

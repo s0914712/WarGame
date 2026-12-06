@@ -494,3 +494,28 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
   - 「在瀏覽器重跑」：A / B / C 分段執行不卡畫面，可改增援數量做敏感度測試。
   - 每個分支 / 種子都能「在兵推中開啟」：`?study=A|B|C&seed=N`，由 `WargameApp` 讀取（`studyRunner.studyScenarioFromQuery`）並跳過主選單載入。C 會先在瀏覽器跑完先制打擊再載入外島已受損的登陸作戰；`&phase=pre` 改為觀看先制打擊階段本身。即時步進的擲骰時序和批次不同，細節可能有差異。
 - `sim/initState.ts`：`buildInitialState(scenario, { rngSeed })` 純函式，從 `scenarioStore.loadScenario` 抽出，headless 研究 / 測試共用。
+
+### 8.8 目的地旗子（旗子訂位）/ 全單位右鍵屬性 / 後勤單位總表
+
+**右鍵選單**（`src/components/wargame/UnitContextMenu.tsx`，`WargameApp` contextmenu）：所有可控制的己方單位（地面 / 海上 / 空中）右鍵都有：
+屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
+控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）。
+
+**目的地旗子**（`src/wargame/editor/flagStore.ts`、圖層 `src/map/wargameFlagLayer.ts`、動作 `components/wargame/flagActions.ts`）
+- 有名稱的規劃標記：`{ label, lng, lat, sideId, forUnitId? }`。插下後跳出對話框改名（預設「<呼號> 目的地」）、可改指派單位或不指定。
+- **旗子不會自己讓單位移動**；「命令前往」= `editorStore.quickMove`（地面沿道路 / 艦艇繞陸，同右鍵移動）。
+- 地圖：依陣營上色的燕尾旗（canvas 畫、SDF 上色；離線底圖沒有 ⚑ 字形）+ 旗名 +「→ 單位」+ 單位到旗子的虛線。觀點陣營切到別方時看不到。
+- 換場景清空；場景 JSON 匯出 / 匯入帶 `flags`（單位不在場景 → 改為不指定並警告）。Ctrl+Z 可復原插旗 / 改名 / 移動 / 刪除。
+- 多人連線：旗子是本機規劃標記，不同步給其他玩家。
+
+**單位屬性對話框**（`UnitAttributesDialog.tsx`）：名稱、行程（下一站 / 到達時間 / 已到站數 → 編輯行程表）、目的地旗子（編輯 / 前往 / 插旗）、彈藥（`AmmoEditor`）、糧秣天數（剩餘 / 攜行上限）、油料 %。
+每項改完即生效、Ctrl+Z 復原最後一項（undo 本來就是單層）。多人連線的 client 端唯讀。
+
+**糧秣天數**（`sim/depotLogistics.ts`：`provisionDaysOf` / `provisionDaysLeft`）
+- 攜行上限 = `extensions.provisionDays`（新增的 ExtensionKey），省略 → 地面 3 天、海上 / 水下 30 天；空中單位與 AST / FLST 不計。
+- 剩餘 = `sustain.food`（0–1）× 上限。所有地面 / 海上單位每 60 sim 秒結算一次（每天扣 1 天份）；FLST 服務對象照舊逐 tick 計並由補給車補回。見底只顯示警示，不影響戰鬥（研究頁結果不變，已驗證 A/B/C 各一局逐位相同）。
+- 屬性對話框把剩餘天數設得比上限大 → 上限一起拉高（例：外島預囤 30 天）。
+
+**後勤單位總表**（頂部列「後勤」→「單位總表」；純函式 `sim/unitRoster.ts`）
+- 每個存活單位：彈藥（合計 + 各彈艙）、糧秣（剩餘 / 上限天）、油料 %、行程下一站（項次 / 地點 / 到達時間，逾時標紅）、目的地旗子；地面 / 海上 / 空中篩選；摘要列（有行程 / 逾時 / 已插旗 / 糧秣 ≤ 1 天 / 油料 ≤ 25% / 彈藥打光）。
+- 點列選取、右側按鈕開屬性對話框；CSV 匯出（`wargame-units-*.csv`，`formatUnitRosterCsv`）。原「飛彈彈藥」統計在同一面板的另一頁。

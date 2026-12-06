@@ -41,7 +41,6 @@ import { attachWargameScheduleLayer } from "./map/wargameScheduleLayer";
 import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
 import { AmmoStatsPanel } from "./components/wargame/AmmoStatsPanel";
 import { unitMenuStore } from "./wargame/editor/unitMenuStore";
-import { UNIT_CATALOG } from "./wargame/catalog/units";
 import { netStore } from "./wargame/net/netStore";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
 import { useCameraFollow } from "./hooks/useCameraFollow";
@@ -52,6 +51,8 @@ import { attachWargameRangeRings } from "./map/wargameRangeRings";
 import { attachWargameSymbolLayer, SYMBOL_LAYER_ID } from "./map/wargameSymbolLayer";
 import { attachWargameRouteLayer } from "./map/wargameRouteLayer";
 import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargameRoadblockLayer";
+import { attachWargameFlagLayer, FLAG_HIT_LAYERS } from "./map/wargameFlagLayer";
+import { flagStore } from "./wargame/editor/flagStore";
 import { roadblockStore } from "./wargame/editor/roadblockStore";
 import { nearestRoadNode } from "./wargame/routing/roadGraph";
 import { RouteNoticeBanner } from "./components/wargame/RouteNoticeBanner";
@@ -273,6 +274,7 @@ export default function WargameApp() {
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
+      attachWargameFlagLayer(map),       // 目的地旗子（右鍵單位 → 插旗）
       attachWargameObjectiveLayer(map),
       attachWargameRadarLayer(map),
       attachWargameSelectionLayer(map),
@@ -414,12 +416,20 @@ export default function WargameApp() {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
         if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
-        // 右鍵點到己方地面單位 → 單位選單（行程表 / 重新命名）
+        // 右鍵點到己方單位 → 單位選單（屬性 / 行程表 / 重新命名 / 插旗）；點到目的地旗子 → 旗子選單
         if (editorStore.getMode() === "view" || editorStore.getMode() === "placeUnit") {
+          const pov = handoffViewStore.getActiveSideId();
+          const fhit = map.queryRenderedFeatures(e.point, { layers: FLAG_HIT_LAYERS.filter((l) => map.getLayer(l)) });
+          const fl = flagStore.get(fhit[0]?.properties?.id as string);
+          if (fl && netStore.canControlSide(fl.sideId) && (!pov || pov === fl.sideId)) {
+            e.preventDefault();
+            const oe = e.originalEvent as MouseEvent;
+            unitMenuStore.openFlagMenu(fl.id, oe.clientX, oe.clientY);
+            return;
+          }
           const hitId = unitAtPoint(map, e.point);
           const hu = hitId ? scenarioStore.getState().units[hitId] : undefined;
-          const pov = handoffViewStore.getActiveSideId();
-          if (hu && hu.hpCurrent > 0 && UNIT_CATALOG[hu.kind].domain === "land"
+          if (hu && hu.hpCurrent > 0
               && netStore.canControlSide(hu.sideId) && (!pov || pov === hu.sideId)) {
             e.preventDefault();
             const oe = e.originalEvent as MouseEvent;

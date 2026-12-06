@@ -20,6 +20,7 @@
  */
 import type { LngLat, SimulationState, SupplyConvoy, Unit, UnitId, UnitKind, UnitSustain } from "../types";
 import { advanceTowardKm, bearingDeg, haversineKm, knotsToKmPerSec } from "./geo";
+import { UNIT_CATALOG } from "../catalog/units";
 
 // ── 參數 ───────────────────────────────────────────────────
 export const AST_RELOAD_PER_SEC = 1 / 20;          // 每輛每 20 秒裝 1 枚
@@ -28,7 +29,9 @@ export const FLST_SERVED_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs
 
 export const TRUCK_SPEED_KN = 30;                 // ≈ 55 km/h
 export const FUEL_L_PER_KM = 1;                   // 重型輪車約 1 L/km
-const FOOD_DAYS = 3;                              // 基本攜行糧 3 天
+const FOOD_DAYS = 3;                              // 基本攜行糧 3 天（地面預設）
+const SEA_FOOD_DAYS = 30;                         // 艦艇預設 30 天
+const PROVISION_TICK_SEC = 60;                    // 一般單位糧秣每 60 秒結算一次（減少每 tick 重建物件）
 const LIGHT_AMMO_DAYS = 5;                        // 警戒消耗 5 天
 const HIT_LIGHT_AMMO_COST = 0.25;
 const RESUPPLY_COOLDOWN_SEC = 1800;               // 剛補完 30 分鐘內不再派車
@@ -45,13 +48,29 @@ const DEFAULT_CREW: Partial<Record<UnitKind, number>> = {
 function num(v: number | string | undefined, d: number): number {
   return typeof v === "number" && Number.isFinite(v) ? v : d;
 }
+/**
+ * 糧秣基本攜行天數（滿載可吃幾天）：extensions.provisionDays，省略 → 地面 3 天 / 海上（含潛艦）30 天；
+ * 空中單位與後勤點本身不計糧秣 → null。
+ */
+export function provisionDaysOf(u: Pick<Unit, "kind" | "extensions">): number | null {
+  if (u.kind === "ammo_depot" || u.kind === "logistics_depot") return null;
+  const v = u.extensions.provisionDays;
+  if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+  const d = UNIT_CATALOG[u.kind]?.domain;
+  return d === "land" ? FOOD_DAYS : d === "sea" || d === "subsurface" ? SEA_FOOD_DAYS : null;
+}
+/** 糧秣剩餘天數（不計糧秣的單位 → null） */
+export function provisionDaysLeft(u: Unit): number | null {
+  const cap = provisionDaysOf(u);
+  return cap === null ? null : sustainOf(u).food * cap;
+}
 export function crewOf(u: Unit): number {
   return Math.max(1, Math.round(num(u.extensions.crewSize, DEFAULT_CREW[u.kind] ?? 4)));
 }
 /** 基本攜行量：糧食（人日份）/ 輕彈藥（箱）/ 油料（公升） */
 export function basicLoad(u: Unit): { food: number; lightAmmo: number; fuel: number } {
   const crew = crewOf(u);
-  return { food: crew * FOOD_DAYS, lightAmmo: Math.ceil(crew * 1.5), fuel: Math.max(0, u.core.movementRangeKm) * FUEL_L_PER_KM };
+  return { food: crew * (provisionDaysOf(u) ?? FOOD_DAYS), lightAmmo: Math.ceil(crew * 1.5), fuel: Math.max(0, u.core.movementRangeKm) * FUEL_L_PER_KM };
 }
 export function isFlstServed(u: Unit): boolean { return FLST_SERVED_KINDS.includes(u.kind); }
 /** 彈艙對應的 AST 庫存欄：雄二 / 雄三各自庫存，其餘飛彈共用 stockMissiles */
@@ -131,9 +150,11 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
   const asts = all.filter((u) => u.kind === "ammo_depot" && u.hpCurrent > 0);
   const flsts = all.filter((u) => u.kind === "logistics_depot" && u.hpCurrent > 0);
   const hasConvoys = (state.convoys?.length ?? 0) > 0;
-  if (asts.length === 0 && flsts.length === 0 && !hasConvoys) return state;
-
   const now = state.simTimeSec;
+  // 一般單位糧秣：每跨過一個 PROVISION_TICK_SEC 整數倍結算一次
+  const provTicks = Math.floor(now / PROVISION_TICK_SEC) - Math.floor((now - dtSec) / PROVISION_TICK_SEC);
+  if (asts.length === 0 && flsts.length === 0 && !hasConvoys && provTicks <= 0) return state;
+
   const units: Record<UnitId, Unit> = { ...state.units };
   let changed = false;
   const put = (u: Unit) => { units[u.id] = u; changed = true; };
@@ -179,9 +200,22 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
     for (const u of Object.values(units)) {
       if (!sidesWithFlst.has(u.sideId) || u.hpCurrent <= 0 || !isFlstServed(u)) continue;
       const s = sustainOf(u);
-      const food = Math.max(0, s.food - dtSec / (FOOD_DAYS * 86400));
+      const food = Math.max(0, s.food - dtSec / ((provisionDaysOf(u) ?? FOOD_DAYS) * 86400));
       const lightAmmo = Math.max(0, s.lightAmmo - dtSec / (LIGHT_AMMO_DAYS * 86400) - (hits.get(u.id) ?? 0) * HIT_LIGHT_AMMO_COST);
       put({ ...u, sustain: { ...s, food, lightAmmo } });
+    }
+  }
+
+  // 2b) 其他地面 / 海上單位只扣糧秣（不派車；見底只是警示）。FLST 服務對象已在上面逐 tick 計
+  if (provTicks > 0) {
+    const sec = provTicks * PROVISION_TICK_SEC;
+    for (const u of Object.values(units)) {
+      if (u.hpCurrent <= 0 || (sidesWithFlst.has(u.sideId) && isFlstServed(u))) continue;
+      const cap = provisionDaysOf(u);
+      if (cap === null) continue;
+      const s = sustainOf(u);
+      if (s.food <= 0) continue;
+      put({ ...u, sustain: { ...s, food: Math.max(0, s.food - sec / (cap * 86400)) } });
     }
   }
 

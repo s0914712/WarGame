@@ -123,6 +123,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **地面後勤 AST / FLST**：AST 彈藥補給點（飛彈庫存 0–500，半徑內地面飛彈單位自動裝填）、FLST 後勤整補點（糧食 / 輕彈藥 / 油料，派補給車 `state.convoys` 去整補飛彈車與雷達車）。引擎 `src/wargame/sim/depotLogistics.ts`、圖層 `src/map/wargameConvoyLayer.ts`。見 `WARGAME.md` §8.4。
 - **地面單位行程表 / 改名 / 行程 CSV**：右鍵己方地面單位 → 行程表（項次 / 到達時間 T+HH:MM / 地點，engine `src/wargame/sim/schedule.ts` 依到達時間自動調速）、重新命名；☰ 選單匯出行程表 CSV（`src/wargame/io/scheduleCsv.ts`）。見 `WARGAME.md` §8.5。
 - **雄風二型 / 三型 + 彈藥統計**：武器 `hf2` / `hf3`、AST 分彈種庫存（`stockHf2` / `stockHf3` / `stockMissiles`）、彈艙 `fired` 計數；控制台「編輯彈藥」（`AmmoEditor.tsx`）；頂部列「彈藥」統計表（`src/wargame/sim/ammoStats.ts`）。見 `WARGAME.md` §8.6。
+- **目的地旗子 / 全單位右鍵屬性 / 後勤單位總表**：右鍵任何己方單位 → 屬性（行程 / 彈藥 / 糧秣天數 / 油料）、重新命名、插旗（`src/wargame/editor/flagStore.ts`，旗子只是標記，右鍵旗子「命令前往」才移動）；糧秣上限 `extensions.provisionDays`；頂部「後勤」→ 單位總表 + CSV（`src/wargame/sim/unitRoster.ts`）。見 `WARGAME.md` §8.8。
 - **戰術分支研究頁 `?mode=study`**：外島（東引 / 澎湖）vs 本島部署 18 天弓 + 18 雄風的蒙地卡羅機率樹，分支 C = 外島部署 + 解放軍登陸前由內陸彈道飛彈先打外島（含打擊強度敏感度）（`src/StudyApp.tsx`、`src/wargame/study/*` 純函式）。預先計算結果由 `npx tsx scripts/study/outer-islands.ts run|aggregate` 產生 `outerIslandsResults.generated.ts`（**改共用場景參數要三分支全部重跑**）；`?study=A|B|C&seed=N`（C 加 `&phase=pre` 看先制打擊）在兵推中開啟某局。見 `WARGAME.md` §8.7。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 

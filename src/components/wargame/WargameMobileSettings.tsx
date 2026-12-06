@@ -47,7 +47,7 @@ export function WargameMobileSettings({
         <button type="button" className="wg-btn" data-testid="mobile-ammo-stats" onClick={() => ammoStatsStore.setOpen(true)}
           style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(245, 158, 11, 0.45)",
             background: "rgba(245, 158, 11, 0.12)", color: "#fde68a", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
-          後勤彈藥統計表（雄二 / 雄三）
+          後勤：單位總表 / 飛彈彈藥統計
         </button>
       </Section>
 
