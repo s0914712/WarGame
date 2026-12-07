@@ -27,6 +27,8 @@ import { attachWargameCombatLayer } from "./map/wargameCombatLayer";
 import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { attachWargameHexLayer } from "./map/wargameHexLayer";
+import { attachWargameGridLayer } from "./map/wargameGridLayer";
+import { GridPanel } from "./components/wargame/GridPanel";
 import { attachWargameObjectiveLayer } from "./map/wargameObjectiveLayer";
 import { attachWargameFxLayer } from "./map/wargameFxLayer";
 import { attachWargameCommandPingLayer } from "./map/wargameCommandPingLayer";
@@ -273,6 +275,7 @@ export default function WargameApp() {
     registerFlagMarkers(map);
     detachersRef.current.push(
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
+      attachWargameGridLayer(map),  // 網格座標圖層（☰ → 網格座標圖層…）
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
       attachWargameFlagLayer(map),       // 目的地旗子（右鍵單位 → 插旗）
@@ -599,6 +602,7 @@ export default function WargameApp() {
             onOpenCheat={() => setCheatOpen(true)}
           />
           <HexToolbar top={TOP_BAR_HEIGHT + 12} />
+          <GridPanel map={mapRef.current} />
           {/* 資產面板（攻擊優序）：入口在頂部列「資產」鈕；高度停在底部控制台之上 */}
           <AssetPanel floating top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
           {/* 入口在頂部列「尺規」鈕；這裡只在量測中顯示控制面板（資產面板開著時讓到右側） */}

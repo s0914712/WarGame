@@ -5,9 +5,10 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { windowStore } from "../../wargame/ui/windowStore";
+import { gridStore } from "../../wargame/grid/gridStore";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { Package,
-  Menu, Type, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
+  Menu, Type, Grid3x3, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
   Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair,
 } from "lucide-react";
 import { hexStore } from "../../wargame/hex/hexStore";
@@ -228,6 +229,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
               </MenuItem>
             </>
           )}
+          <MenuItem icon={<Grid3x3 size={16} />} onClick={act(() => gridStore.setPanelOpen(true))}>網格座標圖層…</MenuItem>
           <MenuLabel icon={<Type size={13} />}>視窗字體</MenuLabel>
           <WindowFontRow />
           <MenuItem icon={<Swords size={16} />} onClick={act(onOpenBriefing)}>場景簡報</MenuItem>

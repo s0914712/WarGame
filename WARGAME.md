@@ -528,3 +528,12 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **縮放**：右緣 / 下緣 / 右下角把手（`win-resize-r|b|rb`）。沒拉過高度 = 高度隨內容（上限到畫面底）。
 - **字體**：標題列 A− / A+（80%–180%，CSS `zoom` 放大整個視窗內容）；☰ 選單「視窗字體」一次設定全部（90 / 100 / 115 / 130 / 150%，會清掉各視窗自己的設定）。
 - 點到的視窗排到最上層；位置 / 大小 / 字體重開仍記得。新視窗：包 `<FloatWindow id defaultRect frameStyle>`、標題列加 `data-drag-handle` + `<WinFontControls />`。
+
+### 8.10 網格座標圖層（☰ →「網格座標圖層…」）
+
+自訂經緯度方格，供口頭 / 文字通報位置用（「敵艦在 K12」）。純函式 `src/wargame/grid/coordGrid.ts`、清單 `src/wargame/grid/gridStore.ts`（localStorage `wargame.coordGrids.v1`，本機工具，不進場景 JSON、不同步多人）、圖層 `src/map/wargameGridLayer.ts`、面板 `src/components/wargame/GridPanel.tsx`（FloatWindow）。
+- **輸入**：名稱、中心點（十進位或度分秒，同搜索規劃的 `parseCoordinate`；或「點地圖選」/「用畫面中心」）、方格寬（東西）× 長（南北）、單位 km / 海浬 / 角分、顏色。可新增多個圖層，各自顯示開關、編輯、刪除（Ctrl+Z 復原）。
+- **範圍**：固定涵蓋北緯 18°–30°、東經 116°–128°（`GRID_BOUNDS`），邊緣方格裁切；中心點須在範圍內。欄 + 列總數上限 4000（約 0.6 km 方格）。
+- **幾何**：經緯度等距方格（線 = 經線 / 緯線）。中心點 = 中央那一格的中心。南北長全範圍準確；東西寬以中心緯度換算，往南北略有誤差（18°N 寬約 +4%、30°N 約 −5%）；選「角分」無此誤差。
+- **代號**：欄 = 字母（最西 A…Z、AA…），列 = 數字（最北 1）→「K12」。面板顯示游標所在方格；輸入代號可跳到該格。
+- **顯示**：方格在畫面上 < 14 px 時格線自動抽稀（每 2 / 5 / 10… 格一條）；方格放得下代號文字才標；多個網格以顏色區分，相撞的標籤自動省略。

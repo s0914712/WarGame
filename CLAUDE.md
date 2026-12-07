@@ -126,6 +126,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **目的地旗子 / 全單位右鍵屬性 / 後勤單位總表**：右鍵任何己方單位 → 屬性（行程 / 彈藥 / 糧秣天數 / 油料）、重新命名、插旗（`src/wargame/editor/flagStore.ts`，旗子只是標記，右鍵旗子「命令前往」才移動）；糧秣上限 `extensions.provisionDays`；頂部「後勤」→ 單位總表 + CSV（`src/wargame/sim/unitRoster.ts`）。見 `WARGAME.md` §8.8。
 - **戰術分支研究頁 `?mode=study`**：外島（東引 / 澎湖）vs 本島部署 18 天弓 + 18 雄風的蒙地卡羅機率樹，分支 C = 外島部署 + 解放軍登陸前由內陸彈道飛彈先打外島（含打擊強度敏感度）（`src/StudyApp.tsx`、`src/wargame/study/*` 純函式）。預先計算結果由 `npx tsx scripts/study/outer-islands.ts run|aggregate` 產生 `outerIslandsResults.generated.ts`（**改共用場景參數要三分支全部重跑**）；`?study=A|B|C&seed=N`（C 加 `&phase=pre` 看先制打擊）在兵推中開啟某局。**入口不在主選單**：登島戰役場景下的小按鈕 + 密碼（`src/wargame/study/studyGate.ts`，純前端門檻、非安全機制），未解鎖時 `?mode=study` 顯示密碼畫面、`?study=` 被忽略。見 `WARGAME.md` §8.7。
 - **浮動視窗**：對話框 / 後勤 / 資產 / Plan Mode 面板可拖曳標題列移動、拉邊縮放、A− / A+ 字體（☰ 可全域設定），記在 localStorage（`src/components/wargame/FloatWindow.tsx` + `src/wargame/ui/windowStore.ts`）。新面板照此包。見 `WARGAME.md` §8.9。
+- **網格座標圖層**（☰ → 網格座標圖層…）：中心點 + 方格長寬（km / 海浬 / 角分），涵蓋 18–30°N、116–128°E，代號欄字母 + 列數字（K12），可多個圖層，存 localStorage（`src/wargame/grid/coordGrid.ts` 純函式、`src/map/wargameGridLayer.ts`、`GridPanel.tsx`）。見 `WARGAME.md` §8.10。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 
 ## Wargame 資料模型守則
