@@ -5,10 +5,14 @@
  * withDraw（兵推用）：同一面板多出繪圖模式 —— 線段 / 矩形 / 圓（map/drawTool.ts），
  * 與量測共用單位；模式列切換「量測 ↔ 繪圖工具」，兩者互斥（都要攔地圖點擊）。
  */
-import { useState, useSyncExternalStore } from "react";
-import { Ruler, Undo2, Trash2, Check, X, Spline, Square, Circle, Pentagon } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Ruler, Undo2, Trash2, Check, X, Spline, Square, Circle, Pentagon, Type, MousePointer2, Copy } from "lucide-react";
 import { formatBearing, formatDistance, rulerStore, type RulerUnit } from "../map/rulerTool";
-import { drawStore, describeShape, DRAW_COLORS, type DrawKind } from "../map/drawTool";
+import {
+  drawStore, describeShape, pxOffsetToLngLat, DRAW_COLORS, DEFAULT_FILL, DEFAULT_FONT, DEFAULT_LINE_WIDTH, KIND_NAME,
+  type DrawShape, type DrawTool,
+} from "../map/drawTool";
+import { undoStore } from "../wargame/editor/undoStore";
 import { parseCoordList, formatDms } from "../map/parseDmsCoords";
 
 const TEXT = {
@@ -17,15 +21,21 @@ const TEXT = {
     undo: "復原", clear: "清除", done: "結束", close: "關閉尺規",
     hint: "點地圖加點 · 雙擊結束 · 右鍵刪最後一點 · Esc 結束",
     hintDone: "已結束 —— 再點地圖開始新的量測",
-    measure: "量測", line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形",
+    measure: "量測", line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", text: "文字", select: "選取",
     drawHint: {
+      text: "在下方輸入文字，再點地圖放置（可連續放）· Esc 離開",
+      select: "點圖形選取 · 拖曳移動 · Delete 刪除 · Ctrl+D 複製 · Ctrl+C / Ctrl+V 貼到游標處 · Esc 取消選取",
       line: "點地圖加點，雙擊或 Enter 完成 · 右鍵退一點 · Esc 取消",
       rect: "點第一角，再點對角完成 · Esc 取消",
       circle: "點圓心，再點決定半徑 · Esc 取消",
       polygon: "點地圖加頂點，雙擊或 Enter 完成（≥ 3 點）· 右鍵退一點 · Esc 取消；或在下方輸入座標",
-      none: "選擇線段 / 矩形 / 圓 / 多邊形後在地圖上畫",
+      none: "選擇線段 / 矩形 / 圓 / 多邊形 / 文字後在地圖上畫；「選取」可點圖形改屬性 / 複製",
     },
     clearAll: "全部清除", del: "刪除",
+    textToPlace: "要放的文字", textPh: "例：集結區 A",
+    edit: "圖形屬性", content: "文字內容", contentPh: "可多行，顯示在圖形中心", fontSize: "字級", color: "顏色",
+    lineWidth: "線寬", dashed: "虛線", fill: "填色", showMeasure: "顯示量測", copy: "複製", deselect: "取消選取",
+    editHint: "選取工具下可拖曳圖形移動；Ctrl+D 複製、Ctrl+C / Ctrl+V 貼到游標處",
     coordTitle: "手動輸入座標（度分秒）",
     coordPh: "每行一點：經度, 緯度\n120°30'15\"E, 24°06'00\"N\n120 54 00, 24 06 00\n120°42'E 23°48'N",
     coordNote: "度分秒可用 ° ' \" 、空白或 - 分隔，可加 E/N（或東經 / 北緯）；分可帶小數（24°06.5'）；緯度在前也可；十進位亦可；至少 3 點",
@@ -36,15 +46,21 @@ const TEXT = {
     undo: "Undo", clear: "Clear", done: "Done", close: "Close ruler",
     hint: "Click to add points · double-click to finish · right-click removes last · Esc to finish",
     hintDone: "Finished — click the map to start a new measurement",
-    measure: "Measure", line: "Line", rect: "Rect", circle: "Circle", polygon: "Polygon",
+    measure: "Measure", line: "Line", rect: "Rect", circle: "Circle", polygon: "Polygon", text: "Text", select: "Select",
     drawHint: {
+      text: "Type the text below, then click the map to place it (repeatable) · Esc to leave",
+      select: "Click a shape to select · drag to move · Delete removes · Ctrl+D duplicates · Ctrl+C / Ctrl+V pastes at the cursor · Esc deselects",
       line: "Click to add points, double-click or Enter to finish · right-click undo · Esc cancel",
       rect: "Click one corner, then the opposite corner · Esc cancel",
       circle: "Click the centre, then click to set the radius · Esc cancel",
       polygon: "Click to add vertices, double-click or Enter to finish (≥ 3) · right-click undo · Esc cancel; or type coordinates below",
-      none: "Pick line / rectangle / circle / polygon, then draw on the map",
+      none: "Pick line / rectangle / circle / polygon / text, then draw on the map; Select edits or copies shapes",
     },
     clearAll: "Clear all", del: "Delete",
+    textToPlace: "Text to place", textPh: "e.g. Assembly area A",
+    edit: "Shape attributes", content: "Text", contentPh: "Multi-line OK; shown at the shape centre", fontSize: "Font size", color: "Colour",
+    lineWidth: "Line width", dashed: "Dashed", fill: "Fill", showMeasure: "Show measurement", copy: "Duplicate", deselect: "Deselect",
+    editHint: "With Select, drag a shape to move it; Ctrl+D duplicates, Ctrl+C / Ctrl+V pastes at the cursor",
     coordTitle: "Enter coordinates (deg / min / sec)",
     coordPh: "One point per line: lng, lat\n120°30'15\"E, 24°06'00\"N\n120 54 00, 24 06 00\n120°42'E 23°48'N",
     coordNote: "Separate D/M/S with ° ' \", spaces or -; add E/N if you like; decimal minutes OK (24°06.5'); lat-first OK; decimal degrees also work; at least 3 points",
@@ -111,7 +127,7 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
 
   // 模式列：量測 | 線段 | 矩形 | 圓
   const tool = drawStore.getTool();
-  const modeBtn = (id: "measure" | DrawKind, icon: React.ReactNode, label: string) => {
+  const modeBtn = (id: "measure" | DrawTool, icon: React.ReactNode, label: string) => {
     const on = id === "measure" ? active : drawing && tool === id;
     return (
       <button key={id} className="wg-btn" data-testid={`ruler-mode-${id}`}
@@ -121,7 +137,7 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
           else drawStore.setTool(on ? null : id);
         }}
         style={{
-          flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 3,
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 3,
           padding: "5px 2px", fontSize: 13, borderRadius: 4, cursor: "pointer", fontFamily: "inherit",
           fontWeight: on ? 700 : 400,
           border: `1px solid ${on ? "#f472b6" : "rgba(148,163,184,0.3)"}`,
@@ -132,7 +148,10 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
   };
 
   return (
-    <div data-testid="ruler-panel" style={{ ...box, width: withDraw ? 330 : 250, padding: "9px 11px", display: "flex", flexDirection: "column", gap: 7 }}>
+    <div data-testid="ruler-panel" style={{
+      ...box, width: withDraw ? 340 : 250, padding: "9px 11px", display: "flex", flexDirection: "column", gap: 7,
+      maxHeight: "calc(100vh - 230px)", overflowY: "auto", overscrollBehavior: "contain",
+    }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <Ruler size={15} color="#f472b6" />
         <span style={{ fontWeight: 700, fontSize: 15 }}>{t.ruler}</span>
@@ -141,8 +160,10 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
           style={{ ...iconBtn, padding: "3px 5px" }}><X size={13} /></button>
       </div>
       {withDraw && (
-        <div style={{ display: "flex", gap: 4 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4 }}>
           {modeBtn("measure", <Ruler size={12} />, t.measure)}
+          {modeBtn("select", <MousePointer2 size={12} />, t.select)}
+          {modeBtn("text", <Type size={12} />, t.text)}
           {modeBtn("line", <Spline size={12} />, t.line)}
           {modeBtn("rect", <Square size={12} />, t.rect)}
           {modeBtn("circle", <Circle size={12} />, t.circle)}
@@ -155,7 +176,7 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
       </div>
 
       {drawing ? (
-        <DrawSection t={t} iconBtn={iconBtn} />
+        <DrawSection t={t} iconBtn={iconBtn} lang={lang} />
       ) : (
         <>
           <div style={{ fontFamily: "ui-monospace, monospace", lineHeight: 1.5 }}>
@@ -185,17 +206,18 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
         </>
       )}
       {/* 量測模式下也列出已畫的圖形，方便刪除 */}
-      {withDraw && !drawing && drawStore.getShapes().length > 0 && <ShapeList t={t} iconBtn={iconBtn} />}
+      {withDraw && !drawing && drawStore.getShapes().length > 0 && <ShapeList t={t} iconBtn={iconBtn} lang={lang} />}
     </div>
   );
 }
 
 type T = (typeof TEXT)[keyof typeof TEXT];
 
-function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
+function DrawSection({ t, iconBtn, lang }: { t: T; iconBtn: React.CSSProperties; lang: "zh" | "en" }) {
   const tool = drawStore.getTool();
   const color = drawStore.getColor();
   const shapes = drawStore.getShapes();
+  const sel = drawStore.getSelected();
   return (
     <>
       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -209,8 +231,16 @@ function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
         ))}
       </div>
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.45 }}>{t.drawHint[tool ?? "none"]}</div>
+      {tool === "text" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ fontSize: 12, color: "#cbd5e1" }}>{t.textToPlace}</span>
+          <input value={drawStore.getPendingText()} placeholder={t.textPh} data-testid="draw-pending-text" maxLength={200}
+            onChange={(e) => drawStore.setPendingText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} style={fieldStyle} />
+        </div>
+      )}
       {tool === "polygon" && <CoordPolygonInput t={t} iconBtn={iconBtn} />}
-      {shapes.length > 0 && <ShapeList t={t} iconBtn={iconBtn} />}
+      {sel && <ShapeEditor key={sel.id} shape={sel} t={t} iconBtn={iconBtn} lang={lang} />}
+      {shapes.length > 0 && <ShapeList t={t} iconBtn={iconBtn} lang={lang} />}
       <div style={{ display: "flex", gap: 5 }}>
         <button className="wg-btn" style={iconBtn} onClick={() => drawStore.undoShape()} disabled={!shapes.length}>
           <Undo2 size={12} /> {t.undo}
@@ -223,16 +253,110 @@ function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
   );
 }
 
-function ShapeList({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
+const fieldStyle: React.CSSProperties = {
+  fontFamily: "inherit", fontSize: 13, padding: "5px 7px", width: "100%", boxSizing: "border-box",
+  background: "#020617", color: "#e2e8f0", border: "1px solid rgba(148,163,184,0.3)", borderRadius: 4,
+};
+
+/** 選取的圖形：文字 / 樣式 / 複製 / 刪除。第一次修改時記一筆 undo（Ctrl+Z 回到選取時的樣子） */
+function ShapeEditor({ shape, t, iconBtn, lang }: { shape: DrawShape; t: T; iconBtn: React.CSSProperties; lang: "zh" | "en" }) {
+  const snap = useRef<DrawShape[] | null>(drawStore.getShapes());
+  const recorded = useRef(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const focusSeq = drawStore.getFocusSeq();
+  // 新放的文字 → 文字框取得焦點並全選，可直接改
+  useEffect(() => {
+    if (focusSeq > 0 && shape.kind === "text") { textRef.current?.focus(); textRef.current?.select(); }
+  }, [focusSeq, shape.kind]);
+  const patch = (p: Partial<DrawShape>) => {
+    if (!recorded.current && snap.current) {
+      const prev = snap.current;
+      undoStore.recordCustom(lang === "en" ? "Edit shape" : "編輯圖形", () => drawStore.setAll(prev));
+      recorded.current = true;
+    }
+    drawStore.update(shape.id, p);
+  };
+  const isText = shape.kind === "text";
+  const hasArea = shape.kind === "rect" || shape.kind === "circle" || shape.kind === "polygon";
+  const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#cbd5e1" };
+  const lbl: React.CSSProperties = { width: 56, flexShrink: 0 };
+  const lw = shape.lineWidth ?? DEFAULT_LINE_WIDTH;
+  const fs = shape.fontSize ?? DEFAULT_FONT;
+  const fo = shape.fillOpacity ?? DEFAULT_FILL;
+  return (
+    <div data-testid="draw-editor" style={{ display: "flex", flexDirection: "column", gap: 6, padding: "7px 8px", borderRadius: 5,
+      background: "rgba(244,114,182,0.08)", border: "1px solid rgba(244,114,182,0.35)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: "#fce7f3", flex: 1 }}>{t.edit} · {KIND_NAME[shape.kind][lang]}</span>
+        <button className="wg-btn" style={{ ...iconBtn, padding: "2px 6px" }} data-testid="draw-duplicate" title="Ctrl+D"
+          onClick={() => drawStore.duplicate(shape.id, pxOffsetToLngLat(24, 24))}><Copy size={12} /> {t.copy}</button>
+        <button className="wg-btn" style={{ ...iconBtn, padding: "2px 6px", color: "#fca5a5" }} data-testid="draw-delete" title="Delete"
+          onClick={() => drawStore.remove(shape.id)}><Trash2 size={12} /></button>
+        <button className="wg-btn" style={{ ...iconBtn, padding: "2px 6px" }} title={t.deselect} onClick={() => drawStore.select(null)}><X size={12} /></button>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+        <span style={{ fontSize: 12, color: "#cbd5e1" }}>{t.content}</span>
+        <textarea ref={textRef} rows={isText ? 2 : 2} value={shape.text ?? ""} placeholder={t.contentPh} data-testid="draw-text"
+          maxLength={300} onChange={(e) => patch({ text: e.target.value })}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") (e.target as HTMLTextAreaElement).blur(); }}
+          style={{ ...fieldStyle, resize: "vertical" }} />
+      </div>
+      <div style={row}>
+        <span style={lbl}>{t.color}</span>
+        {DRAW_COLORS.map((c) => (
+          <button key={c} aria-label={c} onClick={() => patch({ color: c })} data-testid={`draw-color-${c.slice(1)}`}
+            style={{ width: 18, height: 18, borderRadius: "50%", cursor: "pointer", background: c, padding: 0,
+              border: c === shape.color ? "2px solid #f8fafc" : "2px solid rgba(15,23,42,0.9)" }} />
+        ))}
+      </div>
+      <label style={row}>
+        <span style={lbl}>{t.fontSize}</span>
+        <input type="range" min={10} max={40} step={1} value={fs} data-testid="draw-font" onChange={(e) => patch({ fontSize: Number(e.target.value) })} style={{ flex: 1 }} />
+        <span style={{ width: 30, fontFamily: "ui-monospace, monospace" }}>{fs}</span>
+      </label>
+      {!isText && (
+        <>
+          <label style={row}>
+            <span style={lbl}>{t.lineWidth}</span>
+            <input type="range" min={1} max={8} step={0.5} value={lw} data-testid="draw-linewidth" onChange={(e) => patch({ lineWidth: Number(e.target.value) })} style={{ flex: 1 }} />
+            <span style={{ width: 30, fontFamily: "ui-monospace, monospace" }}>{lw}</span>
+          </label>
+          {hasArea && (
+            <label style={row}>
+              <span style={lbl}>{t.fill}</span>
+              <input type="range" min={0} max={0.6} step={0.02} value={fo} data-testid="draw-fill" onChange={(e) => patch({ fillOpacity: Number(e.target.value) })} style={{ flex: 1 }} />
+              <span style={{ width: 30, fontFamily: "ui-monospace, monospace" }}>{Math.round(fo * 100)}%</span>
+            </label>
+          )}
+          <div style={{ ...row, gap: 14 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!shape.dashed} data-testid="draw-dashed" onChange={(e) => patch({ dashed: e.target.checked })} />{t.dashed}
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <input type="checkbox" checked={shape.showMeasure !== false} data-testid="draw-measure" onChange={(e) => patch({ showMeasure: e.target.checked })} />{t.showMeasure}
+            </label>
+          </div>
+        </>
+      )}
+      <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.4 }}>{t.editHint}</div>
+    </div>
+  );
+}
+
+function ShapeList({ t, iconBtn, lang }: { t: T; iconBtn: React.CSSProperties; lang: "zh" | "en" }) {
+  const selId = drawStore.getSelectedId();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 3, maxHeight: 160, overflow: "auto" }}>
       {drawStore.getShapes().map((s) => (
-        <div key={s.id} data-testid="draw-shape-row" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+        <div key={s.id} data-testid="draw-shape-row" onClick={() => { if (!drawStore.isOpen() || !drawStore.getTool()) drawStore.setTool("select"); drawStore.select(s.id); }}
+          title={lang === "en" ? "Click to select / edit" : "點一下選取 / 編輯"}
+          style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer", borderRadius: 3, padding: "1px 3px",
+            background: s.id === selId ? "rgba(244,114,182,0.18)" : "transparent" }}>
           <span style={{ width: 10, height: 10, borderRadius: 2, background: s.color, flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {describeShape(s)}
           </span>
-          <button className="wg-btn" title={t.del} onClick={() => drawStore.remove(s.id)}
+          <button className="wg-btn" title={t.del} onClick={(e) => { e.stopPropagation(); drawStore.remove(s.id); }}
             style={{ ...iconBtn, padding: "1px 5px", color: "#fca5a5" }}>
             <X size={12} />
           </button>
