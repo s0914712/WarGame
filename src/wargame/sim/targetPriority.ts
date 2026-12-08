@@ -62,6 +62,7 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   artillery: "ground_forces",
   infantry: "ground_forces",
   medical: "base_logistics",
+  usv: "uav",
 };
 
 /** 各類別包含的單位種類（UI 說明用） */

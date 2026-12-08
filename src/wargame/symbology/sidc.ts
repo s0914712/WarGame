@@ -108,6 +108,9 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // 地面醫療 — Ground Unit, Combat Service Support, Medical
   medical: { dimension: "G", functionId: "USM---" },
+
+  // 無人水面艇 — Sea Surface, Combatant, Unmanned Surface Vehicle
+  usv: { dimension: "S", functionId: "CU----" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -127,7 +130,7 @@ const ALL_KINDS: UnitKind[] = [
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
   "frigate", "ammo_depot", "logistics_depot",
-  "artillery", "infantry", "medical",
+  "artillery", "infantry", "medical", "usv",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

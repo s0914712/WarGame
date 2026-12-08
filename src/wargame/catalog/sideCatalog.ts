@@ -38,6 +38,7 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     artillery:        "PLZ-05 155 自走榴彈砲",
     infantry:         "合成營步兵 / 陸戰隊",
     medical:          "野戰醫療所",
+    usv:              "JARI-USV 無人艇",
   },
   blue: {
     missile_launcher: "雄風三型 / 魚叉岸置系統",
@@ -66,6 +67,7 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     artillery:        "M109A7 / M109A2 自走砲",
     infantry:         "機步營 / 陸戰隊步兵",
     medical:          "野戰醫院 / 營救護站",
+    usv:              "奮進無人艇 / 自殺無人艇",
   },
 };
 

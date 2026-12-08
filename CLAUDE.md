@@ -8,7 +8,7 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 28 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 29 種單位 / 戰鬥模擬 / LLM 介接
 - **`?mode=search`**：獨立無人機搜索規劃器 — IAMSAR 掃掠寬度 / POD / 蒙地卡羅 / 六大圖形（中英雙語）
 - **`?mode=study`**（需密碼，入口藏在「H 時 — 共軍登島作戰」場景內）：戰術分支研究 — 外島兵力部署（A 本島 / B 外島 / C 外島遭先制打擊）蒙地卡羅 + 機率樹（中英雙語）
 
@@ -129,6 +129,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **網格座標圖層**（☰ → 網格座標圖層…）：中心點 + 方格長寬（km / 海浬 / 角分），涵蓋 18–30°N、116–128°E，代號欄字母 + 列數字（K12），可多個圖層，存 localStorage（`src/wargame/grid/coordGrid.ts` 純函式、`src/map/wargameGridLayer.ts`、`GridPanel.tsx`）。見 `WARGAME.md` §8.10。
 - **尺規繪圖**（頂部「尺規」）：量測 / 選取 / 文字 / 線段 / 矩形 / 圓 / 多邊形；圖形可加文字，選取後改顏色 / 字級 / 線寬 / 虛線 / 填色、拖曳移動、複製（Ctrl+D、Ctrl+C/V）、Delete（`src/map/drawTool.ts` + `src/components/RulerControl.tsx`）。見 `WARGAME.md` §8.11。
 - **陸軍砲兵 / 步兵 / 地面醫療**：kind `artillery`（155mm `howitzer`，對地 + 近岸登陸艇）/ `infantry`（`small_arms` / `atgm` / `manpads`）/ `medical`（半徑內己方地面單位每小時回 `healPctPerHour`% HP、扣 `stockMedical`，`src/wargame/sim/medical.ts`）；砲彈剖面 `direct` 不被任何防空攔；攻擊優序類別 `ground_forces`；地對地視線以地形海拔 + 桅高計（地對海 / 空不變）。見 `WARGAME.md` §8.12。
+- **無人水面艇 USV**：kind `usv`（艦船分頁），自殺式 `owa_usv`（oneWay、只打海面），剖面 `surface_craft` 只有 CIWS 在 1.5 km 內以 0.4 倍命中率能攔（`sim/airDefense.ts`），群攻可飽和點防禦。見 `WARGAME.md` §8.13。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 
 ## Wargame 資料模型守則

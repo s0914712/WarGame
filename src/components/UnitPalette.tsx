@@ -87,6 +87,7 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
   { kind: "ship_surface",     Icon: Ship,         cat: "sea" },
   { kind: "frigate",          Icon: Navigation,   cat: "sea" },
   { kind: "missile_boat",     Icon: Sailboat,     cat: "sea" },
+  { kind: "usv",              Icon: Waves,        cat: "sea" },
   { kind: "submarine",        Icon: Anchor,       cat: "sea" },
   { kind: "landing_ship",     Icon: ShipWheel,    cat: "sea" },
   { kind: "supply_ship",      Icon: Truck,        cat: "sea" },

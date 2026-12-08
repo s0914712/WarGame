@@ -26,7 +26,7 @@ export type SideId = "blue" | "red" | "neutral" | "us" | "japan";
 export type CommandId = string;
 export type LngLat = [number, number];
 
-// ── v4 catalog（28 種） ──────────────────────────────────
+// ── v4 catalog（29 種） ──────────────────────────────────
 export type UnitKind =
   | "missile_launcher" // 機動飛彈車（射程 70 浬 ≈ 129.6 km）
   | "drone"            // 無人機（偵察 / 攻擊）
@@ -55,7 +55,8 @@ export type UnitKind =
   | "logistics_depot"  // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
   | "artillery"        // 陸軍砲兵：155mm 自走砲（M109A7 / PLZ-05），對地 + 近岸登陸艇
   | "infantry"         // 步兵（機步連 / 陸戰隊）：輕兵器 + 反裝甲飛彈 + 肩射防空
-  | "medical";         // 地面醫療單位（野戰醫院 / 救護站）：半徑內己方地面單位回復 HP
+  | "medical"          // 地面醫療單位（野戰醫院 / 救護站）：半徑內己方地面單位回復 HP
+  | "usv";             // 無人水面艇（USV）：高速、小 RCS，自殺式爆裝撞擊水面目標（彈量 0 = 純偵察）
 export type Domain = "land" | "air" | "sea" | "subsurface";
 
 export interface UnitCatalogEntry {
@@ -525,7 +526,8 @@ export interface AcousticEnvironment {
  *   - ballistic：彈道，只有長程 SAM（愛國者）攔得到
  *   - pop_up   ：末端拉高俯衝
  */
-export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct"; // direct = 砲彈 / 直射，任何防空都不攔
+// direct = 砲彈 / 直射，任何防空都不攔；surface_craft = 自殺無人艇貼水面衝刺，只有近迫武器（CIWS / 艦砲）打得到
+export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct" | "surface_craft";
 /** 飛彈角色：attack = 攻擊彈打單位；interceptor = 攔截彈打來襲飛彈 */
 export type MissileRole = "attack" | "interceptor";
 

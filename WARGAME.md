@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 28 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 29 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 陸軍砲兵 / 步兵 / 地面醫療單位）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 陸軍砲兵 / 步兵 / 地面醫療單位 / 無人水面艇 USV）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 28 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `artillery` / `infantry` / `medical` |
+| `UnitKind` | 29 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `artillery` / `infantry` / `medical` / `usv` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -59,7 +59,7 @@
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
 ### `src/wargame/catalog/units.ts` — 單位目錄
-`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 28 種：
+`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 29 種：
 - `domain` / `iconShape` / `defaultAltitudeM`
 - `defaultCore` — 場景未指定就用這套
 - `defaultExtensions` — 放置 / 載入場景時預填的 extension（如 UAV 的 `endurance` 滯空時數、`commandRadiusKm` 作戰半徑）
@@ -103,7 +103,7 @@
 ### `src/wargame/symbology/` — NATO 符號
 | 檔 | 用途 |
 |---|---|
-| `sidc.ts` | 28 種 × 5 陣營 = 140 SIDC，iconNameOf() 對應 |
+| `sidc.ts` | 29 種 × 5 陣營 = 145 SIDC，iconNameOf() 對應 |
 | `loadSymbols.ts` | 啟動時用 milsymbol 產 SVG → Mapbox `addImage` |
 
 ### `src/wargame/search/` — 無人機搜索規劃（IAMSAR）
@@ -563,3 +563,11 @@ Plan Mode →「地面單位」分頁新增三種（兩陣營皆可放；CSV 類
 - **醫療回復**（`src/wargame/sim/medical.ts` 純函式，engine 在 `runDepotLogistics` 之後呼叫）：每 60 模擬秒結算一次，半徑 `supplyRadiusKm`（預設 5 km）內同陣營、未擊毀、HP 未滿的**地面**單位（含醫療單位自己）每小時回復 `healPctPerHour`（預設 10%）× hpMax，每回復 1 HP 扣 1 份 `stockMedical`（預設 500，0 即停）。被擊毀的單位救不回。
 - **UI**：選取醫療單位 → 控制台 chip（醫材 / 回復 / 治療中）；「調整單位屬性（沙盒）」可拉醫材庫存 / 回復速度 / 救護半徑、看治療中名單；地圖畫救護半徑虛線圈（跟著單位移動）。單位 CSV 的「後勤」欄可寫 `醫材 800；回復 20%；半徑 8km`。
 - **地對地視線**（`sim/detection.ts`）：粗略中央山脈模型讓北部大片陸地被當成數百公尺高地，原本兩個相距幾百公尺的地面單位會互相「被山擋住」。現在**雙方都是地面單位**時，視線兩端以「地形海拔 + 桅高」計；地對海 / 地對空維持原算法。已驗證分支研究 A / B / C 抽樣局結果與預先計算檔逐字相同（不必重跑）。
+
+### 8.13 無人水面艇 USV
+
+Plan Mode →「艦船」分頁 → 國軍「奮進無人艇 / 自殺無人艇」、解放軍「JARI-USV 無人艇」（kind `usv`；CSV 類型可寫 `無人艇 / 無人水面艇 / 自殺艇 / usv`）。
+- 數值（參考 Magura V5 / Sea Baby 公開資料）：速度 40 kn、航程 800 km、偵蒐 15 km、HP 15、`stealth 0.5`（艇身低矮雷達截面小）、聲學目標強度很小；不可上岸。
+- 武器 `owa_usv` 自殺無人艇 ×1：只打海面目標，10 km 內以載台速度撲向目標（艇身即彈體，發射後單位從場上移除，同 SOWA / MOWA）；命中扣目標 35% hpMax。彈量改 0（控制台「編輯彈藥」）即當純偵察 / 誘餌艇。
+- 新剖面 `surface_craft`：艦載 / 岸置 SAM 都打不到，只有近迫武器（CIWS）能攔，且只在 `SURFACE_CRAFT_ENGAGE_KM` = 1.5 km 內、命中率 × `SURFACE_CRAFT_PKILL_FACTOR` = 0.4（`sim/airDefense.ts`）。實測（40 局）：單艇攻登陸艦 / 054A 幾乎都被 CIWS 擊毀（平均 0.1 命中）；4 艇群攻平均約 1 命中、目標平均損傷 35–43%。
+- AI：腳本 AI 當 `striker`（前推撲擊）；攻擊優序歸「無人機」類別。

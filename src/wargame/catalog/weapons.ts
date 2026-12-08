@@ -19,6 +19,7 @@ export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
   pop_up: 700,
   ballistic: 3200,
   direct: 1500,
+  surface_craft: 40,
 };
 
 export const WEAPONS: Record<string, WeaponSpec> = {
@@ -122,10 +123,16 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: "owa_medium", name: "中型自殺無人機", rangeKm: "core", pKill: 0.65,
     targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.3, oneWay: true,
   },
+  // 自殺無人艇爆裝（Magura V5 / Sea Baby 類）：艇身即彈體，以載台速度貼水面撲向目標
+  // 剖面 surface_craft → 艦載 / 岸置 SAM 打不到，只有近迫武器（CIWS）能攔 → 群攻可飽和點防禦
+  owa_usv: {
+    id: "owa_usv", name: "自殺無人艇", rangeKm: "core", pKill: 0.75,
+    targetDomains: ["sea"], profile: "surface_craft", damageFrac: 0.35, oneWay: true,
+  },
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {
     id: "ciws", name: "方陣近迫", rangeKm: 5, pKill: 0.5,
-    targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up"],
+    targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up", "surface_craft"],
     cooldownSec: 3, speedKnots: 1500,
   },
 };

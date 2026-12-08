@@ -12,6 +12,13 @@ import type { EngagementEvent, Missile, Unit, UnitId } from "../types";
 import { haversineKm } from "./geo";
 import { loadoutOf, consumeAmmo } from "../catalog/weapons";
 
+/**
+ * 自殺無人艇（profile = surface_craft）：低矮、貼水面、海面雜波中 → 近迫武器只能在近距離內接戰、命中率打折。
+ * 一艘艇單獨來多半會被 CIWS 打掉；群攻（4 艘以上）可飽和點防禦。
+ */
+export const SURFACE_CRAFT_ENGAGE_KM = 1.5;
+export const SURFACE_CRAFT_PKILL_FACTOR = 0.4;
+
 export interface InterceptPlan {
   interceptors: Missile[];
   /** 已扣彈的守方單位 */
@@ -52,7 +59,8 @@ export function planInterceptors(
           [d.position.lng, d.position.lat],
           [t.position.lng, t.position.lat],
         );
-        if (dist > lw.rangeKm) continue;
+        const maxKm = t.profile === "surface_craft" ? Math.min(lw.rangeKm, SURFACE_CRAFT_ENGAGE_KM) : lw.rangeKm;
+        if (dist > maxKm) continue;
         if (!best || dist < best.dist) best = { threat: t, dist };
       }
       if (!best) continue;
@@ -70,7 +78,7 @@ export function planInterceptors(
         distanceTravelledKm: 0,
         role: "interceptor",
         interceptTargetMissileId: t.id,
-        interceptPKill: lw.spec.pKill,
+        interceptPKill: lw.spec.pKill * (t.profile === "surface_craft" ? SURFACE_CRAFT_PKILL_FACTOR : 1),
       });
       d = consumeAmmo(d, lw.mag.weaponId, simSec);   // 扣此武器彈艙
       working[d0.id] = d;

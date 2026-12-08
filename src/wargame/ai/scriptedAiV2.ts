@@ -64,6 +64,8 @@ function roleOf(kind: UnitKind): Role {
     case "artillery":        return "defender";
     case "infantry":         return "defender";
     case "medical":          return "static";
+    // 無人艇：同自殺無人機，前推撲擊
+    case "usv":              return "striker";
   }
 }
 

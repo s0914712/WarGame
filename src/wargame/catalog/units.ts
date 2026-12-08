@@ -743,6 +743,45 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     },
   },
 
+  // 無人水面艇（USV）：公開資料參考 Magura V5 / Sea Baby / 國造「奮進」— 艇長 ~6–8 m、最大速度 ~40 kn、
+  // 航程 ~800 km、爆裝 ~300 kg。艇身低矮 → 雷達截面小（stealth 0.5）、光電偵蒐 ~15 km。
+  // 預設自殺式：進入 10 km 內以載台速度撲向水面目標；彈量設 0 即當純偵察 / 誘餌艇。
+  usv: {
+    kind: "usv",
+    displayName: "無人水面艇（USV）",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    defaultCore: {
+      rangeKm: 10,
+      speedKnots: 40,
+      movementRangeKm: 800,
+      detectionRangeKm: 15,
+      hpMax: 15,
+    },
+    defaultExtensions: { stealth: 0.5 },
+    uiRanges: {
+      rangeKm:          { min: 0,  max: 30,   step: 1,  unit: "km" },
+      speedKnots:       { min: 10, max: 60,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 50, max: 2000, step: 50, unit: "km" },
+      detectionRangeKm: { min: 0,  max: 50,   step: 1,  unit: "km" },
+      hpMax:            { min: 5,  max: 60,   step: 5,  unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["land"],
+      defaultPlanTimeLimitSec: 14400,
+      requireRoundTrip: false,
+    },
+    defaultAmmoMax: 1,
+    defaultLoadout: [{ weaponId: "owa_usv", ammoMax: 1 }],
+    // 小型噴水推進 / 舷外機：中等噪音、目標強度很小；無聲納
+    acoustics: {
+      sourceLevelDb: 135,
+      noisePerKnotDb: 1.0,
+      targetStrengthDb: 8,
+    },
+  },
+
   // 多管火箭 / 戰術彈道飛彈車：國軍 M142 HIMARS（29 輛）、雷霆-2000；解放軍 PHL-16 / PCH-191。
   // HIMARS 公開性能：GMLRS 導引火箭 ×6（~70 km）或 ATACMS ×1（~300 km）；道路 85 km/h、航程 480 km。
   // 只打陸上目標；無自有雷達，靠友軍目獲。
@@ -1039,4 +1078,5 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   artillery: "Army Artillery",
   infantry: "Infantry",
   medical: "Ground Medical Unit",
+  usv: "Unmanned Surface Vessel (USV)",
 };
