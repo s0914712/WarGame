@@ -18,6 +18,7 @@ export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
   cruise: 700,
   pop_up: 700,
   ballistic: 3200,
+  direct: 1500,
 };
 
 export const WEAPONS: Record<string, WeaponSpec> = {
@@ -67,6 +68,27 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   gun: {
     id: "gun", name: "火砲", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "ballistic", speedKnots: 600, damageFrac: 0.6,
+  },
+  // ── 陸軍地面武器（direct 剖面 → 沒有任何防空會攔） ──
+  // 155mm 榴彈砲（M109A7 / PLZ-05）：對地 + 近岸登陸艇；每 20 秒一發（代表一個齊射）
+  howitzer: {
+    id: "howitzer", name: "155mm 榴彈砲", rangeKm: "core", pKill: 0.7,
+    targetDomains: ["land", "sea"], profile: "direct", speedKnots: 1500, damageFrac: 0.08, cooldownSec: 20,
+  },
+  // 步兵輕兵器（步槍 / 機槍 / 榴彈）：近距離、低傷害
+  small_arms: {
+    id: "small_arms", name: "輕兵器", rangeKm: 1.5, pKill: 0.6,
+    targetDomains: ["land"], profile: "direct", speedKnots: 1500, damageFrac: 0.05, cooldownSec: 10,
+  },
+  // 反裝甲飛彈（標槍 / 紅箭-12）：對地 + 搶灘中的登陸艇
+  atgm: {
+    id: "atgm", name: "反裝甲飛彈", rangeKm: 4, pKill: 0.6,
+    targetDomains: ["land", "sea"], profile: "direct", speedKnots: 400, damageFrac: 0.3, cooldownSec: 30,
+  },
+  // 肩射防空飛彈（刺針 / 前衛）：打低空飛機 / 直升機 / 無人機
+  manpads: {
+    id: "manpads", name: "肩射防空飛彈", rangeKm: 5, pKill: 0.4,
+    targetDomains: ["air"], profile: "direct", speedKnots: 1300, cooldownSec: 15,
   },
   // 魚雷（反艦 + 反潛）
   torpedo: {

@@ -9,7 +9,7 @@
  */
 import { useRef, useState, useSyncExternalStore } from "react";
 import { FloatWindow, WinFontControls, dragHandleStyle } from "./wargame/FloatWindow";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload } from "lucide-react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Users, HeartPulse, Minus, Plus, Upload } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -95,6 +95,9 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
   { kind: "mlrs",             Icon: Flame,        cat: "ground" },
   { kind: "sam_coastal",      Icon: Shield,       cat: "ground" },
   { kind: "sam_patriot",      Icon: ShieldCheck,  cat: "ground" },
+  { kind: "artillery",        Icon: Crosshair,    cat: "ground" },
+  { kind: "infantry",         Icon: Users,        cat: "ground" },
+  { kind: "medical",          Icon: HeartPulse,   cat: "ground" },
   { kind: "mobile_radar",     Icon: Radar,        cat: "ground" },
   { kind: "radar_station",    Icon: Radio,        cat: "ground" },
   { kind: "ammo_depot",       Icon: Boxes,        cat: "ground" },

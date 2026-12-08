@@ -35,6 +35,9 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     frigate:          "054A 護衛艦",
     ammo_depot:       "AST 彈藥補給點",
     logistics_depot:  "FLST 後勤整補點",
+    artillery:        "PLZ-05 155 自走榴彈砲",
+    infantry:         "合成營步兵 / 陸戰隊",
+    medical:          "野戰醫療所",
   },
   blue: {
     missile_launcher: "雄風三型 / 魚叉岸置系統",
@@ -60,6 +63,9 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     mlrs:             "M142 HIMARS / 雷霆-2000",
     ammo_depot:       "AST 彈藥補給點",
     logistics_depot:  "FLST 後勤整補點",
+    artillery:        "M109A7 / M109A2 自走砲",
+    infantry:         "機步營 / 陸戰隊步兵",
+    medical:          "野戰醫院 / 營救護站",
   },
 };
 

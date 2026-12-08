@@ -72,6 +72,7 @@ const CAT_TEXT: Record<TargetCategory, { zh: string; en: string; hintZh: string;
   aircraft: { zh: "戰機 / 直升機", en: "Aircraft", hintZh: "戰機、反潛直升機", hintEn: "Fighters, ASW helicopters" },
   uav: { zh: "無人機", en: "UAVs", hintZh: "偵察 / 攻擊 / 自殺無人機", hintEn: "Recon, strike, one-way attack UAVs" },
   missile_launcher: { zh: "飛彈車", en: "Missile launchers", hintZh: "機動飛彈車", hintEn: "Mobile missile launchers" },
+  ground_forces: { zh: "地面部隊", en: "Ground forces", hintZh: "陸軍砲兵、步兵", hintEn: "Army artillery, infantry" },
 };
 
 const TEXT = {

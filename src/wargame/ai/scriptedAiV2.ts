@@ -60,6 +60,10 @@ function roleOf(kind: UnitKind): Role {
     case "frigate":          return "escort";
     case "ammo_depot":       return "static";
     case "logistics_depot":  return "static";
+    // 陸軍：砲兵 / 步兵守在部署位置（defender：不主動前推，敵進入射程才打）；醫療單位不動
+    case "artillery":        return "defender";
+    case "infantry":         return "defender";
+    case "medical":          return "static";
   }
 }
 

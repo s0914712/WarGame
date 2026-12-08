@@ -282,7 +282,7 @@ export function ConsoleUnitInfo() {
               </div>
             );
           })}
-          {(unit.kind === "ammo_depot" || unit.kind === "logistics_depot") && (
+          {(unit.kind === "ammo_depot" || unit.kind === "logistics_depot" || unit.kind === "medical") && (
             <div style={{ margin: "4px -14px -12px" }}>
               <LogisticsSection unit={unit} locked={isPlanning} color={sideColor} />
             </div>

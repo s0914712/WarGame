@@ -12,6 +12,7 @@ import {
   basicLoad, depotParams, isAstServed, isFlstServed, sustainOf,
 } from "../../wargame/sim/depotLogistics";
 import { haversineKm } from "../../wargame/sim/geo";
+import { medicalParams, patientsOf } from "../../wargame/sim/medical";
 import { convoyStatusText } from "../../map/wargameConvoyLayer";
 import { StatusBar } from "../UnitEditorPanel";
 
@@ -116,6 +117,34 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
     );
   }
 
+  if (unit.kind === "medical") {
+    const p = medicalParams(unit);
+    const patients = patientsOf(state, unit);
+    const L = (zh: string, e: string) => (en ? e : zh);
+    return (
+      <div style={box} data-testid="logistics-medical">
+        <div style={head}>{L("地面醫療單位", "Ground medical unit")}</div>
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "stockMedical", label: "醫材庫存", labelEn: "Medical supplies", min: 0, max: 2000, step: 10, unit: L("份", "units"), value: p.stockMedical }} />
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "healPctPerHour", label: "回復速度（每小時 % HP）", labelEn: "Heal rate (% HP / hour)", min: 0, max: 50, step: 1, unit: "%", value: p.healPctPerHour }} />
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "supplyRadiusKm", label: "救護半徑", labelEn: "Treatment radius", min: 1, max: 30, step: 1, unit: "km", value: p.radiusKm }} />
+        <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.5, marginBottom: 8 }}>
+          {L("半徑內己方受損地面單位（含步兵 / 砲兵 / 飛彈車…）每小時回復上述百分比的 HP，每回復 1 HP 扣 1 份醫材；被擊毀的單位不能救回。",
+             "Damaged friendly ground units in the radius regain this % of max HP per hour; each HP costs 1 supply unit. Destroyed units cannot be revived.")}
+        </div>
+        <div style={{ fontSize: 15, color: "#cbd5e1", marginBottom: 6 }}>
+          {L(`治療中（${patients.length}）`, `Under treatment (${patients.length})`)}
+        </div>
+        {patients.length === 0
+          ? <div style={{ fontSize: 14, color: "#64748b" }}>{L("範圍內沒有傷患", "No casualties in range")}</div>
+          : patients.map((u) => (
+              <div key={u.id} style={row} data-testid="medical-patient">
+                {u.callsign}：HP {Math.floor(u.hpCurrent)}/{u.core.hpMax}
+              </div>
+            ))}
+      </div>
+    );
+  }
+
   if (isFlstServed(unit)) {
     const s = sustainOf(unit);
     const bl = basicLoad(unit);
@@ -142,6 +171,10 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
 export function logisticsSig(u: Unit): string {
   const st = scenarioStore.getState();
   if (u.kind === "ammo_depot") { const p = depotParams(u); return `a${Math.floor(p.stockHf2)}|${Math.floor(p.stockHf3)}|${Math.floor(p.stockMissiles)}`; }
+  if (u.kind === "medical") {
+    const pts = patientsOf(st, u).map((x) => `${x.id}:${Math.floor(x.hpCurrent)}`).join(",");
+    return `m${Math.floor(medicalParams(u).stockMedical)}|${pts}`;
+  }
   const rel = (st.convoys ?? []).filter((c) => c.depotId === u.id || c.targetId === u.id)
     .map((c) => `${c.truckNo}${c.phase}${c.position[0].toFixed(3)},${c.position[1].toFixed(3)}${Math.floor(((c.unloadDoneSimSec ?? 0) - st.simTimeSec) / 5)}`).join(";");
   if (u.kind === "logistics_depot") {
@@ -175,6 +208,17 @@ export function LogisticsChips({ unit }: { unit: Unit }) {
         <Chip k={en ? "HF-2" : "雄二庫存"} v={`${Math.floor(p.stockHf2)}`} color={c(p.stockHf2)} />
         <Chip k={en ? "HF-3" : "雄三庫存"} v={`${Math.floor(p.stockHf3)}`} color={c(p.stockHf3)} />
         {p.stockMissiles > 0 && <Chip k={en ? "Other msl" : "其他飛彈"} v={`${Math.floor(p.stockMissiles)}`} color="#fbbf24" />}
+      </>
+    );
+  }
+  if (unit.kind === "medical") {
+    const p = medicalParams(unit);
+    const n = patientsOf(state, unit).length;
+    return (
+      <>
+        <Chip k={en ? "Med supplies" : "醫材"} v={`${Math.floor(p.stockMedical)}`} color={p.stockMedical > 0 ? "#86efac" : "#f87171"} />
+        <Chip k={en ? "Heal" : "回復"} v={`${p.healPctPerHour}%/h`} color="#93c5fd" />
+        <Chip k={en ? "Patients" : "治療中"} v={`${n}`} color={n > 0 ? "#fde68a" : "#e2e8f0"} />
       </>
     );
   }

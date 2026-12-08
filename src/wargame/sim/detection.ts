@@ -24,6 +24,7 @@ import type {
 } from "../types";
 import { haversineKm, bearingDeg } from "./geo";
 import { UNIT_CATALOG } from "../catalog/units";
+import { getTerrainProbe } from "./terrain";
 import { radarHorizonKm, isTerrainOccluded } from "./los";
 import {
   sonarActiveDetects, sonarPassiveDetects, acousticsOf, isPeriscopeDepth,
@@ -172,9 +173,18 @@ export function computeDetection(
               if (d <= effRangeKm) {
                 let blocked = false;
                 if (occlusionEnabled && sDomain !== "subsurface" && uDomain !== "subsurface") {
-                  const sAlt = platformAltM(s);
-                  if (d > radarHorizonKm(sAlt, uAlt)) blocked = true;        // 超出雷達地平線
-                  else if (isTerrainOccluded(sPos, sAlt, uPos, uAlt)) blocked = true;  // 山脈遮蔽
+                  let sAlt = platformAltM(s);
+                  let tAlt = uAlt;
+                  // 地對地（步兵 / 砲兵 / 車輛互相看見）：兩端都站在地形上 → 視線高度以「地形海拔 + 桅高」計，
+                  // 否則粗略山脈模型會讓同一片高地上相距幾百公尺的地面單位互相看不到。
+                  // 地對海 / 地對空維持原算法（不改變既有場景平衡）。
+                  if (sDomain === "land" && uDomain === "land") {
+                    const probe = getTerrainProbe();
+                    sAlt += probe.elevationAt(sPos[0], sPos[1]);
+                    tAlt += probe.elevationAt(uPos[0], uPos[1]);
+                  }
+                  if (d > radarHorizonKm(sAlt, tAlt)) blocked = true;        // 超出雷達地平線
+                  else if (isTerrainOccluded(sPos, sAlt, uPos, tAlt)) blocked = true;  // 山脈遮蔽
                 }
                 if (!blocked) visualHit = true;                              // 雷達 → 識別
               }

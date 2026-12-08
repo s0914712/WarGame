@@ -12,6 +12,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import { depotParams } from "../wargame/sim/depotLogistics";
+import { medicalParams } from "../wargame/sim/medical";
 import { haversineKm } from "../wargame/sim/geo";
 import type { LngLat, SimulationState, SupplyConvoy } from "../wargame/types";
 import { langStore } from "../wargame/i18n/lang";
@@ -109,8 +110,9 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
   const pts: GeoJSON.Feature[] = [];
   const lns: GeoJSON.Feature[] = [];
   for (const u of Object.values(state.units)) {
-    if ((u.kind !== "ammo_depot" && u.kind !== "logistics_depot") || u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
-    const r = depotParams(u).radiusKm;
+    if ((u.kind !== "ammo_depot" && u.kind !== "logistics_depot" && u.kind !== "medical") || u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
+    // 醫療單位也畫救護半徑（會移動 → 跟著單位走）
+    const r = u.kind === "medical" ? medicalParams(u).radiusKm : depotParams(u).radiusKm;
     if (r <= 0) continue;
     lns.push({
       type: "Feature",

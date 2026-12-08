@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 25 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 28 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 陸軍砲兵 / 步兵 / 地面醫療單位）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 25 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` |
+| `UnitKind` | 28 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `artillery` / `infantry` / `medical` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -59,7 +59,7 @@
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
 ### `src/wargame/catalog/units.ts` — 單位目錄
-`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 25 種：
+`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 28 種：
 - `domain` / `iconShape` / `defaultAltitudeM`
 - `defaultCore` — 場景未指定就用這套
 - `defaultExtensions` — 放置 / 載入場景時預填的 extension（如 UAV 的 `endurance` 滯空時數、`commandRadiusKm` 作戰半徑）
@@ -103,7 +103,7 @@
 ### `src/wargame/symbology/` — NATO 符號
 | 檔 | 用途 |
 |---|---|
-| `sidc.ts` | 25 種 × 5 陣營 = 125 SIDC，iconNameOf() 對應 |
+| `sidc.ts` | 28 種 × 5 陣營 = 140 SIDC，iconNameOf() 對應 |
 | `loadSymbols.ts` | 啟動時用 milsymbol 產 SVG → Mapbox `addImage` |
 
 ### `src/wargame/search/` — 無人機搜索規劃（IAMSAR）
@@ -546,3 +546,20 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **選取**：點圖形（或點清單列）→ 屬性框：文字、顏色、字級 10–40、線寬 1–8、虛線、填色 0–60%（面狀圖形）、顯示 / 隱藏量測標籤；複製、刪除。拖曳圖形 = 移動（不拖動地圖）。
 - **快捷鍵**（面板開著、焦點不在輸入框）：Delete / Backspace 刪除選取、Ctrl+D 原地偏移複製、Ctrl+C / Ctrl+V 貼到游標處、Esc 取消選取 → 再按離開工具。Ctrl+Z 可復原移動 / 複製 / 貼上 / 刪除 / 改屬性 / 全部清除（undo 單層）。
 - 圖形存 localStorage（`wg-draw-v1:<scenarioId>`），新欄位 `text / fontSize / lineWidth / dashed / fillOpacity / showMeasure` 皆可省略（舊資料照讀）。
+
+### 8.12 陸軍砲兵 / 步兵 / 地面醫療單位
+
+Plan Mode →「地面單位」分頁新增三種（兩陣營皆可放；CSV 類型欄可寫 `砲兵 / 自走砲 / 步兵 / 陸戰隊 / 醫療 / 野戰醫院 / 救護站`）。
+
+| kind | 國軍 / 解放軍型號 | 主要數值 | 武器（`catalog/weapons.ts`） |
+|---|---|---|---|
+| `artillery` 陸軍砲兵 | M109A7 / M109A2 · PLZ-05 | 射程 30 km、速度 30 kn、偵測 8 km、HP 80 | `howitzer` 155mm 榴彈砲 ×40：對地 + 海面（近岸登陸艇），每 20 s 一發、每發 8% 目標 hpMax |
+| `infantry` 步兵 | 機步營 / 陸戰隊 · 合成營 | 速度 20 kn、偵測 5 km、HP 100 | `small_arms` 輕兵器 1.5 km ×20、`atgm` 反裝甲飛彈 4 km ×6（地 + 海）、`manpads` 肩射防空 5 km ×4（空） |
+| `medical` 地面醫療 | 野戰醫院 / 營救護站 · 野戰醫療所 | 速度 25 kn、偵測 3 km、HP 60、無武器 | — |
+
+- **砲彈剖面 `direct`**：新 `MissileProfile`，沒有任何攔截武器的 `interceptProfiles` 含它 → 砲彈 / 輕兵器 / 反裝甲 / 肩射都不會被 SAM、CIWS 攔。
+- **砲兵自身偵測短**：打遠距目標（例：18 km 外的登陸艦）要靠雷達車 / 無人機 / 友軍目獲（陣營共享偵測）。
+- **AI**：腳本 AI 把砲兵 / 步兵當 `defender`（守在部署位置、敵進入射程才打），醫療 `static`。攻擊優序新增類別 `ground_forces`（地面部隊），資產面板可調權重；反登陸範本給 4 分。
+- **醫療回復**（`src/wargame/sim/medical.ts` 純函式，engine 在 `runDepotLogistics` 之後呼叫）：每 60 模擬秒結算一次，半徑 `supplyRadiusKm`（預設 5 km）內同陣營、未擊毀、HP 未滿的**地面**單位（含醫療單位自己）每小時回復 `healPctPerHour`（預設 10%）× hpMax，每回復 1 HP 扣 1 份 `stockMedical`（預設 500，0 即停）。被擊毀的單位救不回。
+- **UI**：選取醫療單位 → 控制台 chip（醫材 / 回復 / 治療中）；「調整單位屬性（沙盒）」可拉醫材庫存 / 回復速度 / 救護半徑、看治療中名單；地圖畫救護半徑虛線圈（跟著單位移動）。單位 CSV 的「後勤」欄可寫 `醫材 800；回復 20%；半徑 8km`。
+- **地對地視線**（`sim/detection.ts`）：粗略中央山脈模型讓北部大片陸地被當成數百公尺高地，原本兩個相距幾百公尺的地面單位會互相「被山擋住」。現在**雙方都是地面單位**時，視線兩端以「地形海拔 + 桅高」計；地對海 / 地對空維持原算法。已驗證分支研究 A / B / C 抽樣局結果與預先計算檔逐字相同（不必重跑）。

@@ -886,6 +886,105 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       truckCount: 4, supplyRadiusKm: 60, resupplyThresholdPct: 70,
     },
   },
+
+  // 陸軍砲兵：155mm 自走砲（M109A7 / PLZ-05）。公開資料：射程 ~30 km（增程彈 ~40 km）、
+  // 公路速度 ~56 km/h。榴彈砲對地 + 近岸登陸艇（direct 剖面，任何防空都不攔）。
+  // 自身偵測很短（靠前進觀測 / 友軍目獲），一個單位代表一個砲兵連。
+  artillery: {
+    kind: "artillery",
+    displayName: "陸軍砲兵",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: {
+      rangeKm: 30,
+      speedKnots: 30,
+      movementRangeKm: 350,
+      detectionRangeKm: 8,
+      hpMax: 80,
+    },
+    uiRanges: {
+      rangeKm:          { min: 5,  max: 70,   step: 1,  unit: "km" },
+      speedKnots:       { min: 0,  max: 40,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 50, max: 800,  step: 10, unit: "km" },
+      detectionRangeKm: { min: 0,  max: 30,   step: 1,  unit: "km" },
+      hpMax:            { min: 20, max: 300,  step: 10, unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["sea", "subsurface"],
+      defaultPlanTimeLimitSec: 3600,
+    },
+    defaultAmmoMax: 40,
+    defaultLoadout: [
+      { weaponId: "howitzer", ammoMax: 40, rangeKm: "core" },
+    ],
+  },
+
+  // 步兵（機步連 / 陸戰隊連）：輕兵器 1.5 km、反裝甲飛彈 4 km（也能打搶灘登陸艇）、
+  // 肩射防空 5 km（低空機 / 直升機 / 無人機）。速度以車載機動計。
+  infantry: {
+    kind: "infantry",
+    displayName: "步兵",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: {
+      rangeKm: 4,
+      speedKnots: 20,
+      movementRangeKm: 300,
+      detectionRangeKm: 5,
+      hpMax: 100,
+    },
+    uiRanges: {
+      rangeKm:          { min: 1,  max: 10,   step: 0.5, unit: "km" },
+      speedKnots:       { min: 0,  max: 35,   step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 20, max: 600,  step: 10,  unit: "km" },
+      detectionRangeKm: { min: 0,  max: 20,   step: 1,   unit: "km" },
+      hpMax:            { min: 20, max: 300,  step: 10,  unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["sea", "subsurface"],
+      defaultPlanTimeLimitSec: 3600,
+    },
+    defaultAmmoMax: 30,
+    defaultLoadout: [
+      { weaponId: "small_arms", ammoMax: 20 },
+      { weaponId: "atgm", ammoMax: 6 },
+      { weaponId: "manpads", ammoMax: 4 },
+    ],
+  },
+
+  // 地面醫療單位（野戰醫院 / 營救護站）：無武器。半徑 supplyRadiusKm 內、同陣營、未被擊毀的
+  // 地面單位每小時回復 healPctPerHour % 的 hpMax，每回復 1 HP 扣 1 份醫材 stockMedical。見 sim/medical.ts。
+  medical: {
+    kind: "medical",
+    displayName: "地面醫療單位",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: {
+      rangeKm: 0,
+      speedKnots: 25,
+      movementRangeKm: 300,
+      detectionRangeKm: 3,
+      hpMax: 60,
+    },
+    uiRanges: {
+      rangeKm:          { min: 0,  max: 0,    step: 1,  unit: "km" },
+      speedKnots:       { min: 0,  max: 40,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 0,  max: 600,  step: 10, unit: "km" },
+      detectionRangeKm: { min: 0,  max: 20,   step: 1,  unit: "km" },
+      hpMax:            { min: 20, max: 300,  step: 10, unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["sea", "subsurface"],
+      defaultPlanTimeLimitSec: 3600,
+    },
+    defaultAmmoMax: 0,
+    defaultExtensions: {
+      supplyRadiusKm: 5, healPctPerHour: 10, stockMedical: 500,
+    },
+  },
 };
 
 /** 內建數值快照（套用資產表覆寫前）— assets:import 用來算差異 */
@@ -937,4 +1036,7 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   frigate: "Frigate",
   ammo_depot: "AST Ammo Supply Point",
   logistics_depot: "FLST Logistics Point",
+  artillery: "Army Artillery",
+  infantry: "Infantry",
+  medical: "Ground Medical Unit",
 };

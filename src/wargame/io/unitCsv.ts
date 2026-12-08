@@ -181,6 +181,9 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   火箭: "mlrs", 火箭砲: "mlrs", 多管火箭: "mlrs", 火箭炮: "mlrs",
   ast: "ammo_depot", 彈藥補給點: "ammo_depot", 彈藥點: "ammo_depot", 彈藥庫: "ammo_depot",
   flst: "logistics_depot", 後勤整補點: "logistics_depot", 整補點: "logistics_depot", 後勤點: "logistics_depot",
+  砲兵: "artillery", 炮兵: "artillery", 陸軍砲兵: "artillery", 自走砲: "artillery", 榴彈砲: "artillery", artillery: "artillery", howitzer: "artillery",
+  步兵: "infantry", 機步: "infantry", 陸戰隊: "infantry", infantry: "infantry",
+  醫療: "medical", 醫療單位: "medical", 地面醫療: "medical", 野戰醫院: "medical", 救護站: "medical", medical: "medical",
 };
 /** 該陣營沒有此類型時的替代類型 */
 const KIND_FALLBACK: Partial<Record<UnitKind, UnitKind>> = { frigate: "ship_surface" };
@@ -317,6 +320,11 @@ const LOGI_FIELDS: Partial<Record<UnitKind, LogiField[]>> = {
     { key: "truckCount", zh: "補給車", aliases: ["卡車", "trucks", "truckcount"], min: 1, max: 12 },
     { key: "supplyRadiusKm", zh: "半徑", aliases: ["服務半徑", "radius", "supplyradiuskm"], min: 5, max: 200, unit: "km" },
     { key: "resupplyThresholdPct", zh: "門檻", aliases: ["派車門檻", "threshold", "resupplythresholdpct"], min: 10, max: 100, unit: "%" },
+  ],
+  medical: [
+    { key: "stockMedical", zh: "醫材", aliases: ["醫材庫存", "medical", "stockmedical"], min: 0, max: 2000 },
+    { key: "healPctPerHour", zh: "回復", aliases: ["回復速度", "heal", "healpctperhour"], min: 0, max: 50, unit: "%" },
+    { key: "supplyRadiusKm", zh: "半徑", aliases: ["救護半徑", "radius", "supplyradiuskm"], min: 1, max: 30, unit: "km" },
   ],
 };
 

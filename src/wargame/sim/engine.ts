@@ -20,6 +20,7 @@ import { COMBAT_RULES_V1 } from "./rules/v1";
 import { checkVictory } from "./victory";
 import { runReplenishment } from "./replenishment";
 import { runDepotLogistics } from "./depotLogistics";
+import { runMedical } from "./medical";
 import { applySchedule } from "./schedule";
 import { runRtb } from "./rtb";
 import { deriveSonarEnv } from "./acousticEnvironment";
@@ -100,7 +101,8 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
 
   // 6. 補給（RAS / 機場補給範圍內回油 + 補彈）
   // 6b. 地面後勤點：AST 裝填飛彈 / FLST 派補給車整補（糧食 / 輕彈藥 / 油料）
-  const afterReplen = runDepotLogistics(runReplenishment(afterCombat, dtSec), dtSec);
+  // 6c. 地面醫療單位：半徑內己方地面單位回復 HP（扣醫材）
+  const afterReplen = runMedical(runDepotLogistics(runReplenishment(afterCombat, dtSec), dtSec), dtSec);
 
   // 7. 勝負判定
   const victory = checkVictory(

@@ -26,7 +26,7 @@ export type SideId = "blue" | "red" | "neutral" | "us" | "japan";
 export type CommandId = string;
 export type LngLat = [number, number];
 
-// ── v4 catalog（25 種） ──────────────────────────────────
+// ── v4 catalog（28 種） ──────────────────────────────────
 export type UnitKind =
   | "missile_launcher" // 機動飛彈車（射程 70 浬 ≈ 129.6 km）
   | "drone"            // 無人機（偵察 / 攻擊）
@@ -52,7 +52,10 @@ export type UnitKind =
   | "mlrs"             // 多管火箭 / 戰術彈道飛彈車（HIMARS / 雷霆-2000 / PHL-16）
   | "frigate"          // 護衛艦 / 巡防艦（解放軍 054A 江凱 II）
   | "ammo_depot"       // AST 彈藥補給點：固定點，範圍內地面飛彈單位補飛彈（扣庫存 stockMissiles）
-  | "logistics_depot"; // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
+  | "logistics_depot"  // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
+  | "artillery"        // 陸軍砲兵：155mm 自走砲（M109A7 / PLZ-05），對地 + 近岸登陸艇
+  | "infantry"         // 步兵（機步連 / 陸戰隊）：輕兵器 + 反裝甲飛彈 + 肩射防空
+  | "medical";         // 地面醫療單位（野戰醫院 / 救護站）：半徑內己方地面單位回復 HP
 export type Domain = "land" | "air" | "sea" | "subsurface";
 
 export interface UnitCatalogEntry {
@@ -136,7 +139,9 @@ export type ExtensionKey =
   | "truckCount"           // FLST 補給車數
   | "supplyRadiusKm"       // AST 裝填半徑 / FLST 派車服務半徑（km）
   | "resupplyThresholdPct" // FLST 派車門檻：任一項低於此百分比就派車（%）
-  | "provisionDays";       // 糧秣基本攜行天數（滿載可吃幾天；省略 = 地面 3 / 海上 30，空中不計）
+  | "provisionDays"        // 糧秣基本攜行天數（滿載可吃幾天；省略 = 地面 3 / 海上 30，空中不計）
+  | "healPctPerHour"       // 醫療單位：每小時回復對象 hpMax 的百分比（%）
+  | "stockMedical";        // 醫療單位：醫材庫存（每回復 1 HP 用 1 份；0 即停）
 
 export type ExtensionAttributes = Partial<Record<ExtensionKey, number | string>>;
 
@@ -520,7 +525,7 @@ export interface AcousticEnvironment {
  *   - ballistic：彈道，只有長程 SAM（愛國者）攔得到
  *   - pop_up   ：末端拉高俯衝
  */
-export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up";
+export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct"; // direct = 砲彈 / 直射，任何防空都不攔
 /** 飛彈角色：attack = 攻擊彈打單位；interceptor = 攔截彈打來襲飛彈 */
 export type MissileRole = "attack" | "interceptor";
 

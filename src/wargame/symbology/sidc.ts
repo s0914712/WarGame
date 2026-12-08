@@ -99,6 +99,15 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // FLST 後勤整補點 — Ground Unit, Combat Service Support, Supply (all classes)
   logistics_depot: { dimension: "G", functionId: "USS---" },
+
+  // 陸軍砲兵 — Ground Unit, Combat, Field Artillery, Self-propelled
+  artillery: { dimension: "G", functionId: "UCFHE-" },
+
+  // 步兵 — Ground Unit, Combat, Infantry
+  infantry: { dimension: "G", functionId: "UCI---" },
+
+  // 地面醫療 — Ground Unit, Combat Service Support, Medical
+  medical: { dimension: "G", functionId: "USM---" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -118,6 +127,7 @@ const ALL_KINDS: UnitKind[] = [
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
   "frigate", "ammo_depot", "logistics_depot",
+  "artillery", "infantry", "medical",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];
