@@ -483,7 +483,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
 
-主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
+網址 `?mode=study`（首頁主選單已不列入口）。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
 
 - **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce, islandDamage })`。三分支國軍總兵力相同，只差增援位置。
   - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
