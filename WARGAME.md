@@ -483,7 +483,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
 
-主選單「戰術分支研究」或網址 `?mode=study`。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
+網址 `?mode=study`（首頁主選單已不列入口）。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
 
 - **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce, islandDamage })`。三分支國軍總兵力相同，只差增援位置。
   - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
@@ -548,3 +548,15 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 匯入 / 匯出 | 每個圖層可匯出 GeoJSON（圓 / 扇形 / 矩形展開成多邊形，`properties.wg` 另存原始參數 → 再匯入完整還原；`stroke` / `fill` 顏色給其他 GIS 用）。匯入任何 GeoJSON 成新圖層：線 → 線段、面 → 多邊形（只取外環），點略過 |
 | 儲存 | localStorage `wg-draw-v2:<scenarioId>` = `{ layers, shapes, active }`；舊版 `wg-draw-v1`（純圖形陣列）第一次讀取時自動搬進預設圖層 |
 | 語言 | 圖形清單與地圖標籤跟介面語言（`langStore`）切換；預設圖層名稱存空字串、顯示時依語言給名 |
+
+### 8.10 火力分配（武器—目標配對）+ 接戰線
+
+頂部列「火力」（行動版：設定 → 火力）開啟面板（`src/components/wargame/FirePanel.tsx`）。全部在瀏覽器內計算，不需網路 —— 離線單檔版可用。
+
+| 項目 | 內容 |
+|---|---|
+| 引擎 | `src/wargame/sim/weaponTarget.ts` 純函式：`buildWtaContext(state, side)` 列出本方射手（有攻擊武器且有彈）× 可接戰目標（敵方、≥ 已分類、非僅方位），每對算出武器 / 距離 / 射程 / Pk / 是否在射程內（規則同 `combat.ts` 選武器：目標域、彈藥、下潛潛艦只用魚雷）；`autoAssign(ctx, { inRangeOnly, pkGoal, maxPerTarget })` 自動排定 |
+| 排定規則 | 依資產頁攻擊優序（`Side.targetPriority`；未設定 = 全部同分 → 就近）：目標分數高→低、同分取近者；第一輪每目標一個最合適射手（射程內 > Pk 高 > 距離近，射程內可打目標越多的萬用射手略扣分 → 專用射手先用）；第二輪空閒射手補給高優序目標，直到累積 Pk ≥ 目標值（預設 90%）或每目標 3 個射手；0 分類別不排；依攻擊方覆寫為 0 的射手也不排給該類 |
+| 手動調整 | 每列兩個下拉：換目標（只列該射手打得到的）/ 換射手（已派給別列的射手 → 移過來，一個射手同時只能鎖一個目標）；新增配對、移除、清空、重新自動排定；面板滑過某列 → 地圖黃色虛線預覽 |
+| 核准 | 「核准開火」→ 每一對下 `engage` 指令（`net/commandBus` 單機直接入列、多人送房主），之後由 `combat.ts` 照常選武器 / 開火；地圖畫橘色接戰線（`src/map/wargameFireLayer.ts`：射手 → 目標實線 + 沿線方向箭頭 + 武器 · 距離），跟著單位移動，目標摧毀 / 射手改打別的 / 「撤銷接戰」後消失 |
+| 狀態 | `src/wargame/editor/firePlanStore.ts`：草稿配對（未手動改過時，目標 / 射手 / 優序變了自動重排）、已核准配對、滑過預覽；換場景清空。觀點陣營只看己方配對與接戰線 |

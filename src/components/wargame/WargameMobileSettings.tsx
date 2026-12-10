@@ -12,6 +12,7 @@ import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
+import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { PovSwitcher } from "../PovSwitcher";
 import { ReplayPanel } from "../ReplayPanel";
 import { uiStore } from "../../wargame/uiStore";
@@ -45,12 +46,17 @@ export function WargameMobileSettings({
         <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
       </Section>
 
-      <Section label={L("行程表 / 彈藥", "Schedule / ammo")}>
+      <Section label={L("行程表 / 彈藥 / 火力", "Schedule / ammo / fire")}>
         <ScheduleCsvButton />
         <button type="button" className="wg-btn" data-testid="mobile-ammo-stats" onClick={() => ammoStatsStore.setOpen(true)}
           style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(245, 158, 11, 0.45)",
             background: "rgba(245, 158, 11, 0.12)", color: "#fde68a", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
           {L("後勤：單位總表 / 飛彈彈藥統計", "Logistics: unit roster / missile ammo stats")}
+        </button>
+        <button type="button" className="wg-btn" data-testid="mobile-fire" onClick={() => firePlanStore.setOpen(true)}
+          style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(239, 68, 68, 0.45)",
+            background: "rgba(239, 68, 68, 0.12)", color: "#fecaca", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+          {L("火力：武器—目標配對", "Fire plan: weapon–target pairing")}
         </button>
       </Section>
 

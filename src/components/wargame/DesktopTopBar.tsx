@@ -7,8 +7,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { Package,
   Menu, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
-  Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair,
+  Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair, Target,
 } from "lucide-react";
+import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { hexStore } from "../../wargame/hex/hexStore";
 import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
@@ -65,6 +66,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   const rulerActive = rulerOn || drawOpen;
   const assetOpen = useSyncExternalStore(assetPanelStore.subscribe, getAssetOpen, getAssetOpen);
   const ammoOpen = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.isOpen, ammoStatsStore.isOpen);
+  const fireOpen = useSyncExternalStore(firePlanStore.subscribe, firePlanStore.isOpen, firePlanStore.isOpen);
   const width = useWindowWidth();
   // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
   // 門檻依實測：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 1900 px，
@@ -82,6 +84,8 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
         borderBottom: "1px solid rgba(96, 165, 250, 0.35)",
         boxShadow: "0 6px 20px rgba(0, 0, 0, 0.4)",
         color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
+        // 窄螢幕縮小按鈕左右內距（BarButton 讀這個變數）—— 1280 px 時才放得下全部按鈕
+        ["--wg-bar-pad" as string]: narrow ? "7px" : "10px",
       }}>
         <WargameClockHUD embedded hidePausedBadge={tight} />
         <Divider />
@@ -116,8 +120,13 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
         </BarButton>
         <BarButton accent="#f59e0b" active={ammoOpen} testId="topbar-ammo"
           title={lang === "en" ? "Logistics — unit roster (ammo / provisions / fuel / schedule / flags) and missile ammo stats" : "後勤：單位總表（彈藥 / 糧秣 / 油料 / 行程 / 旗子）與飛彈彈藥統計"}
-          onClick={() => ammoStatsStore.toggle()}>
+          onClick={() => { if (!ammoOpen) firePlanStore.setOpen(false); ammoStatsStore.toggle(); }}>
           <Package size={15} />{!iconOnly && (lang === "en" ? " Logistics" : " 後勤")}
+        </BarButton>
+        <BarButton accent="#ef4444" active={fireOpen} testId="topbar-fire"
+          title={lang === "en" ? "Fire plan — weapon–target pairing by asset priority; approve to draw engagement lines" : "火力：武器—目標配對（依資產優序自動排定，可下拉切換，核准後畫出接戰線）"}
+          onClick={() => firePlanStore.toggle()}>
+          <Target size={15} />{!iconOnly && (lang === "en" ? " Fire" : " 火力")}
         </BarButton>
         <GrayzoneBarButton iconOnly={iconOnly} renderButton={({ active, onClick, title, children }) => (
           <BarButton accent="#22d3ee" active={active} onClick={onClick} title={title} testId="topbar-grayzone">
@@ -278,7 +287,7 @@ function BarButton({ children, onClick, title, active = false, accent = "#3b82f6
 }) {
   return (
     <button onClick={disabled ? undefined : onClick} title={title} className="wg-btn" disabled={disabled} data-testid={testId} style={{
-      height: 36, padding: "0 10px", borderRadius: 6, flexShrink: 0,
+      height: 36, padding: "0 var(--wg-bar-pad, 10px)", borderRadius: 6, flexShrink: 0,
       display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap",
       border: `1px solid ${active ? accent : "rgba(148, 163, 184, 0.3)"}`,
       background: active ? `${accent}40` : "rgba(30, 41, 59, 0.6)",

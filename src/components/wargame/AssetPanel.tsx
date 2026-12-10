@@ -61,7 +61,7 @@ export const assetPanelStore = {
 /** 面板寬度（尺規控制列據此讓位） */
 export const ASSET_PANEL_WIDTH = 400;
 
-const CAT_TEXT: Record<TargetCategory, { zh: string; en: string; hintZh: string; hintEn: string }> = {
+export const CAT_TEXT: Record<TargetCategory, { zh: string; en: string; hintZh: string; hintEn: string }> = {
   amphibious: { zh: "登陸 / 兩棲", en: "Amphibious", hintZh: "登陸艦", hintEn: "Landing ships" },
   air_defense: { zh: "防空", en: "Air defence", hintZh: "中程 SAM、愛國者", hintEn: "SAM, Patriot" },
   sensor: { zh: "雷達 / 感測", en: "Radar / sensors", hintZh: "雷達站、機動雷達車", hintEn: "Radar sites, mobile radars" },
