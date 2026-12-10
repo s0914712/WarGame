@@ -25,6 +25,7 @@ import { LandingScreen } from "./components/LandingScreen";
 import { PlayerRosterHUD } from "./components/PlayerRosterHUD";
 import { uiStore } from "./wargame/uiStore";
 import { attachWargameCombatLayer } from "./map/wargameCombatLayer";
+import { attachWargameFireLayer } from "./map/wargameFireLayer";
 import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { attachWargameHexLayer } from "./map/wargameHexLayer";
@@ -41,6 +42,7 @@ import { attachWargameConvoyLayer } from "./map/wargameConvoyLayer";
 import { attachWargameScheduleLayer } from "./map/wargameScheduleLayer";
 import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
 import { AmmoStatsPanel } from "./components/wargame/AmmoStatsPanel";
+import { FirePanel } from "./components/wargame/FirePanel";
 import { unitMenuStore } from "./wargame/editor/unitMenuStore";
 import { netStore } from "./wargame/net/netStore";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
@@ -290,6 +292,7 @@ export default function WargameApp() {
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）
       attachWargameBearingLayer(map),
+      attachWargameFireLayer(map),   // 火力分配：已核准的接戰線（射手 → 目標）
       attachWargameCombatLayer(map),
       attachWargameCommandPingLayer(map),   // 右鍵 / 指令卡下令 → 攻擊準星 / 移動標記
       attachWargameFxLayer(map),    // 最上：浮動戰鬥文字 / 來襲警示環
@@ -571,6 +574,7 @@ export default function WargameApp() {
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
       <UnitContextMenu />
       <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
+      <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
       {!demoMode && !llmOpen && (
         <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />
