@@ -8,9 +8,11 @@ import { netStore } from "../wargame/net/netStore";
 import { roomSession } from "../wargame/net/session";
 import { uiStore } from "../wargame/uiStore";
 import { SIDE_COLORS } from "../wargame/symbology/sideColors";
+import { useLang } from "../wargame/i18n/lang";
 
 export function PlayerRosterHUD({ isMobile = false, top }: { isMobile?: boolean; top?: number }) {
   const net = useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
+  const en = useLang() === "en";
   if (net.role === "off" || !net.room || net.room.status === "lobby") return null;
 
   const hostId = net.room.host_user_id;
@@ -32,20 +34,20 @@ export function PlayerRosterHUD({ isMobile = false, top }: { isMobile?: boolean;
       minWidth: isMobile ? 0 : 200,
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-        <span style={{ color: "#94a3b8" }}>房間</span>
+        <span style={{ color: "#94a3b8" }}>{en ? "Room" : "房間"}</span>
         <code style={{ color: "#fbbf24", fontWeight: 700, letterSpacing: 2 }}>{net.room.code}</code>
         <span style={{ color: "#64748b", fontSize: 12 }}>
-          {net.role === "host" ? "房主" : net.mySideId ? "玩家" : "觀戰"}
+          {net.role === "host" ? (en ? "Host" : "房主") : net.mySideId ? (en ? "Player" : "玩家") : (en ? "Spectator" : "觀戰")}
         </span>
         <button
-          title="離開房間，回主選單"
+          title={en ? "Leave the room and return to the main menu" : "離開房間，回主選單"}
           onClick={() => { void roomSession.leaveRoom(); uiStore.setLandingOpen(true); }}
           style={{ marginLeft: "auto", background: "none", border: "none", color: "#94a3b8", cursor: "pointer", padding: 2 }}
         ><LogOut size={14} /></button>
       </div>
       {hostDown && (
         <div style={{ color: "#fca5a5", display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-          <WifiOff size={14} /> 房主離線，等待重新連線…
+          <WifiOff size={14} /> {en ? "Host offline, waiting to reconnect…" : "房主離線，等待重新連線…"}
         </div>
       )}
       {net.players.map((p) => {
@@ -57,7 +59,7 @@ export function PlayerRosterHUD({ isMobile = false, top }: { isMobile?: boolean;
             <span style={{ width: 8, height: 8, borderRadius: 2, background: c }} />
             <span style={{ fontWeight: p.user_id === net.myUserId ? 700 : 400 }}>{p.display_name}</span>
             {p.user_id === hostId && <Crown size={12} color="#fbbf24" />}
-            <span style={{ color: "#64748b", marginLeft: "auto", fontSize: 12 }}>{p.side_id ?? "觀戰"}</span>
+            <span style={{ color: "#64748b", marginLeft: "auto", fontSize: 12 }}>{p.side_id ?? (en ? "Spectator" : "觀戰")}</span>
           </div>
         );
       })}

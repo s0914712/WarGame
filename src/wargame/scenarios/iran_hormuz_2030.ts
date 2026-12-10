@@ -23,16 +23,16 @@ import { UNIT_CATALOG } from "../catalog/units";
 import { SIDE_COLORS } from "../symbology/sideColors";
 
 const SIDES: Side[] = [
-  { id: "blue",    displayName: "中華民國國軍（無參與）",
+  { id: "blue",    displayName: "中華民國國軍（無參與）", displayNameEn: "ROC Armed Forces (not involved)",
     colorPrimary: SIDE_COLORS.blue.primary, colorSecondary: SIDE_COLORS.blue.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: [] },
-  { id: "us",      displayName: "美國海軍 第五艦隊",
+  { id: "us",      displayName: "美國海軍 第五艦隊", displayNameEn: "US Navy 5th Fleet",
     colorPrimary: SIDE_COLORS.us.primary, colorSecondary: SIDE_COLORS.us.secondary,
     isPlayer: true, ownership: "human", isHostileTo: ["red"] },
-  { id: "red",     displayName: "伊朗 IRGC + IRIN",
+  { id: "red",     displayName: "伊朗 IRGC + IRIN", displayNameEn: "Iran IRGC + IRIN",
     colorPrimary: SIDE_COLORS.red.primary, colorSecondary: SIDE_COLORS.red.secondary,
     isPlayer: true, ownership: "human", isHostileTo: ["us"] },
-  { id: "neutral", displayName: "民用 商船",
+  { id: "neutral", displayName: "民用 商船", displayNameEn: "Civilian merchant shipping",
     colorPrimary: SIDE_COLORS.neutral.primary, colorSecondary: SIDE_COLORS.neutral.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: [] },
 ];
@@ -202,7 +202,7 @@ const NEUTRAL_UNITS: Unit[] = [
 
 export const IRAN_HORMUZ_2030: Scenario = {
   id: "iran_hormuz_2030",
-  displayName: "荷莫茲海峽危機 2030 · Iran vs USN",
+  displayName: "荷莫茲海峽危機 2030 · Iran vs USN", displayNameEn: "Strait of Hormuz Crisis 2030 · Iran vs USN",
   briefing: {
     zh: `H 時：伊朗對美國第五艦隊發動不對稱攻勢，試圖封鎖荷莫茲海峽（全球 ~20% 原油運輸）。
 
@@ -239,11 +239,11 @@ Victory conditions:
   victoryConditions: [
     // 伊朗封鎖海峽 hold 20 分 = 紅勝
     { kind: "hold_area", centerLngLat: [56.40, 26.40], radiusKm: 30, sideId: "red", forSec: 1200,
-      label: "伊朗封鎖荷莫茲核心區（hold 20 分）" },
+      label: "伊朗封鎖荷莫茲核心區（hold 20 分）", labelEn: "Iran blockades the Hormuz core zone (hold 20 min)" },
     // 美方殲滅紅方 = 藍勝
     { kind: "eliminate_side", targetSideId: "red", sideId: "us",
-      label: "美方殲滅伊朗全部兵力" },
+      label: "美方殲滅伊朗全部兵力", labelEn: "US eliminates all Iranian forces" },
     // 時限結束 fallback
-    { kind: "time_limit", label: "90 分時限 — 比殘存戰力" },
+    { kind: "time_limit", label: "90 分時限 — 比殘存戰力", labelEn: "90-min time limit — compare remaining strength" },
   ],
 };

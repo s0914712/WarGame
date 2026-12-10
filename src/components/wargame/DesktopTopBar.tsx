@@ -31,6 +31,7 @@ import { rulerStore } from "../../map/rulerTool";
 import { drawStore } from "../../map/drawTool";
 import { assetPanelStore } from "./AssetPanel";
 import { GrayzoneBarButton } from "./GrayzonePanel";
+import { sideName } from "../../wargame/i18n/names";
 
 export const TOP_BAR_HEIGHT = 56;
 
@@ -90,7 +91,9 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           active={fow}
           accent="#22c55e"
           disabled={fowLocked}
-          title={fowLocked ? "多人對戰中玩家強制 FoW" : fow ? "FoW 開：敵方未偵測 = 不顯示" : "FoW 關：敵方淡化顯示（除錯）"}
+          title={lang === "en"
+            ? (fowLocked ? "FoW is forced for players in multiplayer" : fow ? "FoW on: undetected enemies are hidden" : "FoW off: enemies shown faded (debug)")
+            : (fowLocked ? "多人對戰中玩家強制 FoW" : fow ? "FoW 開：敵方未偵測 = 不顯示" : "FoW 關：敵方淡化顯示（除錯）")}
           onClick={() => scenarioStore.setFogOfWar(!fow)}
         >
           {fow ? <EyeOff size={15} /> : <Eye size={15} />}{!iconOnly && " FoW"}
@@ -99,9 +102,9 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           <Languages size={15} />{lang === "zh" ? " 中" : " EN"}
         </BarButton>
         <BarButton accent="#facc15" active={searchOpen} testId="topbar-search"
-          title="搜索規劃器（掃區時間 / POD / 建議架數與搜索圖形）"
+          title={lang === "en" ? "Search planner (sweep time / POD / suggested UAV count and pattern)" : "搜索規劃器（掃區時間 / POD / 建議架數與搜索圖形）"}
           onClick={() => searchPlannerStore.setOpen(!searchOpen)}>
-          <Radar size={15} />{!iconOnly && " 搜索"}
+          <Radar size={15} />{!iconOnly && (lang === "en" ? " Search" : " 搜索")}
         </BarButton>
         <BarButton accent="#f97316" active={assetOpen}
           title={lang === "en" ? "Assets — target priority per category, recon plan" : "資產：各類目標攻擊優序、偵察計畫"}
@@ -123,7 +126,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           onClick={() => { if (rulerActive) { rulerStore.setActive(false); drawStore.setOpen(false); } else rulerStore.setActive(true); }}>
           <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler" : " 尺規")}
         </BarButton>
-        <BarButton accent="#3b82f6" active title="LLM 介接（狀態匯出 / 指令匯入 / AI 對手）" onClick={onOpenLlm}>
+        <BarButton accent="#3b82f6" active title={lang === "en" ? "LLM bridge (state export / command import / AI opponent)" : "LLM 介接（狀態匯出 / 指令匯入 / AI 對手）"} onClick={onOpenLlm}>
           <Bot size={15} />{!iconOnly && " LLM"}
         </BarButton>
         <MainMenu
@@ -140,6 +143,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
 
 // ── 視角選擇（多人陣營玩家鎖定己方） ──
 function PovSelect() {
+  const en = useLang() === "en";
   const view = useSyncExternalStore(viewStore.subscribe, viewStore.getActiveView, viewStore.getActiveView);
   const net = useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
   useSyncExternalStore(scenarioStore.subscribe, getSidesSig, getSidesSig);
@@ -147,7 +151,7 @@ function PovSelect() {
   const locked = net.role !== "off" && !!net.mySideId;
   const color = view === "spectator" ? "#94a3b8" : sides.find((s) => s.id === view)?.colorPrimary ?? "#94a3b8";
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#94a3b8", minWidth: 0, flexShrink: 1 }} title="視角（POV）">
+    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#94a3b8", minWidth: 0, flexShrink: 1 }} title={en ? "Point of view (POV)" : "視角（POV）"}>
       <span style={{ width: 10, height: 10, borderRadius: "50%", background: color, boxShadow: `0 0 6px ${color}` }} />
       <select
         value={view}
@@ -160,8 +164,8 @@ function PovSelect() {
           fontFamily: "inherit",
         }}
       >
-        {sides.map((s) => <option key={s.id} value={s.id}>{s.displayName}</option>)}
-        <option value="spectator">全局觀察</option>
+        {sides.map((s) => <option key={s.id} value={s.id}>{sideName(s, en)}</option>)}
+        <option value="spectator">{en ? "Spectator" : "全局觀察"}</option>
       </select>
     </label>
   );
@@ -171,10 +175,13 @@ function getSidesSig() { return scenarioStore.getState().scenario.sides.map((s) 
 
 // ── 六角格開關 ──
 function HexButton() {
+  const en = useLang() === "en";
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
   const on = hexStore.isVisible();
   return (
-    <BarButton active={on} accent="#a78bfa" title={on ? "關閉六角格 / 勢力範圍" : "六角格 / 勢力範圍（每格 ≈ 100 km²）"}
+    <BarButton active={on} accent="#a78bfa" title={en
+      ? (on ? "Hide hex grid / zones of control" : "Hex grid / zones of control (each hex ≈ 100 km²)")
+      : (on ? "關閉六角格 / 勢力範圍" : "六角格 / 勢力範圍（每格 ≈ 100 km²）")}
       onClick={() => hexStore.setVisible(!on)}>
       <Hexagon size={15} />
     </BarButton>
@@ -187,6 +194,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
   onOpenBriefing: () => void; onOpenCheat: () => void; multiplayer: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const en = useLang() === "en";
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -201,7 +209,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
 
   return (
     <div ref={ref} style={{ position: "relative", flexShrink: 0 }}>
-      <BarButton active={open} title="選單" onClick={() => setOpen((o) => !o)}>
+      <BarButton active={open} title={en ? "Menu" : "選單"} onClick={() => setOpen((o) => !o)}>
         <Menu size={16} />
       </BarButton>
       {open && (
@@ -212,7 +220,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           boxShadow: "0 12px 32px rgba(0,0,0,0.55)",
           display: "flex", flexDirection: "column", gap: 2,
         }}>
-          <MenuLabel icon={<MapIcon size={13} />}>底圖</MenuLabel>
+          <MenuLabel icon={<MapIcon size={13} />}>{en ? "Basemap" : "底圖"}</MenuLabel>
           <div style={{ padding: "2px 6px 8px" }}>
             <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
             <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
@@ -220,19 +228,19 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <div style={{ padding: "0 6px 8px" }}><ScheduleCsvButton onDone={() => setOpen(false)} /></div>
           {!multiplayer && (
             <>
-              <MenuLabel icon={<Film size={13} />}>錄製 / 回放</MenuLabel>
+              <MenuLabel icon={<Film size={13} />}>{en ? "Record / Replay" : "錄製 / 回放"}</MenuLabel>
               <div style={{ padding: "2px 6px 8px" }}><ReplayPanel embedded /></div>
               <MenuItem icon={<ClipboardList size={16} />} onClick={act(() => editorStore.enterPlaceMode())}>
-                Plan Mode（放置單位）
+                {en ? "Plan Mode (place units)" : "Plan Mode（放置單位）"}
               </MenuItem>
             </>
           )}
-          <MenuItem icon={<Swords size={16} />} onClick={act(onOpenBriefing)}>場景簡報</MenuItem>
-          <MenuItem icon={<GraduationCap size={16} />} onClick={act(launchTutorial)}>UI 教學導覽</MenuItem>
-          <MenuItem icon={<HelpCircle size={16} />} onClick={act(onOpenCheat)}>快捷鍵 / 介面說明</MenuItem>
-          <MenuItem icon={<Monitor size={16} />} onClick={act(() => uiStore.setDemoMode(true))}>展示模式（隱藏介面，Esc 退出）</MenuItem>
+          <MenuItem icon={<Swords size={16} />} onClick={act(onOpenBriefing)}>{en ? "Scenario briefing" : "場景簡報"}</MenuItem>
+          <MenuItem icon={<GraduationCap size={16} />} onClick={act(launchTutorial)}>{en ? "UI tutorial tour" : "UI 教學導覽"}</MenuItem>
+          <MenuItem icon={<HelpCircle size={16} />} onClick={act(onOpenCheat)}>{en ? "Shortcuts / UI guide" : "快捷鍵 / 介面說明"}</MenuItem>
+          <MenuItem icon={<Monitor size={16} />} onClick={act(() => uiStore.setDemoMode(true))}>{en ? "Demo mode (hide UI, Esc to exit)" : "展示模式（隱藏介面，Esc 退出）"}</MenuItem>
           <div style={{ height: 1, background: "rgba(148, 163, 184, 0.2)", margin: "4px 0" }} />
-          <MenuItem icon={<Home size={16} />} onClick={act(() => uiStore.setLandingOpen(true))}>返回主選單</MenuItem>
+          <MenuItem icon={<Home size={16} />} onClick={act(() => uiStore.setLandingOpen(true))}>{en ? "Back to main menu" : "返回主選單"}</MenuItem>
         </div>
       )}
     </div>

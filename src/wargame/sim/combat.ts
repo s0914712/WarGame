@@ -26,6 +26,12 @@ import { planInterceptors } from "./airDefense";
 import { UNIT_CATALOG } from "../catalog/units";
 import { loadoutOf, consumeAmmo, specOf, PROFILE_SPEED_KNOTS, type LoadedWeapon } from "../catalog/weapons";
 
+/** 英文戰報用：來襲 / 落空武器名（未知 → "missile"） */
+function threatNameEn(weaponId: string | undefined): string {
+  const spec = specOf(weaponId ?? "");
+  return spec ? spec.nameEn ?? spec.name : "missile";
+}
+
 const MIN_ENGAGE_RANK = detectionRank(MIN_ENGAGE_STATE);
 
 /** 有效 ROE：unit 覆寫 > side 預設 > weapons_free */
@@ -207,6 +213,7 @@ export function runCombat(
         targetId: target.id,
         position: [u.position.lng, u.position.lat],
         message: `${u.callsign} 自殺攻擊 → ${target.callsign}（${lw.spec.name}）`,
+        messageEn: `${u.callsign} one-way attack → ${target.callsign} (${lw.spec.nameEn ?? lw.spec.name})`,
       });
       continue;
     }
@@ -221,6 +228,7 @@ export function runCombat(
       targetId: target.id,
       position: [u.position.lng, u.position.lat],
       message: `${u.callsign} → ${target.callsign} 發射${lw.spec.name}（剩 ${Math.max(0, lw.mag.ammoCurrent - 1)}）`,
+      messageEn: `${u.callsign} → ${target.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} (${Math.max(0, lw.mag.ammoCurrent - 1)} left)`,
     });
   }
 
@@ -273,12 +281,14 @@ export function runCombat(
         id: `evt-${simSec}-decoy-${m.id}`, simAtSec: simSec, kind: "intercept",
         attackerId: target.id, position: from,
         message: `${target.callsign} 釋放聲學誘標 — 魚雷被誘偏`,
+        messageEn: `${target.callsign} deployed an acoustic decoy — torpedo seduced`,
       });
     } else {
       events.push({
         id: `evt-${simSec}-decoyfail-${m.id}`, simAtSec: simSec, kind: "miss",
         attackerId: target.id, position: from,
         message: `${target.callsign} 釋放誘標 — 未誘開，魚雷續航`,
+        messageEn: `${target.callsign} deployed a decoy — not seduced, torpedo still running`,
       });
     }
   }
@@ -315,6 +325,7 @@ export function runCombat(
           targetId: threat.attackerId,
           position: aim,
           message: `${units[mi.attackerId]?.callsign ?? "防空"} 攔截成功 — 擊落來襲${specOf(threat.weaponId ?? "")?.name ?? "飛彈"}`,
+          messageEn: `${units[mi.attackerId]?.callsign ?? "Air defence"} intercept — shot down incoming ${threatNameEn(threat.weaponId)}`,
         });
       } else {
         events.push({
@@ -324,6 +335,7 @@ export function runCombat(
           attackerId: mi.attackerId,
           position: aim,
           message: `${units[mi.attackerId]?.callsign ?? "防空"} 攔截失敗 — 來襲${specOf(threat.weaponId ?? "")?.name ?? "飛彈"}漏防`,
+          messageEn: `${units[mi.attackerId]?.callsign ?? "Air defence"} intercept failed — incoming ${threatNameEn(threat.weaponId)} leaked through`,
         });
       }
       continue;   // 攔截彈用畢消失
@@ -367,6 +379,7 @@ export function runCombat(
             position: m.targetPositionAtFire,
             damage: dmg,
             message: `${target.callsign} 被命中 −${dmg} hp（剩 ${newHp}）`,
+            messageEn: `${target.callsign} hit −${dmg} hp (${newHp} left)`,
           });
           if (newHp <= 0) {
             events.push({
@@ -378,6 +391,7 @@ export function runCombat(
               targetSideId: target.sideId,
               position: [target.position.lng, target.position.lat],
               message: `${target.callsign} 被擊毀`,
+              messageEn: `${target.callsign} destroyed`,
               ...(target.weapons && target.weapons.length > 0 ? {
                 lostLoadout: {
                   callsign: target.callsign, kind: target.kind,
@@ -409,6 +423,7 @@ export function runCombat(
             targetId: target.id,
             position: m.targetPositionAtFire,
             message: `${units[m.attackerId]?.callsign ?? "（已毀單位）"} 的${specOf(m.weaponId ?? "")?.name ?? "飛彈"}落空（目標 ${target.callsign}）`,
+            messageEn: `${units[m.attackerId]?.callsign ?? "(destroyed unit)"}'s ${threatNameEn(m.weaponId)} missed (target ${target.callsign})`,
           });
         }
         explosions = [...explosions, mkExplosion(m, outcome.hit, simSec)];

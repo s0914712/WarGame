@@ -10,7 +10,7 @@ import { UNIT_CATALOG } from "../catalog/units";
 const SIDES: Side[] = [
   {
     id: "blue",
-    displayName: "中華民國國軍",
+    displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces",
     colorPrimary: "#3B82F6",
     colorSecondary: "#93C5FD",
     isPlayer: true,
@@ -19,7 +19,7 @@ const SIDES: Side[] = [
   },
   {
     id: "red",
-    displayName: "解放軍",
+    displayName: "解放軍", displayNameEn: "PLA",
     colorPrimary: "#EF4444",
     colorSecondary: "#FCA5A5",
     isPlayer: false,
@@ -28,7 +28,7 @@ const SIDES: Side[] = [
   },
   {
     id: "neutral",
-    displayName: "民用",
+    displayName: "民用", displayNameEn: "Civilian",
     colorPrimary: "#9CA3AF",
     colorSecondary: "#D1D5DB",
     isPlayer: false,
@@ -319,7 +319,7 @@ const NEUTRAL_UNITS: Unit[] = [
 
 export const STRAIT_2030: Scenario = {
   id: "strait_2030",
-  displayName: "台海中線對峙 2030",
+  displayName: "台海中線對峙 2030", displayNameEn: "Taiwan Strait Median-line Standoff 2030",
   briefing: {
     zh: "解放軍海空兵力（含空警-500、轟-6K、022 快艇）越過中線，藍方反艦飛彈車、海軍與 E-2K / P-3C 進入備戰。",
     en: "PLA naval and air forces (incl. KJ-500, H-6K, Type 022 missile boats) cross the Taiwan Strait median line. ROC anti-ship missile TELs, navy and E-2K / P-3C go to combat readiness.",
@@ -336,8 +336,8 @@ export const STRAIT_2030: Scenario = {
     bearing: 0,
   },
   victoryConditions: [
-    { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方殲滅紅方艦隊" },
-    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方艦隊" },
-    { kind: "time_limit", label: "時限結束比殘存戰力" },
+    { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方殲滅紅方艦隊", labelEn: "Blue eliminates the Red fleet" },
+    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方艦隊", labelEn: "Red eliminates the Blue fleet" },
+    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
   ],
 };

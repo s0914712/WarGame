@@ -37,7 +37,9 @@ export function checkVictory(
         outcome: {
           winner: result.winner,
           reason: result.reason,
+          reasonEn: result.reasonEn,
           conditionLabel: cond.label,
+          ...(cond.labelEn ? { conditionLabelEn: cond.labelEn } : {}),
         },
         holdProgress: nextHold,
       };
@@ -50,6 +52,13 @@ export function checkVictory(
 interface EvalHit {
   winner: SideId | null;
   reason: string;
+  reasonEn: string;
+}
+
+/** 英文原因句用的陣營名 */
+function sideEn(scenario: Scenario, id: SideId): string {
+  const s = scenario.sides.find((x) => x.id === id);
+  return s ? s.displayNameEn ?? s.displayName : id;
 }
 
 function evaluate(
@@ -69,6 +78,7 @@ function evaluate(
         return {
           winner: enemy,
           reason: `${cond.sideId} 方應保存的單位 ${cond.unitId} 被擊毀`,
+          reasonEn: `${sideEn(scenario, cond.sideId)}'s unit to preserve (${cond.unitId}) was destroyed`,
         };
       }
       // 時限到 + 還活著 → sideId 勝
@@ -76,6 +86,7 @@ function evaluate(
         return {
           winner: cond.sideId,
           reason: `時限結束，${cond.unitId} 仍存活`,
+          reasonEn: `Time limit reached and ${cond.unitId} survived`,
         };
       }
       return null;
@@ -87,6 +98,7 @@ function evaluate(
         return {
           winner: cond.sideId,
           reason: `目標 ${cond.unitId} 已被擊毀`,
+          reasonEn: `Target ${cond.unitId} destroyed`,
         };
       }
       return null;
@@ -100,6 +112,7 @@ function evaluate(
         return {
           winner: cond.sideId,
           reason: `${cond.targetSideId} 方兵力已全滅`,
+          reasonEn: `${sideEn(scenario, cond.targetSideId)} forces eliminated`,
         };
       }
       return null;
@@ -121,6 +134,7 @@ function evaluate(
           return {
             winner: cond.sideId,
             reason: `${cond.sideId} 方持續控制目標區域 ${cond.forSec} 秒`,
+            reasonEn: `${sideEn(scenario, cond.sideId)} held the objective area for ${cond.forSec} s`,
           };
         }
       } else {
@@ -142,15 +156,16 @@ function evaluate(
       const entries = Object.entries(score) as [SideId, number][];
       entries.sort((a, b) => b[1] - a[1]);
       if (entries.length === 0) {
-        return { winner: null, reason: "時限結束，雙方兵力皆耗盡" };
+        return { winner: null, reason: "時限結束，雙方兵力皆耗盡", reasonEn: "Time limit reached — both sides exhausted" };
       }
       if (entries.length === 1 || (entries[1] && entries[0]![1] > entries[1][1] * 1.2)) {
         return {
           winner: entries[0]![0],
           reason: `時限結束，${entries[0]![0]} 方殘存戰力最高（hp ${entries[0]![1]}）`,
+          reasonEn: `Time limit reached — ${sideEn(scenario, entries[0]![0])} has the most remaining strength (hp ${entries[0]![1]})`,
         };
       }
-      return { winner: null, reason: "時限結束，雙方戰力相當（平手）" };
+      return { winner: null, reason: "時限結束，雙方戰力相當（平手）", reasonEn: "Time limit reached — forces evenly matched (draw)" };
     }
   }
 }

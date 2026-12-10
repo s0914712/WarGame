@@ -11,7 +11,7 @@ import { undoStore } from "../../wargame/editor/undoStore";
 import { flagStore } from "../../wargame/editor/flagStore";
 import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
-import { UNIT_CATALOG } from "../../wargame/catalog/units";
+import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "../../wargame/catalog/units";
 import { fuelFrac, provisionDaysLeft, provisionDaysOf, sustainOf } from "../../wargame/sim/depotLogistics";
 import { formatSimClock } from "../../wargame/sim/schedule";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
@@ -76,7 +76,8 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
   const blocked = netStore.isClient();
   const cat = UNIT_CATALOG[unit.kind];
   const color = SIDE_COLOR[unit.sideId] ?? "#fbbf24";
-  const sideName = scenarioStore.getState().scenario.sides.find((s) => s.id === unit.sideId)?.displayName ?? unit.sideId;
+  const sideObj = scenarioStore.getState().scenario.sides.find((s) => s.id === unit.sideId);
+  const sideName = sideObj ? (en ? sideObj.displayNameEn ?? sideObj.displayName : sideObj.displayName) : unit.sideId;
   const movable = unit.core.speedKnots > 0;
 
   const commitName = () => {
@@ -131,7 +132,7 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <span style={{ width: 10, height: 10, borderRadius: "50%", background: color, flexShrink: 0 }} />
         <span style={{ fontSize: 17, fontWeight: 700 }}>{en ? "Unit attributes" : "單位屬性"}</span>
-        <span style={{ fontSize: 13, color: "#94a3b8" }}>{cat?.displayName ?? unit.kind} · {sideName}</span>
+        <span style={{ fontSize: 13, color: "#94a3b8" }}>{en ? UNIT_KIND_DISPLAY_EN[unit.kind] ?? unit.kind : cat?.displayName ?? unit.kind} · {sideName}</span>
         <span style={{ flex: 1 }} />
         <button className="wg-btn" title={en ? "Close" : "關閉"} onClick={() => unitMenuStore.closeDialog()}
           style={{ ...smallBtn, padding: "4px 6px" }}><X size={14} /></button>

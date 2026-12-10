@@ -93,7 +93,7 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
           {!selectedKnown && <option value={selectedId} style={{ background: "#0f172a" }}>{selectedId}</option>}
           {styles.map((s) => (
             <option key={s.id} value={s.id} style={{ background: "#0f172a", color: "#e2e8f0" }}>
-              {s.name}
+              {en ? s.nameEn : s.name}
             </option>
           ))}
         </select>

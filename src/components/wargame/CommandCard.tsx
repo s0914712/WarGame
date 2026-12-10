@@ -26,6 +26,7 @@ import { netStore } from "../../wargame/net/netStore";
 import { unitHasTowedArray } from "../../wargame/sim/sonar";
 import { validatePlan } from "../../wargame/sim/validate";
 import { getSnapshot, subscribe } from "../UnitEditorPanel";
+import { langStore, useLang } from "../../wargame/i18n/lang";
 
 interface Cell {
   key: string;            // 顯示用快捷鍵
@@ -62,6 +63,8 @@ function controllableUnit(): Unit | null {
 
 function buildCells(): Cell[] {
   const mode = editorStore.getMode();
+  const en = langStore.get() === "en";
+  const L = (zh: string, enText: string) => (en ? enText : zh);
 
   if (mode === "planRoute") {
     const unitId = editorStore.getPlanningUnitId();
@@ -70,22 +73,22 @@ function buildCells(): Cell[] {
     const ok = !!unit && pending.length > 0
       && validatePlan(unit, pending, { currentSimSec: wargameClock.getSimTime() }).ok;
     return modeCells([
-      { key: "↵", label: `套用 ${pending.length}`, Icon: Check, enabled: ok, accent: "#fb923c", run: () => editorStore.commit() },
-      { key: "Esc", label: "取消", Icon: X, enabled: true, run: () => editorStore.cancel() },
-      { key: "⌫", label: "刪點", Icon: Delete, title: "移除最後一個航點", enabled: pending.length > 0, run: () => editorStore.removeLastWaypoint() },
+      { key: "↵", label: L(`套用 ${pending.length}`, `Apply ${pending.length}`), Icon: Check, enabled: ok, accent: "#fb923c", run: () => editorStore.commit() },
+      { key: "Esc", label: L("取消", "Cancel"), Icon: X, enabled: true, run: () => editorStore.cancel() },
+      { key: "⌫", label: L("刪點", "Undo pt"), Icon: Delete, title: L("移除最後一個航點", "Remove the last waypoint"), enabled: pending.length > 0, run: () => editorStore.removeLastWaypoint() },
     ]);
   }
   if (mode === "defineSonobuoyArea") {
     const d = editorStore.getSonobuoyDraft();
     return modeCells([
-      { key: "↵", label: "佈放", Icon: Check, enabled: !!(d.cornerA && d.cornerB), accent: "#38bdf8", run: () => editorStore.commitSonobuoyField() },
-      { key: "Esc", label: "取消", Icon: X, enabled: true, run: () => editorStore.cancel() },
+      { key: "↵", label: L("佈放", "Lay"), Icon: Check, enabled: !!(d.cornerA && d.cornerB), accent: "#38bdf8", run: () => editorStore.commitSonobuoyField() },
+      { key: "Esc", label: L("取消", "Cancel"), Icon: X, enabled: true, run: () => editorStore.cancel() },
     ]);
   }
 
   if (mode === "attackTarget") {
     return modeCells([
-      { key: "Esc", label: "取消攻擊", Icon: X, enabled: true, title: "左鍵點敵方單位＝接戰；Esc 或點空白＝取消", run: () => editorStore.cancel() },
+      { key: "Esc", label: L("取消攻擊", "Cancel attack"), Icon: X, enabled: true, title: L("左鍵點敵方單位＝接戰；Esc 或點空白＝取消", "Left-click an enemy unit to engage; Esc or click empty map to cancel"), run: () => editorStore.cancel() },
     ]);
   }
 
@@ -97,7 +100,12 @@ function buildCells(): Cell[] {
   const canPing = cat?.acoustics?.active != null;
   const towed = !!u && unitHasTowedArray(u);
   const canBuoy = cat?.domain === "air" && cat?.acoustics?.passive != null;
-  const ROE_TITLE: Record<RoeMode, string> = {
+  const ROE_TITLE: Record<RoeMode, string> = en ? {
+    weapons_free: "ROE weapons free: fire on any detected enemy",
+    weapons_tight: "ROE weapons tight: fire only at identified targets",
+    defensive_only: "ROE defensive only: return fire only when attacked",
+    weapons_hold: "ROE weapons hold: do not fire",
+  } : {
     weapons_free: "ROE 自由接戰：偵測到敵方即開火",
     weapons_tight: "ROE 限制接戰：僅對已識別目標開火",
     defensive_only: "ROE 僅防禦：只在受攻擊時還擊",
@@ -110,31 +118,31 @@ function buildCells(): Cell[] {
   });
 
   return [
-    { key: "R", code: "KeyR", label: "航線", Icon: Route, enabled: mobile, accent: "#60a5fa",
-      title: "規劃航線：連點地圖放航點，Enter 套用", run: () => u && editorStore.startPlanRoute(u.id) },
-    { key: "C", code: "KeyC", label: "清線", Icon: Eraser, title: "清除目前航線", enabled: !!u && u.waypoints.length > 0,
+    { key: "R", code: "KeyR", label: L("航線", "Route"), Icon: Route, enabled: mobile, accent: "#60a5fa",
+      title: L("規劃航線：連點地圖放航點，Enter 套用", "Plan route: click the map to add waypoints, Enter applies"), run: () => u && editorStore.startPlanRoute(u.id) },
+    { key: "C", code: "KeyC", label: L("清線", "Clear"), Icon: Eraser, title: L("清除目前航線", "Clear the current route"), enabled: !!u && u.waypoints.length > 0,
       run: () => u && editorStore.clearUnitWaypoints(u.id) },
-    { key: "H", code: "KeyH", label: "停止", Icon: Square, enabled: mobile,
-      title: "原地停止並清除航線", run: () => u && issue(u, { kind: "hold" }) },
+    { key: "H", code: "KeyH", label: L("停止", "Stop"), Icon: Square, enabled: mobile,
+      title: L("原地停止並清除航線", "Stop in place and clear the route"), run: () => u && issue(u, { kind: "hold" }) },
 
-    roeCell("F", "KeyF", "weapons_free", "自由", Crosshair, "#ef4444"),
-    roeCell("T", "KeyT", "weapons_tight", "限制", ShieldHalf, "#f59e0b"),
-    roeCell("D", "KeyD", "defensive_only", "防禦", Shield, "#22c55e"),
+    roeCell("F", "KeyF", "weapons_free", L("自由", "Free"), Crosshair, "#ef4444"),
+    roeCell("T", "KeyT", "weapons_tight", L("限制", "Tight"), ShieldHalf, "#f59e0b"),
+    roeCell("D", "KeyD", "defensive_only", L("防禦", "Defend"), Shield, "#22c55e"),
 
-    roeCell("G", "KeyG", "weapons_hold", "停火", Ban, "#94a3b8"),
-    { key: "S", code: "KeyS", label: "聲納", Icon: Radio, enabled: canPing,
+    roeCell("G", "KeyG", "weapons_hold", L("停火", "Hold"), Ban, "#94a3b8"),
+    { key: "S", code: "KeyS", label: L("聲納", "Sonar"), Icon: Radio, enabled: canPing,
       active: !!u?.activeSonar, accent: "#38bdf8",
-      title: "主動聲納：偵潛距離大增，但曝露自身位置",
+      title: L("主動聲納：偵潛距離大增，但曝露自身位置", "Active sonar: much longer sub detection, but reveals your position"),
       run: () => u && issue(u, { kind: "set_active_sonar", on: !u.activeSonar }) },
-    { key: "Y", code: "KeyY", label: "拖曳", Icon: Waves, title: "拖曳陣列（被動高增益偵潛）", enabled: towed,
+    { key: "Y", code: "KeyY", label: L("拖曳", "Towed"), Icon: Waves, title: L("拖曳陣列（被動高增益偵潛）", "Towed array (passive high-gain sub detection)"), enabled: towed,
       active: towed && u?.towedArrayDeployed !== false, accent: "#34d399",
       run: () => u && issue(u, { kind: "set_towed_array", on: u.towedArrayDeployed === false }) },
 
-    { key: "B", code: "KeyB", label: "聲標", Icon: Grid3x3, enabled: canBuoy, accent: "#38bdf8",
-      title: "點地圖兩角定義反潛搜索框", run: () => u && editorStore.startSonobuoyArea(u.id) },
-    { key: "右鍵", label: "移動", Icon: Move, enabled: mobile, title: "右鍵點地圖＝立即前往；Shift＋右鍵＝排隊航點" },
-    { key: "A", code: "KeyA", label: "攻擊", Icon: Target, enabled: !!u, accent: "#ef4444",
-      title: "按 A 後左鍵點敵方單位＝下達接戰（也可直接右鍵點敵方）", run: () => u && editorStore.startAttackTarget(u.id) },
+    { key: "B", code: "KeyB", label: L("聲標", "Buoys"), Icon: Grid3x3, enabled: canBuoy, accent: "#38bdf8",
+      title: L("點地圖兩角定義反潛搜索框", "Click two map corners to define an ASW search box"), run: () => u && editorStore.startSonobuoyArea(u.id) },
+    { key: L("右鍵", "RMB"), label: L("移動", "Go"), Icon: Move, enabled: mobile, title: L("右鍵點地圖＝立即前往；Shift＋右鍵＝排隊航點", "Right-click the map = go now; Shift+right-click = queue waypoint") },
+    { key: "A", code: "KeyA", label: L("攻擊", "Attack"), Icon: Target, enabled: !!u, accent: "#ef4444",
+      title: L("按 A 後左鍵點敵方單位＝下達接戰（也可直接右鍵點敵方）", "Press A, then left-click an enemy unit to engage (or right-click the enemy directly)"), run: () => u && editorStore.startAttackTarget(u.id) },
   ];
 }
 
@@ -161,6 +169,7 @@ function modeCells(cells: Cell[]): Cell[] {
 
 export function CommandCard() {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  useLang();   // 中英切換 → 重建指令格標籤
   const cells = buildCells();
   // 最近一次觸發的格位（n 遞增 → 換 key 重播動畫）
   const [press, setPress] = useState<{ idx: number; n: number } | null>(null);
@@ -208,7 +217,10 @@ function CardButton({ cell, pressed, onPress }: { cell: Cell; pressed: boolean; 
   const { Icon, enabled, active, accent = "#60a5fa" } = cell;
   if (!cell.label) return <div style={{ borderRadius: 6, background: "rgba(30, 41, 59, 0.25)" }} />;
   const clickable = enabled && !!cell.run;
-  const tip = `${cell.title ?? cell.label}${cell.key ? `（${cell.key}）` : ""}${enabled ? "" : " — 目前不可用"}`;
+  const en = langStore.get() === "en";
+  const tip = en
+    ? `${cell.title ?? cell.label}${cell.key ? ` (${cell.key})` : ""}${enabled ? "" : " — not available now"}`
+    : `${cell.title ?? cell.label}${cell.key ? `（${cell.key}）` : ""}${enabled ? "" : " — 目前不可用"}`;
   return (
     <button
       onClick={clickable ? () => { cell.run!(); onPress(); } : undefined}

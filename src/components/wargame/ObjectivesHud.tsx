@@ -12,6 +12,7 @@ import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
 import { wargameClock } from "../../wargame/clock";
 import { computeObjectives, type ObjectiveStatus } from "../../wargame/objectives";
+import { langStore, useLang } from "../../wargame/i18n/lang";
 
 const COLLAPSE_KEY = "wargame.objectives.collapsed.v1";
 
@@ -24,13 +25,13 @@ const ICON: Record<ObjectiveStatus["kind"], LucideIcon> = {
 };
 
 function current(): ObjectiveStatus[] {
-  return computeObjectives(scenarioStore.getState(), wargameClock.getSimTime(), viewStore.getActiveSideId());
+  return computeObjectives(scenarioStore.getState(), wargameClock.getSimTime(), viewStore.getActiveSideId(), langStore.get() === "en");
 }
 
 /** primitive 簽名 → useSyncExternalStore 快照穩定 */
 function sig(): string {
   return current().map((o) => `${o.state}|${o.detail}|${Math.round((o.progress ?? -1) * 100)}|${o.contested ? 1 : 0}|${o.focus ? 1 : 0}`).join(";")
-    + `#${viewStore.getActiveView()}`;
+    + `#${viewStore.getActiveView()}#${langStore.get()}`;
 }
 
 function subscribe(cb: () => void): () => void {
@@ -41,6 +42,7 @@ function subscribe(cb: () => void): () => void {
 
 export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: number }) {
   useSyncExternalStore(subscribe, sig, sig);
+  const en = useLang() === "en";
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
   });
@@ -79,7 +81,7 @@ export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: 
         background: "transparent", border: "none", color: "inherit", cursor: "pointer", fontFamily: "inherit",
       }}>
         <Flag size={14} color="#fbbf24" />
-        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1 }}>任務目標</span>
+        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1 }}>{en ? "Objectives" : "任務目標"}</span>
         {mine.length > 0 && (
           <span style={{ fontSize: 12, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}>{doneCount}/{mine.length}</span>
         )}
@@ -90,27 +92,27 @@ export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: 
 
       {!collapsed && (
         <div style={{ padding: "0 10px 10px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto" }}>
-          {mine.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} />)}
+          {mine.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} en={en} />)}
           {theirs.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#f87171", letterSpacing: 1, marginTop: 2 }}>
-              <Swords size={11} /> 敵方目標（阻止）
+              <Swords size={11} /> {en ? "Enemy objectives (deny)" : "敵方目標（阻止）"}
             </div>
           )}
-          {theirs.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} enemy />)}
+          {theirs.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} enemy en={en} />)}
         </div>
       )}
     </div>
   );
 }
 
-function Row({ o, color, onFly, enemy = false }: { o: ObjectiveStatus; color: string; onFly: (o: ObjectiveStatus) => void; enemy?: boolean }) {
+function Row({ o, color, onFly, enemy = false, en }: { o: ObjectiveStatus; color: string; onFly: (o: ObjectiveStatus) => void; enemy?: boolean; en: boolean }) {
   const Icon = ICON[o.kind];
   const clickable = !!o.focus;
   const stateColor = o.state === "done" ? (enemy ? "#f87171" : "#4ade80") : o.state === "failed" ? (enemy ? "#4ade80" : "#f87171") : "#e2e8f0";
   return (
     <div onClick={clickable ? () => onFly(o) : undefined}
       className={clickable ? "wg-log-clickable" : undefined}
-      title={clickable ? "點擊飛到目標位置" : undefined}
+      title={clickable ? (en ? "Click to fly to the objective" : "點擊飛到目標位置") : undefined}
       style={{
         padding: "6px 8px", borderRadius: 6,
         background: enemy ? "rgba(127, 29, 29, 0.18)" : "rgba(30, 41, 59, 0.6)",
@@ -133,7 +135,7 @@ function Row({ o, color, onFly, enemy = false }: { o: ObjectiveStatus; color: st
           }} />
         </span>
         <span style={{ fontSize: 11, color: o.contested ? "#fca5a5" : "#94a3b8", fontFamily: "ui-monospace, monospace", whiteSpace: "nowrap" }}>
-          {o.contested ? "⚔ 爭奪中 · " : ""}{o.detail}
+          {o.contested ? (en ? "⚔ Contested · " : "⚔ 爭奪中 · ") : ""}{o.detail}
         </span>
       </div>
     </div>

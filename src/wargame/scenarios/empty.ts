@@ -3,7 +3,7 @@ import type { Scenario, Side } from "../types";
 const SIDES: Side[] = [
   {
     id: "blue",
-    displayName: "中華民國國軍",
+    displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces",
     colorPrimary: "#3B82F6",
     colorSecondary: "#93C5FD",
     isPlayer: true,
@@ -12,7 +12,7 @@ const SIDES: Side[] = [
   },
   {
     id: "red",
-    displayName: "解放軍",
+    displayName: "解放軍", displayNameEn: "PLA",
     colorPrimary: "#EF4444",
     colorSecondary: "#FCA5A5",
     isPlayer: false,
@@ -21,7 +21,7 @@ const SIDES: Side[] = [
   },
   {
     id: "neutral",
-    displayName: "民用",
+    displayName: "民用", displayNameEn: "Civilian",
     colorPrimary: "#9CA3AF",
     colorSecondary: "#D1D5DB",
     isPlayer: false,
@@ -33,7 +33,7 @@ const SIDES: Side[] = [
 /** Phase 1 預設空場景。相機落在台海中線，後續 phase 會替換為實際場景。 */
 export const EMPTY_SCENARIO: Scenario = {
   id: "empty",
-  displayName: "空白戰場（Phase 1 預設）",
+  displayName: "空白戰場（Phase 1 預設）", displayNameEn: "Empty battlefield",
   briefing: "尚未載入場景。Phase 2 起會有單位可放置。",
   startSimTimeSec: 0,
   durationSec: 3600,

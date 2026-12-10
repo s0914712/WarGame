@@ -27,7 +27,8 @@ import { viewStore, type ActiveView } from "../wargame/viewStore";
 import { editorStore } from "../wargame/editor/editorStore";
 import { wargameClock } from "../wargame/clock";
 import { cinemaDirector } from "../wargame/cinema/director";
-import { SCENARIO_REGISTRY } from "../wargame/scenarios/registry";
+import { SCENARIO_REGISTRY, entryDescription, entryTags } from "../wargame/scenarios/registry";
+import { scenarioName, sideName } from "../wargame/i18n/names";
 import { EMPTY_SCENARIO } from "../wargame/scenarios/empty";
 import { SIDE_COLORS } from "../wargame/symbology/sideColors";
 import { launchTutorial } from "./TutorialOverlay";
@@ -129,7 +130,7 @@ export function LandingScreen({ map }: Props) {
 
   // ── 多人：房間開打 → 關選單、飛鏡頭；host 設定聲學環境（client 由 snapshot 同步） ──
   const onMatchStart = (scenario: Scenario, isHost: boolean) => {
-    beginDeploy(scenario.displayName);
+    beginDeploy(scenarioName(scenario, lang === "en"));
     withExit(() => {
       void flyToScenario(map, scenario).then(finishDeploy);
       uiStore.setLandingOpen(false);
@@ -141,7 +142,7 @@ export function LandingScreen({ map }: Props) {
   const startCampaign = () => {
     const entry = SCENARIO_REGISTRY.find((e) => e.scenario.id === selectedScenarioId);
     if (!entry || leaving) return;
-    beginDeploy(entry.scenario.displayName);
+    beginDeploy(scenarioName(entry.scenario, lang === "en"));
     withExit(() => {
       leaveMultiplayerIfAny();
       wargameClock.reset();
@@ -180,7 +181,7 @@ export function LandingScreen({ map }: Props) {
   const startDocumentary = () => {
     const entry = SCENARIO_REGISTRY.find((e) => e.scenario.id === "kinmen_823_1958");
     if (!entry || leaving) return;
-    beginDeploy(entry.scenario.displayName);
+    beginDeploy(scenarioName(entry.scenario, lang === "en"));
     withExit(() => {
       leaveMultiplayerIfAny();
       uiStore.setSuppressBriefingOnce();
@@ -522,15 +523,15 @@ function CampaignPane({
                 fontSize: isMobile ? 15 : 17, fontWeight: 600, color: active ? "#fdba74" : "#e2e8f0",
                 display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap",
               }}>
-                {entry.scenario.displayName}
-                {entry.tags?.map((t) => (
+                {scenarioName(entry.scenario, lang === "en")}
+                {entryTags(entry, lang === "en").map((t) => (
                   <span key={t} style={{
                     fontSize: 12, padding: "1px 6px", background: "rgba(59, 130, 246, 0.15)", color: "#93c5fd",
                     borderRadius: 3, fontFamily: "ui-monospace, monospace",
                   }}>{t}</span>
                 ))}
               </div>
-              <div style={{ fontSize: 14, color: "#94a3b8", marginTop: 3 }}>{entry.shortDescription}</div>
+              <div style={{ fontSize: 14, color: "#94a3b8", marginTop: 3 }}>{entryDescription(entry, lang === "en")}</div>
             </button>
           );
         })}
@@ -547,7 +548,7 @@ function CampaignPane({
                 <button key={s.id} onClick={() => setSelectedSide(s.id)} disabled={busy} aria-pressed={active}
                   className="wg-btn" style={sideBtn(active, c, isMobile)}>
                   <span style={{ width: 10, height: 10, borderRadius: "50%", background: c, boxShadow: active ? `0 0 8px ${c}` : "none" }} />
-                  {s.displayName}
+                  {sideName(s, lang === "en")}
                 </button>
               );
             })}

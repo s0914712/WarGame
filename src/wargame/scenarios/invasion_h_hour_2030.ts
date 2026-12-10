@@ -24,16 +24,16 @@ import { UNIT_CATALOG } from "../catalog/units";
 import { SIDE_COLORS } from "../symbology/sideColors";
 
 const SIDES: Side[] = [
-  { id: "blue",    displayName: "中華民國國軍",
+  { id: "blue",    displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces",
     colorPrimary: SIDE_COLORS.blue.primary, colorSecondary: SIDE_COLORS.blue.secondary,
     isPlayer: true, ownership: "human", isHostileTo: ["red"] },
-  { id: "us",      displayName: "美國海軍 (USN)",
+  { id: "us",      displayName: "美國海軍 (USN)", displayNameEn: "US Navy (USN)",
     colorPrimary: SIDE_COLORS.us.primary, colorSecondary: SIDE_COLORS.us.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: ["red"] },
-  { id: "red",     displayName: "解放軍",
+  { id: "red",     displayName: "解放軍", displayNameEn: "PLA",
     colorPrimary: SIDE_COLORS.red.primary, colorSecondary: SIDE_COLORS.red.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: ["blue", "us"] },
-  { id: "neutral", displayName: "民用",
+  { id: "neutral", displayName: "民用", displayNameEn: "Civilian",
     colorPrimary: SIDE_COLORS.neutral.primary, colorSecondary: SIDE_COLORS.neutral.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: [] },
 ];
@@ -590,7 +590,7 @@ const NEUTRAL_UNITS: Unit[] = [
 
 export const INVASION_H_HOUR_2030: Scenario = {
   id: "invasion_h_hour_2030",
-  displayName: "H 時 — 共軍登島作戰 2030",
+  displayName: "H 時 — 共軍登島作戰 2030", displayNameEn: "H-Hour — PLA Island Invasion 2030",
   briefing: {
     zh: "解放軍三線兩棲艦群（13 艦）同時逼近台灣西部三處登陸區（桃園、台中、台南），含 8 J-20 + 4 J-16 制空、2 轟-6K 遠距反艦、4 艘 022 快艇、3 SSN 潛伏、8 彈道飛彈壓制。藍方全面動員（含 E-2K / P-3C、HIMARS、沱江級、SOWA / MOWA 自殺無人機灘岸反登陸）+ 美軍 4 單位介入。登陸艦須進入登陸區並守住 20 分鐘才算登陸成功。高難度全要素戰場。",
     en: "PLA three-axis amphibious task force (13 ships) simultaneously approaches Taiwan's western landing zones (Taoyuan, Taichung, Tainan). Includes 8 J-20 + 4 J-16 air superiority, 2 H-6K standoff anti-ship bombers, 4 Type 022 missile boats, 3 SSN lurking, 8 ballistic missiles for suppression. Blue full mobilization (incl. E-2K / P-3C, HIMARS, Tuo Chiang-class corvettes, SOWA / MOWA one-way attack drones for anti-landing defense) + 4 USN assets engaged. Landing ships must enter a landing zone and hold for 20 minutes. Highest difficulty, all-elements battlefield.",
@@ -609,16 +609,16 @@ export const INVASION_H_HOUR_2030: Scenario = {
   victoryConditions: [
     // 紅方任一登陸區 hold 20 分鐘 = 紅勝（登陸成功）
     { kind: "hold_area", centerLngLat: [120.85, 25.00], radiusKm: 25, sideId: "red", forSec: 1200,
-      requireKinds: ["landing_ship"], label: "紅方桃園登陸成立（登陸艦 hold 20 分）" },
+      requireKinds: ["landing_ship"], label: "紅方桃園登陸成立（登陸艦 hold 20 分）", labelEn: "Red lodgement at Taoyuan (landing ships hold 20 min)" },
     { kind: "hold_area", centerLngLat: [120.55, 24.20], radiusKm: 25, sideId: "red", forSec: 1200,
-      requireKinds: ["landing_ship"], label: "紅方台中登陸成立（登陸艦 hold 20 分）" },
+      requireKinds: ["landing_ship"], label: "紅方台中登陸成立（登陸艦 hold 20 分）", labelEn: "Red lodgement at Taichung (landing ships hold 20 min)" },
     { kind: "hold_area", centerLngLat: [120.30, 23.10], radiusKm: 25, sideId: "red", forSec: 1200,
-      requireKinds: ["landing_ship"], label: "紅方台南登陸成立（登陸艦 hold 20 分）" },
+      requireKinds: ["landing_ship"], label: "紅方台南登陸成立（登陸艦 hold 20 分）", labelEn: "Red lodgement at Tainan (landing ships hold 20 min)" },
     // 殲滅紅方所有兩棲艦 = 藍方戰略勝（無兵可登）
     // （非完美 — 用 eliminate_side 簡化，紅方水面艦全沒了就贏）
     { kind: "eliminate_side", targetSideId: "red", sideId: "blue",
-      label: "藍方殲滅紅方全部兵力（兩棲登陸失敗）" },
+      label: "藍方殲滅紅方全部兵力（兩棲登陸失敗）", labelEn: "Blue eliminates all Red forces (landing fails)" },
     // 時限結束 fallback
-    { kind: "time_limit", label: "90 分時限 — 比殘存戰力" },
+    { kind: "time_limit", label: "90 分時限 — 比殘存戰力", labelEn: "90-min time limit — compare remaining strength" },
   ],
 };

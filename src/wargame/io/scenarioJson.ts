@@ -43,35 +43,37 @@ export function formatScenarioJson(state: SimulationState, roadblocks: readonly 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-export function parseScenarioJson(text: string): ScenarioJsonImport | { error: string } {
+/** en = true → 錯誤 / 警告訊息用英文（UI 語言） */
+export function parseScenarioJson(text: string, en = false): ScenarioJsonImport | { error: string } {
+  const L = (zh: string, e: string) => (en ? e : zh);
   let raw: unknown;
   try {
     raw = JSON.parse(text.replace(/^﻿/, ""));
   } catch {
-    return { error: "不是有效的 JSON 檔" };
+    return { error: L("不是有效的 JSON 檔", "Not a valid JSON file") };
   }
-  if (!isObj(raw)) return { error: "檔案內容不是場景物件" };
-  if (raw.version === "wargame-replay-v1") return { error: "這是回放檔，請用頂部選單的「回放 → 載入」開啟" };
-  if (!Array.isArray(raw.units)) return { error: "找不到 units（單位清單），不是兵推場景檔" };
+  if (!isObj(raw)) return { error: L("檔案內容不是場景物件", "The file is not a scenario object") };
+  if (raw.version === "wargame-replay-v1") return { error: L("這是回放檔，請用頂部選單的「回放 → 載入」開啟", "This is a replay file — open it with Load replay in the top menu") };
+  if (!Array.isArray(raw.units)) return { error: L("找不到 units（單位清單），不是兵推場景檔", "No units list found — not a wargame scenario file") };
 
   const warnings: string[] = [];
   const sides = Array.isArray(raw.sides) && raw.sides.length > 0 && raw.sides.every((s) => isObj(s) && typeof s.id === "string" && s.id)
     ? (raw.sides as Scenario["sides"])
-    : (warnings.push("缺少陣營設定，改用預設陣營（國軍 / 解放軍）"), EMPTY_SCENARIO.sides);
+    : (warnings.push(L("缺少陣營設定，改用預設陣營（國軍 / 解放軍）", "No sides defined — using the default sides (ROC / PLA)")), EMPTY_SCENARIO.sides);
   const sideIds = new Set<string>(sides.map((s) => s.id));
 
   const units: Unit[] = [];
   const seen = new Set<string>();
   let skippedDead = 0;
   raw.units.forEach((r, i) => {
-    const tag = isObj(r) && typeof r.callsign === "string" ? r.callsign : `第 ${i + 1} 個單位`;
-    if (!isObj(r)) { warnings.push(`${tag}：格式錯誤，略過`); return; }
+    const tag = isObj(r) && typeof r.callsign === "string" ? r.callsign : L(`第 ${i + 1} 個單位`, `Unit #${i + 1}`);
+    if (!isObj(r)) { warnings.push(L(`${tag}：格式錯誤，略過`, `${tag}: malformed, skipped`)); return; }
     const kind = r.kind as Unit["kind"];
-    if (typeof kind !== "string" || !UNIT_CATALOG[kind]) { warnings.push(`${tag}：未知類型「${String(r.kind)}」，略過`); return; }
+    if (typeof kind !== "string" || !UNIT_CATALOG[kind]) { warnings.push(L(`${tag}：未知類型「${String(r.kind)}」，略過`, `${tag}: unknown type "${String(r.kind)}", skipped`)); return; }
     const sideId = r.sideId as Unit["sideId"];
-    if (typeof sideId !== "string" || !sideIds.has(sideId)) { warnings.push(`${tag}：未知陣營「${String(r.sideId)}」，略過`); return; }
+    if (typeof sideId !== "string" || !sideIds.has(sideId)) { warnings.push(L(`${tag}：未知陣營「${String(r.sideId)}」，略過`, `${tag}: unknown side "${String(r.sideId)}", skipped`)); return; }
     const pos = isObj(r.position) ? r.position : {};
-    if (!fin(pos.lng) || !fin(pos.lat) || Math.abs(pos.lat) > 90 || Math.abs(pos.lng) > 180) { warnings.push(`${tag}：座標無效，略過`); return; }
+    if (!fin(pos.lng) || !fin(pos.lat) || Math.abs(pos.lat) > 90 || Math.abs(pos.lng) > 180) { warnings.push(L(`${tag}：座標無效，略過`, `${tag}: invalid coordinates, skipped`)); return; }
     const base = createUnit(sideId, kind, pos.lng, pos.lat, typeof r.callsign === "string" ? r.callsign : undefined);
     const u: Unit = {
       ...base,
@@ -86,20 +88,20 @@ export function parseScenarioJson(text: string): ScenarioJsonImport | { error: s
     delete u.contactQuality;
     // 彈艙格式壞掉 → 交給 initUnitWeapons 依類型重建
     if (u.weapons !== undefined && (!Array.isArray(u.weapons) || u.weapons.some((w) => !isObj(w) || typeof w.weaponId !== "string" || !fin(w.ammoMax) || !fin(w.ammoCurrent)))) {
-      warnings.push(`${tag}：彈艙格式錯誤，改用預設掛載`);
+      warnings.push(L(`${tag}：彈艙格式錯誤，改用預設掛載`, `${tag}: malformed weapon load, using the default loadout`));
       delete u.weapons;
       u.ammoMax = base.ammoMax; u.ammoCurrent = base.ammoCurrent;
     }
     if (!fin(u.hpCurrent)) u.hpCurrent = u.core.hpMax;
     if (u.hpCurrent <= 0) { skippedDead++; return; }
     if (typeof u.id !== "string" || !u.id || seen.has(u.id)) {
-      if (typeof u.id === "string" && u.id) warnings.push(`${tag}：id「${u.id}」重複，改為 ${base.id}`);
+      if (typeof u.id === "string" && u.id) warnings.push(L(`${tag}：id「${u.id}」重複，改為 ${base.id}`, `${tag}: duplicate id "${u.id}", changed to ${base.id}`));
       u.id = base.id;
     }
     seen.add(u.id);
     units.push(u);
   });
-  if (skippedDead) warnings.push(`${skippedDead} 個已被擊毀的單位未載入`);
+  if (skippedDead) warnings.push(L(`${skippedDead} 個已被擊毀的單位未載入`, `${skippedDead} destroyed unit(s) not loaded`));
 
   const cam = isObj(raw.camera) ? raw.camera : null;
   let camera: Scenario["camera"];

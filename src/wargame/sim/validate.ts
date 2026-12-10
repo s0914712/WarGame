@@ -27,6 +27,8 @@ export interface RouteIssue {
   /** 0-based 航點索引；undefined 表示整條航線層級的問題（如總燃料） */
   waypointIdx?: number;
   message: string;
+  /** 英文訊息（UI 語系 = en） */
+  messageEn: string;
   /** 嚴重程度。warning 仍可套用；error 阻擋套用 */
   severity: "warning" | "error";
 }
@@ -118,6 +120,7 @@ export function validatePlan(
       type: "fuel_exceeded",
       severity: "warning",       // engine 會自然停下，是 warning
       message: `航程 ${totalKm.toFixed(0)} km 超出剩餘油料 ${remainingFuelKm.toFixed(0)} km`,
+      messageEn: `Route ${totalKm.toFixed(0)} km exceeds remaining fuel ${remainingFuelKm.toFixed(0)} km`,
     });
   }
 
@@ -126,6 +129,7 @@ export function validatePlan(
       type: "time_exceeded",
       severity: "warning",
       message: `預計 ${formatDuration(totalSec)} 完成 · 時間預算 ${formatDuration(timeBudgetSec)}`,
+      messageEn: `Takes ${formatDuration(totalSec)} · time budget ${formatDuration(timeBudgetSec)}`,
     });
   }
 
@@ -134,6 +138,7 @@ export function validatePlan(
       type: "command_radius_exceeded",
       severity: "warning",     // 超出即失去管制鏈路，但不阻擋規劃
       message: `最遠航點 ${maxRadiusKm.toFixed(0)} km 超出作戰半徑 ${commandRadiusKm.toFixed(0)} km`,
+      messageEn: `Farthest waypoint ${maxRadiusKm.toFixed(0)} km is beyond the ${commandRadiusKm.toFixed(0)} km combat radius`,
     });
   }
 
@@ -143,6 +148,7 @@ export function validatePlan(
       severity: "error",
       waypointIdx: idx,
       message: `航點 ${idx + 1} 不可達 — ${catalog.displayName}不能進入${describeForbidden(forbid)}`,
+      messageEn: `Waypoint ${idx + 1} unreachable — this unit cannot enter ${describeForbiddenEn(forbid)}`,
     });
   }
 
@@ -164,6 +170,12 @@ export function validatePlan(
 function describeForbidden(domains: Unit["kind"] extends never ? never : string[]): string {
   if (domains.length === 0) return "禁區";
   const labels: Record<string, string> = { land: "陸地", sea: "海面", air: "空中" };
+  return domains.map((d) => labels[d] ?? d).join(" / ");
+}
+
+function describeForbiddenEn(domains: string[]): string {
+  if (domains.length === 0) return "a restricted area";
+  const labels: Record<string, string> = { land: "land", sea: "the sea", air: "the air" };
   return domains.map((d) => labels[d] ?? d).join(" / ");
 }
 

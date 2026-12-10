@@ -167,6 +167,20 @@ const ZH: Dict = {
 // 英文是 key 本身；只放需要美化的（如 PAUSED 維持全大寫）
 const EN: Dict = {
   "PAUSED": "PAUSED",
+  // key 不是可讀英文 → 必須在這裡給譯文，否則英文模式會直接顯示 key
+  "Lang::CN": "CN",
+  "Lang::EN": "EN",
+  "Plan Route Mode hint": "Click the map to add waypoints · Backspace removes the last · Enter applies · Esc cancels",
+  "Apply with N": "Apply",
+  "Total N units": "units total",
+  "Tutorial step": "Tutorial",
+  "Start (tutorial)": "Start",
+  "Exit replay": "Exit replay and return to the scenario",
+  "Start recording": "Start recording the current scenario",
+  "Load replay": "Load a .json replay file",
+  "prev": "Previous",
+  "next": "Next",
+  "exit": "Exit",
 };
 
 const DICTS: Record<Lang, Dict> = { zh: ZH, en: EN };

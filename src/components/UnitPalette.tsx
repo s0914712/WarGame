@@ -22,6 +22,8 @@ import { UnitCsvPanel } from "./wargame/UnitCsvPanel";
 import { parseScenarioJson } from "../wargame/io/scenarioJson";
 import { wargameClock } from "../wargame/clock";
 import { undoStore } from "../wargame/editor/undoStore";
+import { useLang } from "../wargame/i18n/lang";
+import { scenarioName, sideName } from "../wargame/i18n/names";
 
 function isMultiplayer() { return netStore.isMultiplayer(); }
 
@@ -74,11 +76,11 @@ function subscribe(cb: () => void): () => void {
 
 /** 單位分類（Plan Mode 分頁）。航空器另成一類，避免戰機 / 預警機混進無人機 */
 type KindCategory = "sea" | "ground" | "uav" | "air";
-const CATEGORIES: { id: KindCategory; label: string; Icon: LucideIcon }[] = [
-  { id: "sea",    label: "艦船",     Icon: Ship },
-  { id: "ground", label: "地面單位", Icon: Truck },
-  { id: "uav",    label: "無人機",   Icon: Bird },
-  { id: "air",    label: "航空器",   Icon: PlaneTakeoff },
+const CATEGORIES: { id: KindCategory; label: string; labelEn: string; Icon: LucideIcon }[] = [
+  { id: "sea",    label: "艦船",     labelEn: "Ships",  Icon: Ship },
+  { id: "ground", label: "地面單位", labelEn: "Ground", Icon: Truck },
+  { id: "uav",    label: "無人機",   labelEn: "UAV",    Icon: Bird },
+  { id: "air",    label: "航空器",   labelEn: "Air",    Icon: PlaneTakeoff },
 ];
 
 const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = [
@@ -137,6 +139,7 @@ export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean 
 /** hideLauncher：不顯示浮動「Plan Mode」入口鈕（桌面入口改在頂部列 ☰ 選單） */
 function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded?: boolean; hideLauncher?: boolean } = {}) {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const en = useLang() === "en";
   const rbPlacing = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.isPlacing);
   const s = getSnapshot();
   const isPlanning = s.mode === "placeUnit";
@@ -195,10 +198,12 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
   const [jsonMsg, setJsonMsg] = useState<{ ok: boolean; text: string; warnings: string[] } | null>(null);
   const handleImport = async (file: File | undefined) => {
     if (!file) return;
-    const parsed = parseScenarioJson(await file.text());
+    const parsed = parseScenarioJson(await file.text(), en);
     if ("error" in parsed) { setJsonMsg({ ok: false, text: parsed.error, warnings: [] }); return; }
     const cur = Object.keys(scenarioStore.getState().units).length;
-    if (cur > 0 && !window.confirm(`匯入「${parsed.scenario.displayName}」會取代目前場景（${cur} 個單位，無法復原）。確定？`)) return;
+    if (cur > 0 && !window.confirm(en
+      ? `Importing "${scenarioName(parsed.scenario, true)}" replaces the current scenario (${cur} units, cannot be undone). Continue?`
+      : `匯入「${parsed.scenario.displayName}」會取代目前場景（${cur} 個單位，無法復原）。確定？`)) return;
     wargameClock.pause();
     wargameClock.reset();
     scenarioStore.loadScenario(parsed.scenario);
@@ -211,7 +216,9 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     flyToCamera(parsed.scenario.camera);
     setJsonMsg({
       ok: true,
-      text: `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}`,
+      text: en
+        ? `Loaded "${scenarioName(parsed.scenario, true)}": ${parsed.scenario.units.length} units${parsed.roadblocks.length ? `, ${parsed.roadblocks.length} roadblocks` : ""}${parsed.flags.length ? `, ${parsed.flags.length} destination flags` : ""}`
+        : `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}`,
       warnings: parsed.warnings,
     });
   };
@@ -250,11 +257,11 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
           <ClipboardList size={16} /> Plan Mode
         </div>
         <div style={{ display: "flex", gap: 6 }}>
-          <button onClick={toggleMin} className="wg-btn" style={exitBtn} title={size.min ? "展開面板" : "摺疊面板"} data-testid="palette-min">
+          <button onClick={toggleMin} className="wg-btn" style={exitBtn} title={size.min ? (en ? "Expand panel" : "展開面板") : (en ? "Collapse panel" : "摺疊面板")} data-testid="palette-min">
             {size.min ? <Plus size={11} /> : <Minus size={11} />}
           </button>
           <button onClick={() => editorStore.exitPlaceMode()} className="wg-btn" style={exitBtn}>
-            <X size={11} /> 退出
+            <X size={11} /> {en ? "Exit" : "退出"}
           </button>
         </div>
       </div>
@@ -264,7 +271,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
       <div style={{ padding: embedded ? "4px 0 12px" : 12, display: "flex", flexDirection: "column", gap: 12 }}>
         {/* 陣營選擇 */}
         <div>
-          <div style={labelStyle}>陣營</div>
+          <div style={labelStyle}>{en ? "Side" : "陣營"}</div>
           <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
             {sides.map((side) => {
               const active = side.id === s.placingSide;
@@ -272,6 +279,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                 <button
                   key={side.id}
                   onClick={() => editorStore.setPlacingSide(side.id)}
+                  title={sideName(side, en)}
                   style={{
                     flex: 1,
                     padding: "6px 8px",
@@ -283,7 +291,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                     cursor: "pointer", fontFamily: "inherit",
                   }}
                 >
-                  {side.displayName.slice(0, 4)}
+                  {en ? sideName(side, true).split(/[\s(（]/)[0] : side.displayName.slice(0, 4)}
                 </button>
               );
             })}
@@ -292,9 +300,9 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
 
         {/* 單位種類（分類分頁） */}
         <div>
-          <div style={labelStyle}>單位種類</div>
+          <div style={labelStyle}>{en ? "Unit type" : "單位種類"}</div>
           <div role="tablist" style={{ display: "grid", gridTemplateColumns: `repeat(${CATEGORIES.length}, 1fr)`, gap: 4, marginTop: 6 }}>
-            {CATEGORIES.map(({ id, label, Icon }) => {
+            {CATEGORIES.map(({ id, label, labelEn, Icon }) => {
               const active = id === cat;
               const n = KIND_OPTIONS.filter((o) => o.cat === id && isKindAllowed(s.placingSide, o.kind)).length;
               return (
@@ -316,7 +324,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                   }}
                 >
                   <Icon size={15} />
-                  <span style={{ whiteSpace: "nowrap" }}>{label} {n}</span>
+                  <span style={{ whiteSpace: "nowrap" }}>{en ? labelEn : label} {n}</span>
                 </button>
               );
             })}
@@ -346,7 +354,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                   }}
                 >
                   <Icon size={16} style={{ flexShrink: 0 }} />
-                  {kindLabel(s.placingSide, kind)}
+                  {kindLabel(s.placingSide, kind, en)}
                 </button>
               );
             })}
@@ -355,13 +363,13 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
 
         {/* 道路阻絕 */}
         <div>
-          <div style={labelStyle}>道路阻絕</div>
+          <div style={labelStyle}>{en ? "Roadblocks" : "道路阻絕"}</div>
           <div style={{ marginTop: 6 }}><RoadblockControls /></div>
         </div>
 
         {/* 單位 CSV 匯入 / 匯出 */}
         <div>
-          <div style={labelStyle}>單位 CSV（匯入 / 匯出）</div>
+          <div style={labelStyle}>{en ? "Unit CSV (import / export)" : "單位 CSV（匯入 / 匯出）"}</div>
           <div style={{ marginTop: 6 }}><UnitCsvPanel /></div>
         </div>
 
@@ -373,23 +381,29 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
           borderRadius: 4,
           fontSize: 16, color: "#94a3b8", lineHeight: 1.5,
         }}>
-          點地圖任意位置 → 放單位<br/>
-          點現有單位 → 編輯屬性<br/>
-          選中單位後按 Delete 刪除（Ctrl+Z 復原）
+          {en ? <>
+            Click anywhere on the map → place unit<br/>
+            Click an existing unit → edit attributes<br/>
+            Select a unit and press Delete to remove (Ctrl+Z undoes)
+          </> : <>
+            點地圖任意位置 → 放單位<br/>
+            點現有單位 → 編輯屬性<br/>
+            選中單位後按 Delete 刪除（Ctrl+Z 復原）
+          </>}
         </div>
 
         {/* 統計 + Export */}
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ fontSize: 16, color: "#94a3b8" }}>
-            目前場景：{s.unitCount} 個單位
+            {en ? `Current scenario: ${s.unitCount} units` : `目前場景：${s.unitCount} 個單位`}
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <button onClick={handleExport} className="wg-btn" style={{ ...secondaryBtn, flex: 1, padding: "8px 6px", fontSize: 14, whiteSpace: "nowrap" }} data-testid="scenario-json-export">
-              <Download size={12} /> 匯出場景 JSON
+              <Download size={12} /> {en ? "Export scenario JSON" : "匯出場景 JSON"}
             </button>
             <button onClick={() => jsonRef.current?.click()} className="wg-btn" style={{ ...secondaryBtn, flex: 1, padding: "8px 6px", fontSize: 14, whiteSpace: "nowrap" }} data-testid="scenario-json-import"
-              title="載入「匯出場景 JSON」存的檔案（取代目前場景）">
-              <Upload size={12} /> 匯入場景 JSON
+              title={en ? "Load a file saved with \"Export scenario JSON\" (replaces the current scenario)" : "載入「匯出場景 JSON」存的檔案（取代目前場景）"}>
+              <Upload size={12} /> {en ? "Import scenario JSON" : "匯入場景 JSON"}
             </button>
             <input ref={jsonRef} type="file" accept=".json,application/json" style={{ display: "none" }}
               onChange={(e) => { void handleImport(e.target.files?.[0]); e.target.value = ""; }} />
@@ -398,12 +412,12 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
             <div data-testid="scenario-json-result" style={{ fontSize: 13, lineHeight: 1.5, color: jsonMsg.ok ? "#86efac" : "#fca5a5" }}>
               {jsonMsg.text}
               {jsonMsg.warnings.slice(0, 10).map((w, i) => <div key={i} style={{ color: "#fcd34d" }}>· {w}</div>)}
-              {jsonMsg.warnings.length > 10 && <div style={{ color: "#fcd34d" }}>…另 {jsonMsg.warnings.length - 10} 項</div>}
+              {jsonMsg.warnings.length > 10 && <div style={{ color: "#fcd34d" }}>{en ? `…${jsonMsg.warnings.length - 10} more` : `…另 ${jsonMsg.warnings.length - 10} 項`}</div>}
             </div>
           )}
         </div>
         {!embedded && (
-          <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>拖拉右下角可縮放面板 ⤡</div>
+          <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>{en ? "Drag the bottom-right corner to resize ⤡" : "拖拉右下角可縮放面板 ⤡"}</div>
         )}
       </div>
       )}

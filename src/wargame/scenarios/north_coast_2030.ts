@@ -16,7 +16,7 @@ import { hfLoadout } from "../editor/unitFactory";
 const SIDES: Side[] = [
   {
     id: "blue",
-    displayName: "中華民國國軍",
+    displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces",
     colorPrimary: "#3B82F6",
     colorSecondary: "#93C5FD",
     isPlayer: true,
@@ -25,7 +25,7 @@ const SIDES: Side[] = [
   },
   {
     id: "red",
-    displayName: "解放軍",
+    displayName: "解放軍", displayNameEn: "PLA",
     colorPrimary: "#EF4444",
     colorSecondary: "#FCA5A5",
     isPlayer: false,
@@ -177,7 +177,7 @@ function redUnits(): Unit[] {
 
 export const NORTH_COAST_2030: Scenario = {
   id: "north_coast_2030",
-  displayName: "北部沿岸防衛 2030",
+  displayName: "北部沿岸防衛 2030", displayNameEn: "North Coast Defense 2030",
   briefing: {
     zh: "解放軍 20 艘登陸艦在 30 艘 054A、10 艘 052D 護航下，自北部海域分三路（觀音 / 八里 / 金山）接近。國軍北部沿岸 12 輛岸置飛彈車與 5 輛機動雷達車、新竹 4 輛、宜蘭 2 輛飛彈車（雄風二型 / 三型混編）待命，林口、基隆設 AST 彈藥補給點。地面單位右鍵可排行程表（項次 / 到達時間 / 地點）或重新命名。",
     en: "20 PLA landing ships escorted by 30 Type 054A frigates and 10 Type 052D destroyers approach Taiwan's north coast in three groups (Guanyin / Bali / Jinshan). ROC coastal missile launchers stand by: 12 plus 5 mobile radars along the north coast, 4 at Hsinchu, 2 at Yilan (mixed HF-2 / HF-3), with AST ammo points at Linkou and Keelung. Right-click a ground unit to set a schedule (seq / arrival time / location) or rename it.",
@@ -189,11 +189,11 @@ export const NORTH_COAST_2030: Scenario = {
   pendingCommands: [],
   camera: { center: [121.38, 25.28], zoom: 8.6, pitch: 30, bearing: 0 },
   victoryConditions: [
-    { kind: "hold_area", centerLngLat: [121.08, 25.10], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸觀音灘頭（登陸艦停留 10 分鐘）" },
-    { kind: "hold_area", centerLngLat: [121.33, 25.22], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸八里 / 淡水灘頭" },
-    { kind: "hold_area", centerLngLat: [121.67, 25.27], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸金山灘頭" },
-    { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方擊退所有紅方兵力" },
-    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方岸防" },
-    { kind: "time_limit", label: "時限結束比殘存戰力" },
+    { kind: "hold_area", centerLngLat: [121.08, 25.10], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸觀音灘頭（登陸艦停留 10 分鐘）", labelEn: "Red lands at Guanyin beach (landing ships stay 10 min)" },
+    { kind: "hold_area", centerLngLat: [121.33, 25.22], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸八里 / 淡水灘頭", labelEn: "Red lands at Bali / Tamsui beach" },
+    { kind: "hold_area", centerLngLat: [121.67, 25.27], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸金山灘頭", labelEn: "Red lands at Jinshan beach" },
+    { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方擊退所有紅方兵力", labelEn: "Blue repels all Red forces" },
+    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方岸防", labelEn: "Red eliminates Blue coastal defence" },
+    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
   ],
 };

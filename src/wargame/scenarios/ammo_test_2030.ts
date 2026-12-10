@@ -20,17 +20,17 @@ import { SIDE_COLORS } from "../symbology/sideColors";
 
 const SIDES: Side[] = [
   {
-    id: "blue", displayName: "中華民國國軍",
+    id: "blue", displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces",
     colorPrimary: SIDE_COLORS.blue.primary, colorSecondary: SIDE_COLORS.blue.secondary,
     isPlayer: true, ownership: "human", isHostileTo: ["red"],
   },
   {
-    id: "red", displayName: "解放軍空軍",
+    id: "red", displayName: "解放軍空軍", displayNameEn: "PLA Air Force",
     colorPrimary: SIDE_COLORS.red.primary, colorSecondary: SIDE_COLORS.red.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: ["blue"],
   },
   {
-    id: "neutral", displayName: "民用",
+    id: "neutral", displayName: "民用", displayNameEn: "Civilian",
     colorPrimary: SIDE_COLORS.neutral.primary, colorSecondary: SIDE_COLORS.neutral.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: [],
   },
@@ -168,7 +168,7 @@ const RED_UNITS: Unit[] = [
 
 export const AMMO_TEST_2030: Scenario = {
   id: "ammo_test_2030",
-  displayName: "防空彈藥消耗測試 2030",
+  displayName: "防空彈藥消耗測試 2030", displayNameEn: "Air-defence Ammo Consumption Test 2030",
   briefing: {
     zh: "藍方 2 PAC-3 + 2 F-16V + 2 海岸 SAM 對抗 3 波 12 單位紅方來襲。測試彈藥耗用 + 補給艦 RAS 效果。建議 30× 加速觀察。",
     en: "Blue 2 PAC-3 + 2 F-16V + 2 coastal SAMs vs 3 waves of 12 red inbound units. Tests ammo consumption + supply ship RAS replenishment. Recommend 30× sim rate to observe clearly.",
@@ -187,16 +187,16 @@ export const AMMO_TEST_2030: Scenario = {
   victoryConditions: [
     {
       kind: "eliminate_side", targetSideId: "red", sideId: "blue",
-      label: "藍方 — 全數攔截 12 波次來襲",
+      label: "藍方 — 全數攔截 12 波次來襲", labelEn: "Blue — intercept all 12 incoming waves",
     },
     {
       kind: "destroy_unit", unitId: "BLUE-PAC-01", sideId: "red",
-      label: "紅方 — 摧毀桃園 PAC-3",
+      label: "紅方 — 摧毀桃園 PAC-3", labelEn: "Red — destroy the Taoyuan PAC-3",
     },
     {
       kind: "destroy_unit", unitId: "BLUE-PAC-02", sideId: "red",
-      label: "紅方 — 摧毀新北 PAC-3",
+      label: "紅方 — 摧毀新北 PAC-3", labelEn: "Red — destroy the New Taipei PAC-3",
     },
-    { kind: "time_limit", label: "30 分時限結束比殘存戰力" },
+    { kind: "time_limit", label: "30 分時限結束比殘存戰力", labelEn: "30-min time limit — compare remaining strength" },
   ],
 };

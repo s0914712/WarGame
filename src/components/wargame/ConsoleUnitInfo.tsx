@@ -21,23 +21,24 @@ import { validatePlan } from "../../wargame/sim/validate";
 import { planSonobuoyField } from "../../wargame/sim/sonobuoyField";
 import { SUB_MAX_DEPTH_M } from "../../wargame/sim/sonar";
 import { loadoutOf } from "../../wargame/catalog/weapons";
+import { sideName } from "../../wargame/i18n/names";
 import { haversineKm, bearingDeg } from "../../wargame/sim/geo";
 import type { SideId, Unit, WeaponMagazine } from "../../wargame/types";
-import { t, useLang } from "../../wargame/i18n/lang";
+import { t, useLang, langStore } from "../../wargame/i18n/lang";
 import {
   getSnapshot, subscribe, usePlanningHotkeys, StatusBar, formatEta, CORE_KEYS,
-  CONTACT_LABEL, CONTACT_QUALITY_LABEL, CONTACT_QUALITY_COLOR,
+  CONTACT_LABEL, CONTACT_QUALITY_LABEL, CONTACT_QUALITY_COLOR, CONTACT_LABEL_EN, CONTACT_QUALITY_LABEL_EN,
 } from "../UnitEditorPanel";
 import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
 import { formatSimClock } from "../../wargame/sim/schedule";
 
-const ROE_SHORT: Record<RoeMode, { label: string; color: string }> = {
-  weapons_free: { label: "自由接戰", color: "#fca5a5" },
-  weapons_tight: { label: "限制接戰", color: "#fcd34d" },
-  defensive_only: { label: "僅防禦", color: "#86efac" },
-  weapons_hold: { label: "停止接戰", color: "#94a3b8" },
+const ROE_SHORT: Record<RoeMode, { label: string; labelEn: string; color: string }> = {
+  weapons_free: { label: "自由接戰", labelEn: "Weapons free", color: "#fca5a5" },
+  weapons_tight: { label: "限制接戰", labelEn: "Weapons tight", color: "#fcd34d" },
+  defensive_only: { label: "僅防禦", labelEn: "Defensive only", color: "#86efac" },
+  weapons_hold: { label: "停止接戰", labelEn: "Weapons hold", color: "#94a3b8" },
 };
 
 const muted = "#94a3b8";
@@ -132,14 +133,14 @@ export function ConsoleUnitInfo() {
         <span style={{ width: 12, height: 12, borderRadius: "50%", background: sideColor, flexShrink: 0 }} />
         <span style={{ fontSize: 20, fontWeight: 800, whiteSpace: "nowrap" }}>{unit.callsign}</span>
         <span style={{ fontSize: 14, color: muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-          {lang === "en" ? `${unit.displayName} / ${UNIT_KIND_DISPLAY_EN[unit.kind]}` : unit.displayName}
-          {" · "}{side?.displayName ?? unit.sideId}
+          {unit.displayName}
+          {" · "}{side ? sideName(side, lang === "en") : unit.sideId}
           {" · "}{lang === "en" ? UNIT_KIND_DISPLAY_EN[unit.kind] : cat.displayName}
         </span>
         <span style={{ flex: 1 }} />
         {isOwn && (
           <span style={{ fontSize: 13, padding: "2px 8px", borderRadius: 4, border: `1px solid ${ROE_SHORT[roe].color}66`, color: ROE_SHORT[roe].color, whiteSpace: "nowrap" }}>
-            ROE · {ROE_SHORT[roe].label}
+            ROE · {lang === "en" ? ROE_SHORT[roe].labelEn : ROE_SHORT[roe].label}
           </span>
         )}
         {isOwn && !destroyed && (
@@ -160,7 +161,7 @@ export function ConsoleUnitInfo() {
           </>
         )}
         {canEditAttrs && (
-          <button className="wg-btn" onClick={() => setAttrOpen((o) => !o)} title="調整單位屬性（沙盒）"
+          <button className="wg-btn" onClick={() => setAttrOpen((o) => !o)} title={lang === "en" ? "Adjust unit attributes (sandbox)" : "調整單位屬性（沙盒）"}
             style={iconBtn(attrOpen)}>
             <SlidersHorizontal size={14} />
           </button>
@@ -191,14 +192,14 @@ export function ConsoleUnitInfo() {
             max={unit.core.movementRangeKm} color="#60a5fa" unit=" km" />
         ) : (
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
-            <span style={{ color: muted }}>{t("Fuel")}</span><span style={{ color: "#64748b" }}>固定陣地</span>
+            <span style={{ color: muted }}>{t("Fuel")}</span><span style={{ color: "#64748b" }}>{lang === "en" ? "Fixed site" : "固定陣地"}</span>
           </div>
         )}
         {unit.ammoMax > 0 ? (
           <StatusBar label={t("Ammo")} value={Math.round(unit.ammoCurrent)} max={unit.ammoMax} color="#fbbf24" />
         ) : (
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
-            <span style={{ color: muted }}>{t("Ammo")}</span><span style={{ color: "#64748b" }}>無武裝</span>
+            <span style={{ color: muted }}>{t("Ammo")}</span><span style={{ color: "#64748b" }}>{lang === "en" ? "Unarmed" : "無武裝"}</span>
           </div>
         )}
       </div>}
@@ -213,23 +214,23 @@ export function ConsoleUnitInfo() {
             </div>
             {v.issues.map((iss, i) => (
               <div key={i} style={{ color: iss.severity === "error" ? "#fca5a5" : "#fde68a" }}>
-                {iss.severity === "error" ? "✗ " : "⚠ "}{iss.message}
+                {iss.severity === "error" ? "✗ " : "⚠ "}{lang === "en" ? iss.messageEn : iss.message}
               </div>
             ))}
           </Banner>
         ) : isBuoy ? (
           <BuoyBanner />
         ) : destroyed ? (
-          <Banner color="#f87171" title="已擊毀">
-            <div>此單位已失去戰鬥力，無法再下達指令。</div>
+          <Banner color="#f87171" title={lang === "en" ? "Destroyed" : "已擊毀"}>
+            <div>{lang === "en" ? "This unit is out of action and can no longer take orders." : "此單位已失去戰鬥力，無法再下達指令。"}</div>
           </Banner>
         ) : isOwn ? (
           <div style={{ display: "flex", gap: 12, minWidth: 0 }}>
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
               <Telemetry unit={unit} />
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                <Chip k="射程" v={`${unit.core.rangeKm} km`} />
-                <Chip k="偵測" v={`${unit.core.detectionRangeKm} km`} />
+                <Chip k={lang === "en" ? "Range" : "射程"} v={`${unit.core.rangeKm} km`} />
+                <Chip k={lang === "en" ? "Detect" : "偵測"} v={`${unit.core.detectionRangeKm} km`} />
                 <Chip k={t("Current Route")} v={unit.waypoints.length === 0 ? "—"
                   : `${unit.waypoints.length} ${t("waypoints")} · ${v.totalKm.toFixed(0)} km · ETA ${formatEta(v.totalSec)}`} />
                 <EngagingChip unit={unit} />
@@ -240,7 +241,7 @@ export function ConsoleUnitInfo() {
                   <Chip k={t("Combat radius")}
                     v={`${unit.extensions.commandRadiusKm.toFixed(0)} km (${(unit.extensions.commandRadiusKm / 1.852).toFixed(0)} nm)`} />
                 )}
-                {unit.activeSonar && <Chip k="主動聲納" v="ON·曝露" color="#7dd3fc" />}
+                {unit.activeSonar && <Chip k={lang === "en" ? "Active sonar" : "主動聲納"} v={lang === "en" ? "ON · exposed" : "ON·曝露"} color="#7dd3fc" />}
                 <LogisticsChips unit={unit} />
                 <NextStopChip unit={unit} />
               </div>
@@ -262,7 +263,7 @@ export function ConsoleUnitInfo() {
           background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(148, 163, 184, 0.3)",
           boxShadow: "0 -10px 30px rgba(0,0,0,0.45)",
         }}>
-          <div style={{ fontSize: 13, color: muted, marginBottom: 8 }}>單位屬性（沙盒調整，即時生效）</div>
+          <div style={{ fontSize: 13, color: muted, marginBottom: 8 }}>{lang === "en" ? "Unit attributes (sandbox, applies immediately)" : "單位屬性（沙盒調整，即時生效）"}</div>
           {(unit.weapons?.length ?? 0) > 0 || canMountHf(unit) ? (
             <div style={{ margin: "0 -14px 8px" }}>
               <AmmoEditor key={unit.id} unit={unit} locked={isPlanning} color={sideColor} />
@@ -335,7 +336,8 @@ function EngagingChip({ unit }: { unit: Unit }) {
   const pov = viewStore.getActiveSideId();
   const identified = pov == null || target.sideId === pov
     || ((target.detectedBy[pov] ?? "hidden") !== "hidden" && (target.contactQuality?.[pov] ?? "visual") === "visual");
-  return <Chip k="接戰" v={identified ? target.callsign : "未識別接觸"} color="#fca5a5" />;
+  const en = langStore.get() === "en";
+  return <Chip k={en ? "Engaging" : "接戰"} v={identified ? target.callsign : en ? "Unknown contact" : "未識別接觸"} color="#fca5a5" />;
 }
 
 /** 武器彈艙：每種武器的彈量 / 射程 / 裝填狀態 */
@@ -343,28 +345,30 @@ function WeaponList({ unit, onEdit }: { unit: Unit; onEdit?: () => void }) {
   const loadout = loadoutOf(unit).filter(({ mag }) => mag.ammoMax > 0 || mag.ammoCurrent > 0);
   if (loadout.length === 0 && !onEdit) return null;
   const now = wargameClock.getSimTime();
+  const en = langStore.get() === "en";
   return (
     <div style={{ width: 250, flexShrink: 0, display: "flex", flexDirection: "column", gap: 5 }}>
       {onEdit && (
         <button type="button" className="wg-btn" data-testid="ammo-edit-open" onClick={onEdit}
           style={{ alignSelf: "flex-end", display: "inline-flex", alignItems: "center", gap: 4, padding: "1px 8px", fontSize: 12,
             borderRadius: 5, border: "1px solid rgba(148, 163, 184, 0.3)", background: "rgba(30, 41, 59, 0.6)", color: "#cbd5e1", cursor: "pointer" }}>
-          <Pencil size={11} /> 編輯彈藥
+          <Pencil size={11} /> {en ? "Edit ammo" : "編輯彈藥"}
         </button>
       )}
       {loadout.map(({ spec, mag, rangeKm }) => {
         const left = reloadLeftSec(mag, spec.cooldownSec, now);
         const empty = mag.ammoCurrent <= 0;
         const frac = mag.ammoMax > 0 ? mag.ammoCurrent / mag.ammoMax : 0;
-        const status = empty ? { text: "彈盡", color: "#f87171" }
-          : left > 0 ? { text: `裝填 ${left}s`, color: "#fbbf24" }
-          : { text: "就緒", color: "#4ade80" };
+        const status = empty ? { text: en ? "Empty" : "彈盡", color: "#f87171" }
+          : left > 0 ? { text: en ? `Reload ${left}s` : `裝填 ${left}s`, color: "#fbbf24" }
+          : { text: en ? "Ready" : "就緒", color: "#4ade80" };
+        const wName = en ? spec.nameEn ?? spec.name : spec.name;
         return (
-          <div key={mag.weaponId} title={`${spec.name} · Pk ${Math.round(spec.pKill * 100)}% · 射程 ${Math.round(rangeKm)} km`}
+          <div key={mag.weaponId} title={`${wName} · Pk ${Math.round(spec.pKill * 100)}% · ${en ? "range" : "射程"} ${Math.round(rangeKm)} km`}
             style={{ opacity: empty ? 0.55 : 1 }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 12 }}>
               <span style={{ color: "#e2e8f0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, minWidth: 0 }}>
-                {spec.name}
+                {wName}
               </span>
               <span style={{ ...mono, color: muted }}>{Math.round(rangeKm)}km</span>
               <span style={{ ...mono, color: "#e2e8f0" }}>{Math.round(mag.ammoCurrent)}/{mag.ammoMax}</span>
@@ -381,6 +385,18 @@ function WeaponList({ unit, onEdit }: { unit: Unit; onEdit?: () => void }) {
 }
 
 function EmptyHint() {
+  if (langStore.get() === "en") {
+    return (
+      <div style={{ height: "100%", display: "flex", alignItems: "center", gap: 16, color: muted, fontSize: 14 }}>
+        <MousePointerClick size={34} color="#475569" style={{ flexShrink: 0 }} />
+        <div style={{ lineHeight: 1.8 }}>
+          <div style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>No unit selected</div>
+          <div><b style={{ color: "#e2e8f0" }}>Left-click</b> a symbol to select · <b style={{ color: "#e2e8f0" }}>Right-click</b> map to move / enemy to attack · <b style={{ color: "#e2e8f0" }}>Shift+right-click</b> queue waypoint · <b style={{ color: "#e2e8f0" }}>Right-click own unit</b> attributes / schedule / rename / flag · <b style={{ color: "#e2e8f0" }}>Right-click flag</b> order to go</div>
+          <div><b style={{ color: "#e2e8f0" }}>Tab</b> cycle own units · <b style={{ color: "#e2e8f0" }}>Space</b> pause · <b style={{ color: "#e2e8f0" }}>1–4</b> speed · command-card letters are hotkeys</div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div style={{ height: "100%", display: "flex", alignItems: "center", gap: 16, color: muted, fontSize: 14 }}>
       <MousePointerClick size={34} color="#475569" style={{ flexShrink: 0 }} />
@@ -401,26 +417,29 @@ function EnemyContact({ unitId }: { unitId: string }) {
   const q = u.contactQuality?.[pov];
   const geo = contactGeometry(u, pov);
   const identified = state !== "hidden" && (q ?? "visual") === "visual";
+  const en = langStore.get() === "en";
   return (
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-      <Chip k="偵測狀態" v={CONTACT_LABEL[state] ?? state}
+      <Chip k={en ? "Detection" : "偵測狀態"} v={(en ? CONTACT_LABEL_EN : CONTACT_LABEL)[state] ?? state}
         color={state === "tracked" || state === "classified" ? "#86efac" : state === "unknown" ? "#facc15" : "#64748b"} />
       {q && state !== "hidden" && (
-        <Chip k="定位品質" v={CONTACT_QUALITY_LABEL[q] ?? q} color={CONTACT_QUALITY_COLOR[q] ?? "#fca5a5"} />
+        <Chip k={en ? "Fix quality" : "定位品質"} v={(en ? CONTACT_QUALITY_LABEL_EN : CONTACT_QUALITY_LABEL)[q] ?? q} color={CONTACT_QUALITY_COLOR[q] ?? "#fca5a5"} />
       )}
       {identified && (
-        <Chip k="估計損傷" v={`${Math.round((1 - u.hpCurrent / Math.max(1, u.core.hpMax)) * 100)}%`}
+        <Chip k={en ? "Est. damage" : "估計損傷"} v={`${Math.round((1 - u.hpCurrent / Math.max(1, u.core.hpMax)) * 100)}%`}
           color={hpColor(u.hpCurrent / Math.max(1, u.core.hpMax))} />
       )}
       {geo?.nearest && (
-        <Chip k="最近己方" v={`${geo.nearest.callsign} · ${geo.nearest.distKm.toFixed(1)} km · ${String(Math.round(geo.nearest.bearing) % 360).padStart(3, "0")}°`} />
+        <Chip k={en ? "Nearest own" : "最近己方"} v={`${geo.nearest.callsign} · ${geo.nearest.distKm.toFixed(1)} km · ${String(Math.round(geo.nearest.bearing) % 360).padStart(3, "0")}°`} />
       )}
       {geo && (
-        <Chip k="可打擊" v={geo.inRange > 0 ? `${geo.inRange} 個己方單位射程內` : "無己方射程涵蓋"}
+        <Chip k={en ? "In range of" : "可打擊"} v={geo.inRange > 0 ? (en ? `${geo.inRange} own unit(s)` : `${geo.inRange} 個己方單位射程內`) : (en ? "no own weapons in range" : "無己方射程涵蓋")}
           color={geo.inRange > 0 ? "#fca5a5" : muted} />
       )}
       <div style={{ color: muted, width: "100%" }}>
-        {q === "bearing" ? "僅有方位、未定位 — 需交叉定位或 TMA 機動測距才能射控" : "右鍵點此敵方＝選中的己方單位對其接戰"}
+        {q === "bearing"
+          ? (en ? "Bearing only, not localized — needs a cross-fix or TMA ranging before fire control" : "僅有方位、未定位 — 需交叉定位或 TMA 機動測距才能射控")
+          : (en ? "Right-click this enemy = the selected own unit engages it" : "右鍵點此敵方＝選中的己方單位對其接戰")}
       </div>
     </div>
   );
@@ -436,11 +455,12 @@ function DepthRow({ unitId }: { unitId: string }) {
     id: `ui-depth-${Date.now()}`, unitId, simAtSec: wargameClock.getSimTime(), kind: "set_depth", depthM,
   });
   const presets = [18, Math.max(10, layer - 20), layer + 60, 250];
+  const en = langStore.get() === "en";
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <span style={{ color: muted, whiteSpace: "nowrap" }}>深度</span>
+      <span style={{ color: muted, whiteSpace: "nowrap" }}>{en ? "Depth" : "深度"}</span>
       <span style={{ ...mono, minWidth: 110, color: cur <= 25 ? "#fca5a5" : cur > layer ? "#7dd3fc" : "#cbd5e1" }}>
-        {cur}m {cur <= 25 ? "潛望鏡" : cur > layer ? "層下" : "層上"}
+        {cur}m {cur <= 25 ? (en ? "periscope" : "潛望鏡") : cur > layer ? (en ? "below layer" : "層下") : (en ? "above layer" : "層上")}
       </span>
       <input type="range" min={0} max={SUB_MAX_DEPTH_M} step={5} value={target}
         onChange={(e) => setDepth(Number(e.target.value))} style={{ flex: 1, accentColor: "#38bdf8" }} />
@@ -459,12 +479,13 @@ function BuoyBanner() {
   const plan = d.cornerA && d.cornerB
     ? planSonobuoyField({ cornerA: d.cornerA, cornerB: d.cornerB, count: d.count, mdrKm: d.mdrKm })
     : null;
+  const en = langStore.get() === "en";
   return (
-    <Banner color="#38bdf8" title="佈放聲標反潛屏幕">
-      <div>點地圖兩角定義搜索框 · Enter 佈放 · Esc 取消
-        {!d.cornerA ? "（請點第 1 角）" : !d.cornerB ? "（請點第 2 角）" : ""}</div>
+    <Banner color="#38bdf8" title={en ? "Lay sonobuoy ASW barrier" : "佈放聲標反潛屏幕"}>
+      <div>{en ? "Click two map corners to define the box · Enter lays · Esc cancels" : "點地圖兩角定義搜索框 · Enter 佈放 · Esc 取消"}
+        {!d.cornerA ? (en ? " (click corner 1)" : "（請點第 1 角）") : !d.cornerB ? (en ? " (click corner 2)" : "（請點第 2 角）") : ""}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span>聲標 {d.count} 枚</span>
+        <span>{en ? `${d.count} sonobuoys` : `聲標 ${d.count} 枚`}</span>
         <input type="range" min={2} max={36} step={1} value={d.count}
           onChange={(e) => editorStore.setSonobuoyCount(Number(e.target.value))} style={{ flex: 1, accentColor: "#38bdf8" }} />
       </div>
@@ -511,8 +532,9 @@ const chipBtn: React.CSSProperties = {
 function NextStopChip({ unit }: { unit: Unit }) {
   const next = unit.schedule?.find((s) => s.reachedSimSec === undefined);
   if (!unit.schedule?.length) return null;
-  if (!next) return <Chip k="行程" v="✓ 全部到達" color="#86efac" />;
-  return <Chip k="下一站" v={`#${next.seq}${next.name ? " " + next.name : ""} · ${formatSimClock(next.arriveSimSec)}`} color="#fdba74" />;
+  const en = langStore.get() === "en";
+  if (!next) return <Chip k={en ? "Schedule" : "行程"} v={en ? "✓ all reached" : "✓ 全部到達"} color="#86efac" />;
+  return <Chip k={en ? "Next stop" : "下一站"} v={`#${next.seq}${next.name ? " " + next.name : ""} · ${formatSimClock(next.arriveSimSec)}`} color="#fdba74" />;
 }
 
 function iconBtn(active: boolean): React.CSSProperties {
