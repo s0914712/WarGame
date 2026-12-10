@@ -26,6 +26,8 @@ interface Props {
   inBar?: boolean;
   /** inBar 時場景名最大寬度（超出以 … 截斷） */
   nameMaxWidth?: number;
+  /** inBar 時最小寬度（頂部列擠的時候縮到這裡為止） */
+  minWidth?: number;
 }
 
 function getScenarioName(): string {
@@ -38,7 +40,7 @@ export function ScenarioPicker(props: Props) {
   return mp ? null : <ScenarioPickerInner {...props} />;
 }
 
-function ScenarioPickerInner({ map, isMobile = false, embedded = false, inBar = false, nameMaxWidth = 220 }: Props) {
+function ScenarioPickerInner({ map, isMobile = false, embedded = false, inBar = false, nameMaxWidth = 220, minWidth = 104 }: Props) {
   useSyncExternalStore(scenarioStore.subscribe, getScenarioName, getScenarioName);
   const lang = useLang();
   const [open, setOpen] = useState(false);
@@ -79,7 +81,8 @@ function ScenarioPickerInner({ map, isMobile = false, embedded = false, inBar = 
       ref={ref}
       style={inBar ? {
         position: "relative",
-        minWidth: 0, flexShrink: 1,
+        // 頂部列擠的時候可以縮，但至少留得下圖示 + 幾個字（minWidth 0 會被擠到完全看不見）
+        minWidth, flexShrink: 1,
       } : embedded ? {
         position: "relative",
         width: "100%",

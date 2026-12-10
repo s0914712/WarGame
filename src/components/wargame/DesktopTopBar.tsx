@@ -66,15 +66,18 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   const assetOpen = useSyncExternalStore(assetPanelStore.subscribe, getAssetOpen, getAssetOpen);
   const ammoOpen = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.isOpen, ammoStatsStore.isOpen);
   const width = useWindowWidth();
-  // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面
-  const iconOnly = width < 1600;
-  const tight = width < 1320;
+  // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
+  // 門檻依實測：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 1900 px，
+  // 不夠寬時場景名與視角選單會被擠成 0 寬（1600 px 時就消失了）
+  const iconOnly = width < 1900;
+  const tight = width < 1500;
+  const narrow = width < 1360;
 
   return (
     <>
       <div style={{
         position: "absolute", top: 0, left: 0, right: 0, height: TOP_BAR_HEIGHT, zIndex: 30,
-        display: "flex", alignItems: "center", gap: tight ? 8 : 12, padding: "0 12px",
+        display: "flex", alignItems: "center", gap: narrow ? 5 : tight ? 8 : 12, padding: narrow ? "0 8px" : "0 12px",
         background: "linear-gradient(to bottom, rgba(8, 13, 26, 0.98), rgba(15, 23, 42, 0.95))",
         borderBottom: "1px solid rgba(96, 165, 250, 0.35)",
         boxShadow: "0 6px 20px rgba(0, 0, 0, 0.4)",
@@ -84,8 +87,8 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
         <Divider />
         <BattleStatsHud embedded inBar hideNames={width < 1500} />
         <div style={{ flex: 1 }} />
-        <ScenarioPicker map={map} inBar nameMaxWidth={iconOnly ? 150 : 220} />
-        <PovSelect />
+        <ScenarioPicker map={map} inBar nameMaxWidth={iconOnly ? 150 : 220} minWidth={narrow ? 92 : 104} />
+        <PovSelect minWidth={narrow ? 84 : 96} />
         <HexButton />
         <BarButton
           active={fow}
@@ -142,7 +145,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
 }
 
 // ── 視角選擇（多人陣營玩家鎖定己方） ──
-function PovSelect() {
+function PovSelect({ minWidth }: { minWidth: number }) {
   const en = useLang() === "en";
   const view = useSyncExternalStore(viewStore.subscribe, viewStore.getActiveView, viewStore.getActiveView);
   const net = useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
@@ -151,14 +154,14 @@ function PovSelect() {
   const locked = net.role !== "off" && !!net.mySideId;
   const color = view === "spectator" ? "#94a3b8" : sides.find((s) => s.id === view)?.colorPrimary ?? "#94a3b8";
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#94a3b8", minWidth: 0, flexShrink: 1 }} title={en ? "Point of view (POV)" : "視角（POV）"}>
+    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#94a3b8", minWidth, flexShrink: 1 }} title={en ? "Point of view (POV)" : "視角（POV）"}>
       <span style={{ width: 10, height: 10, borderRadius: "50%", background: color, boxShadow: `0 0 6px ${color}` }} />
       <select
         value={view}
         disabled={locked}
         onChange={(e) => viewStore.setActiveView(e.target.value as ActiveView)}
         style={{
-          padding: "6px 8px", fontSize: 15, borderRadius: 6, maxWidth: 190, minWidth: 90,
+          padding: "6px 8px", fontSize: 15, borderRadius: 6, maxWidth: 190, minWidth: 80, width: "100%",
           background: "rgba(30, 41, 59, 0.6)", color: "#e2e8f0",
           border: "1px solid rgba(148, 163, 184, 0.3)", cursor: locked ? "not-allowed" : "pointer",
           fontFamily: "inherit",

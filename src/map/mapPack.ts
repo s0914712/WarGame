@@ -86,13 +86,19 @@ async function idb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   }
 }
 
+/** 帶英文訊息的錯誤（介面語言 = en 時顯示 en） */
+class PackError extends Error {
+  constructor(zh: string, readonly en: string) { super(zh); }
+}
+
 async function readText(b: Blob): Promise<string> {
   return new TextDecoder().decode(await b.arrayBuffer());
 }
 
 async function gunzipJson(b: Blob): Promise<unknown> {
   if (typeof DecompressionStream === "undefined") {
-    throw new Error("瀏覽器太舊，不支援解壓縮（DecompressionStream）— 請更新 Chrome / Edge / Firefox");
+    throw new PackError("瀏覽器太舊，不支援解壓縮（DecompressionStream）— 請更新 Chrome / Edge / Firefox",
+      "Browser too old: no DecompressionStream support — please update Chrome / Edge / Firefox");
   }
   const stream = b.stream().pipeThrough(new DecompressionStream("gzip"));
   return JSON.parse(await new Response(stream).text());
@@ -103,10 +109,10 @@ async function open(file: Blob, name: string, persist: boolean): Promise<void> {
   try {
     const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const magic = String.fromCharCode(...head.slice(0, 8));
-    if (magic !== MAGIC) throw new Error("不是兵棋地圖資料包（.wgmap）");
+    if (magic !== MAGIC) throw new PackError("不是兵棋地圖資料包（.wgmap）", "Not a wargame map pack (.wgmap)");
     const hLen = new DataView(head.buffer).getUint32(8, true);
     const h = JSON.parse(await readText(file.slice(12, 12 + hLen))) as PackHeader;
-    if (h.version !== 1) throw new Error(`不支援的資料包版本 ${h.version}`);
+    if (h.version !== 1) throw new PackError(`不支援的資料包版本 ${h.version}`, `Unsupported map pack version ${h.version}`);
     const start = 12 + hLen;
 
     let fc: GeoJSON.FeatureCollection | null = null;
@@ -152,7 +158,7 @@ async function open(file: Blob, name: string, persist: boolean): Promise<void> {
     set({
       status: "error",
       message: `資料包載入失敗：${e instanceof Error ? e.message : String(e)}`,
-      messageEn: `Map pack failed to load: ${e instanceof Error ? e.message : String(e)}`,
+      messageEn: `Map pack failed to load: ${e instanceof PackError ? e.en : e instanceof Error ? e.message : String(e)}`,
     });
   }
 }
