@@ -1,5 +1,5 @@
 /**
- * 單位右鍵選單（屬性 / 行程表 / 重新命名 / 插旗 / 前往旗子）+ 目的地旗子右鍵選單 + 對話框掛載點。
+ * 單位右鍵選單（屬性 / 行程表 / 重新命名 / 插旗 / 前往旗子 / 刪除）+ 目的地旗子右鍵選單 + 對話框掛載點。
  * 由 WargameApp 的 contextmenu 處理：右鍵點到「可控制的己方單位」→ openMenu；點到旗子 → openFlagMenu。
  */
 import { useEffect, useSyncExternalStore } from "react";
@@ -16,6 +16,8 @@ import { FlagDialog } from "./FlagDialog";
 import { UnitAttributesDialog } from "./UnitAttributesDialog";
 import { flagOrderableUnit, orderToFlag, startMoveFlag, startPlantFlag } from "./flagActions";
 import { formatSimClock } from "../../wargame/sim/schedule";
+import { editorStore } from "../../wargame/editor/editorStore";
+import { netStore } from "../../wargame/net/netStore";
 
 export function UnitContextMenu() {
   const menu = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.getMenu);
@@ -53,7 +55,8 @@ export function UnitContextMenu() {
   const unit = menu?.unitId ? scenarioStore.getState().units[menu.unitId] : null;
   const flag = menu?.flagId ? flagStore.get(menu.flagId) : undefined;
   const unitFlags = unit ? flagStore.forUnit(unit.id) : [];
-  const rows = unit ? 4 + unitFlags.length : 5;
+  const canDelete = !!unit && !netStore.isMultiplayer();
+  const rows = unit ? 4 + unitFlags.length + (canDelete ? 1 : 0) : 5;
   const x = menu ? Math.min(menu.x, window.innerWidth - 290) : 0;
   const y = menu ? Math.min(menu.y, window.innerHeight - 48 - rows * 38) : 0;
   const movable = !!unit && unit.core.speedKnots > 0;
@@ -97,6 +100,15 @@ export function UnitContextMenu() {
               label={en ? `Go to flag "${f.label}"` : `前往旗子「${f.label}」`}
               onClick={() => orderToFlag(f)} />
           ))}
+          {canDelete && (
+            <MenuItem testId="menu-delete-unit" danger icon={<Trash2 size={15} />}
+              label={en ? "Delete unit (Ctrl+Z to undo)" : "刪除單位（Ctrl+Z 可復原）"}
+              onClick={() => {
+                unitMenuStore.closeMenu();
+                const msg = en ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`;
+                if (window.confirm(msg)) editorStore.deleteUnit(unit.id);
+              }} />
+          )}
         </div>
       )}
       {menu && flag && (
@@ -145,11 +157,11 @@ export function UnitContextMenu() {
   );
 }
 
-function MenuItem({ icon, label, onClick, testId }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string }) {
+function MenuItem({ icon, label, onClick, testId, danger = false }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string; danger?: boolean }) {
   return (
     <button role="menuitem" data-testid={testId} className="wg-btn" onClick={onClick} style={{
       display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
-      padding: "8px 10px", fontSize: 15, background: "transparent", color: "#e2e8f0",
+      padding: "8px 10px", fontSize: 15, background: "transparent", color: danger ? "#fca5a5" : "#e2e8f0",
       border: "none", borderRadius: 6, cursor: "pointer", fontFamily: "inherit",
     }}
       onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(59,130,246,0.2)"; }}

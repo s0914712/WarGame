@@ -20,6 +20,7 @@
  * 狀態與圖層同檔（同 rulerTool）：drawStore 給 React 訂閱，attachDrawLayer 掛到 map。
  * 各 app 的 map click / contextmenu handler 須在 drawStore.isCapturing() 時讓路。
  */
+import { consumeMapClick } from "./mapClickGuard";
 import type { Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
 import type { LngLat } from "../wargame/types";
 import { bearingDeg, haversineKm } from "../wargame/sim/geo";
@@ -617,7 +618,7 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = 0; drawStore.setCursor(pending); });
   };
-  const onClick = (e: MapMouseEvent) => { if (tool) drawStore.addPoint([e.lngLat.lng, e.lngLat.lat]); };
+  const onClick = (e: MapMouseEvent) => { if (tool) { consumeMapClick(e); drawStore.addPoint([e.lngLat.lng, e.lngLat.lat]); } };
   const onDbl = (e: MapMouseEvent) => { if (!tool) return; e.preventDefault(); drawStore.finish(); };
   const onContext = (e: MapMouseEvent) => { if (!tool) return; e.preventDefault(); drawStore.undoPoint(); };
   const onKey = (e: KeyboardEvent) => {

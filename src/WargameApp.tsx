@@ -26,6 +26,7 @@ import { PlayerRosterHUD } from "./components/PlayerRosterHUD";
 import { uiStore } from "./wargame/uiStore";
 import { attachWargameCombatLayer } from "./map/wargameCombatLayer";
 import { attachWargameFireLayer } from "./map/wargameFireLayer";
+import { isMapClickConsumed } from "./map/mapClickGuard";
 import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { attachWargameHexLayer } from "./map/wargameHexLayer";
@@ -361,6 +362,7 @@ export default function WargameApp() {
 
       // Click：三種模式（view / planRoute / placeUnit）
       map.on("click", (e) => {
+        if (isMapClickConsumed(e)) return;   // 搜索區 / 繪圖工具已處理這次點擊（含雙擊完成的那一下）
         if (rulerStore.isActive()) return;  // 尺規量測中：點擊由 rulerTool 處理
         if (drawStore.isCapturing()) return;   // 繪圖中：點擊由 drawTool 處理
         if (hexStore.getBrush()) return;   // 六角格塗色中：點擊由 hex layer 處理

@@ -24,6 +24,7 @@ import { MapStyleSwitcher } from "./components/MapStyleSwitcher";
 import { detectWebGL2, mapFailHelp, type MapFailKind } from "./map/mapSupport";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
+import { isMapClickConsumed } from "./map/mapClickGuard";
 import { RulerControl } from "./components/RulerControl";
 
 /** 台灣海峽預設視野 */
@@ -113,6 +114,7 @@ export default function SearchPlannerApp() {
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
       map.on("click", (e) => {
+        if (isMapClickConsumed(e)) return;          // 搜索區繪製已處理（含雙擊完成的那一下）
         if (rulerStore.isActive()) return;          // 尺規量測中：點擊由 rulerTool 處理
         if (searchPlannerStore.isPicking()) {
           return;                                   // 繪製搜索區：由 searchAreaDraw 處理

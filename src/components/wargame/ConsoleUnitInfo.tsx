@@ -166,8 +166,9 @@ export function ConsoleUnitInfo() {
             <SlidersHorizontal size={14} />
           </button>
         )}
-        {mode === "placeUnit" && (
-          <button className="wg-btn" title={`${t("Delete Unit")} (Delete)`} data-testid="unit-delete"
+        {/* 刪除：Plan Mode 任何單位；一般推演只刪己方（戰爭迷霧關 = 沙盒，不限）；多人不行 */}
+        {!netStore.isMultiplayer() && (mode === "placeUnit" || isOwn || !scenarioStore.isFogOfWar()) && (
+          <button className="wg-btn" title={mode === "placeUnit" ? `${t("Delete Unit")} (Delete)` : `${t("Delete Unit")} (Ctrl+Z)`} data-testid="unit-delete"
             style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4, color: "#fca5a5", borderColor: "rgba(239,68,68,0.5)" }}
             onClick={() => {
               const msg = lang === "en" ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`;

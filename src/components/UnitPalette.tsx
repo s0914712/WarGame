@@ -136,7 +136,7 @@ export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean 
   return mp ? null : <UnitPaletteInner {...props} />;
 }
 
-/** hideLauncher：不顯示浮動「Plan Mode」入口鈕（桌面入口改在頂部列 ☰ 選單） */
+/** hideLauncher：不顯示浮動「Plan Mode」入口鈕（桌面入口改在頂部列「Plan」鈕 / ☰ 選單） */
 function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded?: boolean; hideLauncher?: boolean } = {}) {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const en = useLang() === "en";
