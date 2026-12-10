@@ -13,10 +13,10 @@ export type AiMode = "llm" | "scripted" | "scripted_v2";
 export type AiStrategy = "balanced" | "aggressive" | "defensive" | "recon";
 
 /** 簡易面板的模型清單（Stima / Apertis 同一把 key） */
-export const AI_MODEL_PRESETS: { id: string; label: string }[] = [
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite — 快、便宜" },
-  { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash — 均衡" },
-  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6 — 研判最細、較慢" },
+export const AI_MODEL_PRESETS: { id: string; label: string; labelEn?: string }[] = [
+  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite — 快、便宜", labelEn: "Gemini 2.5 Flash Lite — fast, cheap" },
+  { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash — 均衡", labelEn: "Gemini 3.5 Flash — balanced" },
+  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6 — 研判最細、較慢", labelEn: "Claude Sonnet 4.6 — most detailed assessment, slower" },
   { id: "gpt-4o-mini", label: "GPT-4o mini" },
 ];
 
