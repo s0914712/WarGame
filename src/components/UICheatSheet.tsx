@@ -2,7 +2,8 @@
  * UI 速查表 — 一頁列出所有介面元素 + 功能。
  * 比 walk-through 教學更詳盡，給已熟悉的人快速 reference。
  */
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
+import { useLang } from "../wargame/i18n/lang";
 import { X, Keyboard, BookOpen } from "lucide-react";
 
 interface Props {
@@ -26,7 +27,7 @@ const ENTRIES: Entry[] = [
       { label: "● 視角（POV）", desc: "從藍 / 紅 / 中立 / 全局視角看戰場。切換後 FoW / 雷達 / LLM state 全跟著轉。" },
       { label: "⬡ 六角格", desc: "開啟兵棋六角格（每格 ≈ 100 km²）與勢力範圍工具：選陣營後左鍵拖曳塗格、擦除 / 清除；依場景存於本機。" },
       { label: "FoW", desc: "ON：未偵測敵方完全隱身。OFF：淡化顯示（除錯用）。" },
-      { label: "📏 尺規", desc: "量測：點地圖加點量距離 / 方位。繪圖：線段（雙擊或 Enter 完成）、矩形（點兩角）、圓（點圓心再點半徑）、多邊形（點頂點或輸入度分秒經緯度），可選顏色、逐一刪除；圖形依場景存於本機，單位與量測共用（海里 / 公里）。" },
+      { label: "📏 尺規", desc: "量測：點地圖加點量距離 / 方位。繪圖：線段（雙擊或 Enter 完成）、矩形（點兩角）、圓（點圓心再點半徑）、多邊形（點頂點或輸入度分秒經緯度）、扇形（點圓心 → 起始方位 → 結束方位，或輸入數值），可選顏色、逐一刪除。自訂圖層：新增 / 改名 / 隱藏 / 刪除、圖形換圖層、匯入匯出 GeoJSON；依場景存於本機，單位與量測共用（海里 / 公里）。" },
       { label: "中 / EN、LLM", desc: "語言切換；AI 指揮官（填 API Key、選模型與策略 → AI 戰場研判 / 接手指揮）。" },
       { label: "☰ 選單", desc: "底圖樣式、● 錄製 / 📂 載入回放、Plan Mode、場景簡報、教學、本說明、展示模式、返回主選單。" },
     ],
@@ -106,7 +107,102 @@ const SHORTCUTS = [
   { key: "→ / ←", action: "教學 / 規劃模式內 next / prev" },
 ];
 
+
+const ENTRIES_EN: Entry[] = [
+  {
+    area: "Top bar (left → right)",
+    items: [
+      { label: "▶ / ⏸ Play / pause", desc: "Keyboard Space." },
+      { label: "1× / 5× / 30× / 60× speed", desc: "Keys 1 / 2 / 3 / 4. At 60×, 1 s of wall time = 1 min of sim time." },
+      { label: "🛡 Battle stats", desc: "Units alive / destroyed per side. Numbers pulse when they change." },
+      { label: "⚔ Scenario menu", desc: "Switch scenario (hidden in multiplayer)." },
+      { label: "● Point of view (POV)", desc: "View the battle as blue / red / neutral / spectator. FoW, radar and LLM state all follow the POV." },
+      { label: "⬡ Hex grid", desc: "Wargame hex grid (each hex ≈ 100 km²) and zone-of-control tools: pick a side, left-drag to paint, erase / clear; saved per scenario on this device." },
+      { label: "FoW", desc: "ON: undetected enemies are hidden. OFF: shown faded (debug)." },
+      { label: "📏 Ruler", desc: "Measure: click the map to add points for distance / bearing. Draw: line (double-click or Enter to finish), rectangle (two corners), circle (centre, then radius), polygon (click vertices or type DMS coordinates), sector (centre → start bearing → end bearing, or enter values); pick colours, delete shapes one by one. Custom layers: add / rename / hide / delete, move shapes between layers, import / export GeoJSON. Saved per scenario on this device; units shared with the ruler (NM / km)." },
+      { label: "中 / EN, LLM", desc: "Language switch; AI commander (enter an API key, pick model and strategy → AI battle assessment / take over command)." },
+      { label: "☰ Menu", desc: "Basemap, ● record / 📂 load replay, Plan Mode, scenario briefing, tutorial, this sheet, demo mode, back to main menu." },
+    ],
+  },
+  {
+    area: "Bottom console · left: engagement log",
+    items: [
+      { label: "Engagement log", desc: "Detections / launches / hits / kills scroll by time, latest 50. Filter All / Combat / Detection; click an event to select and follow that unit." },
+    ],
+  },
+  {
+    area: "Bottom console · centre: selected unit",
+    items: [
+      { label: "HP / fuel / ammo", desc: "Status bars; heading compass, speed, position, per-weapon ammo and reload state, current target." },
+      { label: "Enemy contact", desc: "Detection state, position quality, estimated damage (visual ID only), distance / bearing to nearest friendly, number of friendlies that can engage it." },
+      { label: "Route planning mode", desc: "Orange banner shows waypoint count, distance, ETA, remaining fuel and violations." },
+      { label: "⚙ Attributes (single player)", desc: "Pops up 5 attribute sliders (range / speed / endurance / detection / toughness), applied immediately." },
+      { label: "🗑 Delete unit (Plan Mode)", desc: "Removes the unit from the scenario; keyboard Delete, Ctrl+Z to undo." },
+    ],
+  },
+  {
+    area: "Bottom console · right: command card",
+    items: [
+      { label: "R Route", desc: "Enter planning mode, then click the map to add waypoints; Backspace removes the last point, Enter applies, Esc cancels." },
+      { label: "C Clear / H Stop", desc: "Clear the current route / stop in place and clear the route." },
+      { label: "F / T / D / G rules of engagement", desc: "Weapons free / tight / defend only / hold fire. Highlighted = current ROE." },
+      { label: "S Sonar / Y Towed / B Buoys", desc: "Active sonar on/off, deploy/stow towed array, lay a sonobuoy ASW screen (if the unit can)." },
+      { label: "A Attack", desc: "Press A, then left-click an enemy to engage; click empty map or Esc to cancel. You can also right-click an enemy directly." },
+      { label: "Right-click Move", desc: "Right-click the map = go now; Shift + right-click = queue waypoint; right-click an enemy = engage." },
+    ],
+  },
+  {
+    area: "Objectives and alerts",
+    items: [
+      { label: "🚩 Objectives (bottom left)", desc: "Your objectives' progress + enemy objectives (to deny) + time left; click an objective with a location to fly the camera there." },
+      { label: "Dashed objective area", desc: "Area to control; label shows control progress, red outline = contested by the enemy." },
+      { label: "Red ring / gold ring", desc: "Red = enemy unit you must destroy; gold = friendly unit you must protect." },
+      { label: "⚠ Threat alert (top)", desc: "A friendly unit is locked by an incoming weapon: red pulsing ring + alert bar; click the bar to cycle through threatened units." },
+    ],
+  },
+  {
+    area: "Selected-unit visuals",
+    items: [
+      { label: "Double pulsing ring (yellow)", desc: "Marks the current selection." },
+      { label: "Red circle / yellow circle", desc: "Selected unit's weapon range / detection range." },
+      { label: "Blue / orange dashed route", desc: "Blue = applied route, orange = being planned (press Enter to confirm)." },
+    ],
+  },
+  {
+    area: "Combat visuals",
+    items: [
+      { label: "▰▰▰▱▱ Health bar (above unit)", desc: "6 segments: green > 70%, yellow 30–70%, red < 30%." },
+      { label: "Bright projectile + comet tail", desc: "Orange = missile, yellow = shell, teal = torpedo, cyan = interceptor." },
+      { label: "Floating numbers", desc: "−54 = hit damage, KILL, INTERCEPT, MISS." },
+      { label: "Expanding yellow circle", desc: "Hit explosion (fades over 6 s); grey = miss." },
+      { label: "✗ Wreck", desc: "Destroyed units leave a 30 s marker (in side colour)." },
+      { label: "Cyan / red dashed large circle", desc: "Radar standing detection ring (coloured by side)." },
+      { label: "Yellow dashed line", desc: "Radar datalink → detected enemy." },
+    ],
+  },
+];
+
+const SHORTCUTS_EN = [
+  { key: "Space", action: "Pause / resume" },
+  { key: "Tab / Shift+Tab", action: "Cycle through own units" },
+  { key: "1 / 2 / 3 / 4", action: "Speed 1× / 5× / 30× / 60×" },
+  { key: "Esc", action: "Leave Plan Mode / route planning / hex painting / demo / tutorial" },
+  { key: "Enter", action: "Apply route while planning" },
+  { key: "Backspace", action: "Remove last waypoint while planning" },
+  { key: "R / C / H / A", action: "Selected unit: plan route / clear / stop / attack (then click an enemy)" },
+  { key: "Delete / Backspace", action: "Plan Mode: delete selected unit (placed units are auto-selected); while planning, remove last waypoint" },
+  { key: "Ctrl+Z", action: "Undo last action (1 step): command / delete / place unit" },
+  { key: "Esc", action: "Cancel attack targeting / deselect unit" },
+  { key: "?", action: "Open this cheat sheet" },
+  { key: "F / T / D / G", action: "ROE: free / tight / defend / hold fire" },
+  { key: "S / Y / B", action: "Active sonar / towed array / lay sonobuoys" },
+  { key: "→ / ←", action: "Next / previous in tutorial and Plan Mode" },
+];
+
 export function UICheatSheet({ open, onClose }: Props) {
+  const en = useLang() === "en";
+  const entries = en ? ENTRIES_EN : ENTRIES;
+  const shortcuts = en ? SHORTCUTS_EN : SHORTCUTS;
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -149,9 +245,9 @@ export function UICheatSheet({ open, onClose }: Props) {
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <BookOpen size={20} color="#60a5fa" />
-            <span style={{ fontSize: 26, fontWeight: 700 }}>介面說明（速查表）</span>
+            <span style={{ fontSize: 26, fontWeight: 700 }}>{en ? "Interface guide (cheat sheet)" : "介面說明（速查表）"}</span>
           </div>
-          <button onClick={onClose} className="wg-btn" style={{
+          <button onClick={onClose} className="wg-btn" aria-label={en ? "Close" : "關閉"} style={{
             background: "transparent", border: "none", color: "#94a3b8",
             cursor: "pointer", padding: 4,
           }}>
@@ -167,23 +263,23 @@ export function UICheatSheet({ open, onClose }: Props) {
               fontSize: 16, fontWeight: 600, color: "#60a5fa",
               letterSpacing: 1, marginBottom: 8,
             }}>
-              <Keyboard size={14} /> 鍵盤捷徑
+              <Keyboard size={14} /> {en ? "Keyboard shortcuts" : "鍵盤捷徑"}
             </div>
             <div style={{
               display: "grid", gridTemplateColumns: "auto 1fr",
               gap: "6px 16px", fontSize: 17,
             }}>
-              {SHORTCUTS.map(({ key, action }) => (
-                <>
-                  <kbd key={`k-${key}`} style={kbdStyle}>{key}</kbd>
+              {shortcuts.map(({ key, action }, i) => (
+                <Fragment key={i}>
+                  <kbd style={kbdStyle}>{key}</kbd>
                   <span style={{ color: "#cbd5e1" }}>{action}</span>
-                </>
+                </Fragment>
               ))}
             </div>
           </div>
 
           {/* UI 元素區塊 */}
-          {ENTRIES.map((section) => (
+          {entries.map((section) => (
             <div key={section.area} style={{ marginBottom: 18 }}>
               <div style={{
                 fontSize: 16, fontWeight: 600, color: "#60a5fa",
@@ -194,7 +290,7 @@ export function UICheatSheet({ open, onClose }: Props) {
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {section.items.map((item, i) => (
                   <div key={i} style={{
-                    display: "grid", gridTemplateColumns: "180px 1fr",
+                    display: "grid", gridTemplateColumns: "minmax(120px, 200px) 1fr",
                     gap: 12, fontSize: 17, lineHeight: 1.55,
                   }}>
                     <span style={{ color: "#e2e8f0", fontWeight: 500 }}>{item.label}</span>
@@ -218,7 +314,7 @@ export function UICheatSheet({ open, onClose }: Props) {
             fontSize: 17, fontWeight: 600, cursor: "pointer",
             fontFamily: "inherit",
           }}>
-            知道了 (Esc)
+            {en ? "Got it (Esc)" : "知道了 (Esc)"}
           </button>
         </div>
       </div>
