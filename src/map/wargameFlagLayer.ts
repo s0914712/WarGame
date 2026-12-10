@@ -6,6 +6,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { flagStore } from "../wargame/editor/flagStore";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
+import { langStore } from "../wargame/i18n/lang";
 
 const SRC_PT = "wg-flag-pt-src";
 const SRC_LN = "wg-flag-ln-src";
@@ -92,7 +93,7 @@ export function attachWargameFlagLayer(map: MapboxMap): () => void {
       const u = f.forUnitId ? units[f.forUnitId] : undefined;
       const alive = !!u && u.hpCurrent > 0;
       const color = sideColor(f.sideId);
-      const who = f.forUnitId ? (alive ? `→ ${u!.callsign}` : "→（單位已不在）") : "";
+      const who = f.forUnitId ? (alive ? `→ ${u!.callsign}` : (langStore.get() === "en" ? "→ (unit gone)" : "→（單位已不在）")) : "";
       pts.push({
         type: "Feature", properties: { id: f.id, color, text: who ? `${f.label}\n${who}` : f.label },
         geometry: { type: "Point", coordinates: [f.lng, f.lat] },
@@ -111,8 +112,9 @@ export function attachWargameFlagLayer(map: MapboxMap): () => void {
   const u1 = flagStore.subscribe(() => refresh(true));
   const u2 = scenarioStore.subscribe(() => refresh());
   const u3 = viewStore.subscribe(() => refresh(true));
+  const u4 = langStore.subscribe(() => refresh(true));
   return () => {
-    u1(); u2(); u3();
+    u1(); u2(); u3(); u4();
     if (timer) clearTimeout(timer);
     remove(map);
   };

@@ -8,7 +8,7 @@ import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { flagStore } from "../../wargame/editor/flagStore";
 import { undoStore } from "../../wargame/editor/undoStore";
 import { scenarioStore } from "../../wargame/scenarioStore";
-import { UNIT_CATALOG } from "../../wargame/catalog/units";
+import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "../../wargame/catalog/units";
 import { useLang } from "../../wargame/i18n/lang";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { RenameDialog } from "./RenameDialog";
@@ -74,7 +74,7 @@ export function UnitContextMenu() {
         <div data-unit-menu data-testid="unit-menu" role="menu" style={box} onContextMenu={(e) => e.preventDefault()}>
           <div style={head}>
             <span style={{ color: "#e2e8f0", fontWeight: 700 }}>{unit.callsign}</span>
-            <span> · {UNIT_CATALOG[unit.kind]?.displayName ?? unit.kind}</span>
+            <span> · {en ? UNIT_KIND_DISPLAY_EN[unit.kind] ?? unit.kind : UNIT_CATALOG[unit.kind]?.displayName ?? unit.kind}</span>
           </div>
           <MenuItem testId="menu-attributes" icon={<ClipboardList size={15} />}
             label={en ? "Attributes (schedule / ammo / provisions)…" : "屬性（行程 / 彈藥 / 糧秣）…"}

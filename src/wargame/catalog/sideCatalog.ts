@@ -11,7 +11,7 @@
  *     不列：轟炸機（國軍無此類裝備）。
  */
 import type { SideId, UnitKind } from "../types";
-import { UNIT_CATALOG } from "./units";
+import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "./units";
 
 const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>>> = {
   red: {
@@ -63,6 +63,57 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
   },
 };
 
+/** 英文型號名稱（UI 語系 = en）；未列的 kind 退回 catalog 英文通用名 */
+const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, string>>>> = {
+  red: {
+    missile_launcher: "DF-17 / DF-26 / YJ-62 coastal",
+    drone:            "Wing Loong-2 / WZ-7",
+    ship_surface:     "Type 052D destroyer",
+    submarine:        "Type 093 SSN",
+    fighter:          "J-16",
+    radar_station:    "Coastal radar site",
+    sam_coastal:      "HQ-9B",
+    mobile_radar:     "Mobile radar",
+    supply_ship:      "Type 901 supply ship",
+    airbase:          "Airbase",
+    asw_helo:         "Z-9D",
+    landing_ship:     "Type 075 / 071 amphib",
+    aew:              "KJ-500 AEW",
+    mpa:              "Y-8Q ASW aircraft",
+    bomber:           "H-6K / H-6J",
+    missile_boat:     "Type 022 missile boat",
+    mlrs:             "PHL-16 / PCH-191 MLRS",
+    frigate:          "Type 054A frigate",
+    ammo_depot:       "AST ammo point",
+    logistics_depot:  "FLST logistics point",
+  },
+  blue: {
+    missile_launcher: "Hsiung Feng III / Harpoon CDS",
+    drone:            "Teng Yun / MQ-9B",
+    ship_surface:     "Kee Lung / Cheng Kung / Kang Ding",
+    submarine:        "Hai Kun / Hai Lung sub",
+    fighter:          "F-16V / Ching-kuo",
+    radar_station:    "Leshan / fixed radar",
+    sam_coastal:      "Tien Kung II / NASAMS",
+    mobile_radar:     "Mobile radar",
+    sam_patriot:      "Patriot PAC-3 / Tien Kung III",
+    supply_ship:      "Panshih / Wu Yi supply ship",
+    airbase:          "Airbase",
+    asw_helo:         "S-70C / MH-60R",
+    uav_ruiyuan:      "Ruiyuan UAV",
+    uav_ruihuo:       "Ruihuo UAV",
+    sowa:             "Switchblade 300",
+    mowa:             "Chien Hsiang / ALTIUS-700M",
+    landing_ship:     "Yu Shan / Chung Ho LPD/LST",
+    aew:              "E-2K Hawkeye",
+    mpa:              "P-3C ASW aircraft",
+    missile_boat:     "Tuo Chiang / Kuang Hua VI",
+    mlrs:             "M142 HIMARS / Thunderbolt-2000",
+    ammo_depot:       "AST ammo point",
+    logistics_depot:  "FLST logistics point",
+  },
+};
+
 /** 該陣營可放置的 kind；null = 不限制 */
 export function allowedKinds(sideId: SideId): UnitKind[] | null {
   const m = SIDE_KIND_LABELS[sideId];
@@ -74,6 +125,8 @@ export function isKindAllowed(sideId: SideId, kind: UnitKind): boolean {
   return !ks || ks.includes(kind);
 }
 
-export function kindLabel(sideId: SideId, kind: UnitKind): string {
+/** en = true → 介面顯示用英文（單位名稱 / CSV 匯出仍用中文，呼叫端預設 false） */
+export function kindLabel(sideId: SideId, kind: UnitKind, en = false): string {
+  if (en) return SIDE_KIND_LABELS_EN[sideId]?.[kind] ?? UNIT_KIND_DISPLAY_EN[kind] ?? UNIT_CATALOG[kind].displayName;
   return SIDE_KIND_LABELS[sideId]?.[kind] ?? UNIT_CATALOG[kind].displayName;
 }

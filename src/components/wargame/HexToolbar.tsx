@@ -12,6 +12,8 @@ import { hexStore, type HexBrush } from "../../wargame/hex/hexStore";
 import { HEX_AREA_KM2 } from "../../wargame/hex/hexGrid";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { netStore } from "../../wargame/net/netStore";
+import { useLang } from "../../wargame/i18n/lang";
+import { sideName } from "../../wargame/i18n/names";
 
 function getScenarioId() { return scenarioStore.getState().scenario.id; }
 
@@ -19,6 +21,7 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
   useSyncExternalStore(scenarioStore.subscribe, getScenarioId, getScenarioId);
   const [confirmClear, setConfirmClear] = useState(false);
+  const en = useLang() === "en";
   const brush = hexStore.getBrush();
 
   useEffect(() => {
@@ -57,10 +60,10 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Hexagon size={15} color="#60a5fa" />
-        <span style={{ fontSize: 14, fontWeight: 700 }}>六角格 · 勢力範圍</span>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>{en ? "Hex grid · zones of control" : "六角格 · 勢力範圍"}</span>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, color: "#64748b" }}>每格 ≈ {HEX_AREA_KM2} km²</span>
-        <button className="wg-btn" title="關閉六角格" onClick={() => hexStore.setVisible(false)} style={iconBtn}>
+        <span style={{ fontSize: 11, color: "#64748b" }}>{en ? `≈ ${HEX_AREA_KM2} km² / hex` : `每格 ≈ ${HEX_AREA_KM2} km²`}</span>
+        <button className="wg-btn" title={en ? "Hide hex grid" : "關閉六角格"} onClick={() => hexStore.setVisible(false)} style={iconBtn}>
           <X size={13} />
         </button>
       </div>
@@ -70,7 +73,7 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
           const n = counts[s.id] ?? 0;
           const on = brush === s.id;
           return (
-            <button key={s.id} className="wg-btn" onClick={() => toggle(s.id)} title={`以 ${s.displayName} 勢力塗格`}
+            <button key={s.id} className="wg-btn" onClick={() => toggle(s.id)} title={en ? `Paint hexes for ${sideName(s, true)}` : `以 ${s.displayName} 勢力塗格`}
               style={{
                 ...rowBtn,
                 border: `1px solid ${on ? s.colorPrimary : "rgba(148,163,184,0.22)"}`,
@@ -81,10 +84,10 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
                 clipPath: "polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%)",
               }} />
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {s.displayName}
+                {sideName(s, en)}
               </span>
               <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, color: "#94a3b8", whiteSpace: "nowrap" }}>
-                {n} 格 · {(n * HEX_AREA_KM2).toLocaleString()} km²
+                {en ? `${n} hex` : `${n} 格`} · {(n * HEX_AREA_KM2).toLocaleString()} km²
               </span>
             </button>
           );
@@ -101,28 +104,30 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
       )}
 
       <div style={{ display: "flex", gap: 4 }}>
-        <button className="wg-btn" onClick={() => toggle("erase")} title="橡皮擦：拖曳清除格子"
+        <button className="wg-btn" onClick={() => toggle("erase")} title={en ? "Eraser: drag to clear hexes" : "橡皮擦：拖曳清除格子"}
           style={{ ...toolBtn, ...(brush === "erase" ? toolOn : {}) }}>
-          <Eraser size={14} /> 擦除
+          <Eraser size={14} /> {en ? "Erase" : "擦除"}
         </button>
-        <button className="wg-btn" onClick={() => hexStore.setBrush(null)} title="結束塗色，恢復拖曳地圖 / 選單位（Esc）"
+        <button className="wg-btn" onClick={() => hexStore.setBrush(null)} title={en ? "Stop painting, back to panning / selecting (Esc)" : "結束塗色，恢復拖曳地圖 / 選單位（Esc）"}
           style={{ ...toolBtn, ...(brush === null ? toolOn : {}) }}>
-          <Hand size={14} /> 移動
+          <Hand size={14} /> {en ? "Pan" : "移動"}
         </button>
         <button className="wg-btn" disabled={total === 0}
           onClick={() => { if (confirmClear) { hexStore.clear(); setConfirmClear(false); } else setConfirmClear(true); }}
-          title="清除本場景所有勢力標記"
+          title={en ? "Clear all zone markings in this scenario" : "清除本場景所有勢力標記"}
           style={{ ...toolBtn, color: total === 0 ? "#475569" : confirmClear ? "#fecaca" : "#fca5a5",
             background: confirmClear ? "rgba(239,68,68,0.3)" : toolBtn.background, cursor: total === 0 ? "default" : "pointer" }}>
-          <Trash2 size={14} /> {confirmClear ? "確認清除" : "清除"}
+          <Trash2 size={14} /> {confirmClear ? (en ? "Confirm" : "確認清除") : (en ? "Clear" : "清除")}
         </button>
       </div>
 
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.5 }}>
         {brush
-          ? <>左鍵<b style={{ color: "#e2e8f0" }}>按住拖曳</b>連續塗格 · <b style={{ color: "#e2e8f0" }}>Esc</b> 結束塗色</>
-          : "選一個陣營開始標示勢力範圍"}
-        {netStore.isMultiplayer() && <div style={{ color: "#64748b" }}>多人模式：標記僅存在本機，不會同步給其他玩家</div>}
+          ? (en
+            ? <><b style={{ color: "#e2e8f0" }}>Hold and drag</b> the left button to paint · <b style={{ color: "#e2e8f0" }}>Esc</b> stops painting</>
+            : <>左鍵<b style={{ color: "#e2e8f0" }}>按住拖曳</b>連續塗格 · <b style={{ color: "#e2e8f0" }}>Esc</b> 結束塗色</>)
+          : (en ? "Pick a side to start marking zones of control" : "選一個陣營開始標示勢力範圍")}
+        {netStore.isMultiplayer() && <div style={{ color: "#64748b" }}>{en ? "Multiplayer: markings stay on this device and are not shared" : "多人模式：標記僅存在本機，不會同步給其他玩家"}</div>}
       </div>
     </div>
   );

@@ -85,15 +85,17 @@ export function AmmoEditor({ unit, locked, color }: { unit: Unit; locked: boolea
         if (m.ammoMax === 0 && (m.fired ?? 0) > 0 && m.ammoCurrent === 0 && !locked) {
           // 已卸下但有發射紀錄 → 只顯示一行小字
           return <div key={m.weaponId} style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>
-            {spec?.name ?? m.weaponId} — {en ? "removed" : "已卸下"}（{en ? "fired" : "已發射"} {m.fired}）
+            {en
+              ? `${spec ? spec.nameEn ?? spec.name : m.weaponId} — removed (fired ${m.fired})`
+              : `${spec?.name ?? m.weaponId} — 已卸下（已發射 ${m.fired}）`}
           </div>;
         }
         return (
           <div key={m.weaponId} data-testid={`ammo-row-${m.weaponId}`}
             style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, fontSize: 14 }}>
             <span style={{ flex: 1, minWidth: 0, color: "#e2e8f0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-              title={spec?.name}>
-              {spec?.name ?? m.weaponId}
+              title={spec ? (en ? spec.nameEn ?? spec.name : spec.name) : undefined}>
+              {spec ? (en ? spec.nameEn ?? spec.name : spec.name) : m.weaponId}
               {(m.fired ?? 0) > 0 && <span style={{ color: "#94a3b8", fontSize: 12 }}> · {en ? "fired" : "已射"} {m.fired}</span>}
             </span>
             <input type="number" min={0} max={m.ammoMax} step={1} disabled={locked} aria-label={en ? "loaded" : "目前彈量"}

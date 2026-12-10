@@ -61,7 +61,8 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   const stats = useMemo(() => JSON.parse(sig) as AmmoStats, [sig]);
   const [tab, setTab] = useState<"launchers" | "depots">("launchers");
   const sides = scenarioStore.getState().scenario.sides;
-  const sideName = sides.find((s) => s.id === sideId)?.displayName ?? sideId;
+  const sideObj = sides.find((s) => s.id === sideId);
+  const sideName = sideObj ? (en ? sideObj.displayNameEn ?? sideObj.displayName : sideObj.displayName) : sideId;
   const other = showOtherRow(stats);
   const classes = AMMO_CLASSES.filter((c) => c !== "other" || other);
   const label = (c: AmmoClass) => (en ? AMMO_CLASS_LABEL[c].en : AMMO_CLASS_LABEL[c].zh);
@@ -119,7 +120,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
           : (
             <select value={sideId} onChange={(e) => setPicked(e.target.value as SideId)} data-testid="ammo-side"
               style={{ fontSize: 13, padding: "2px 4px", borderRadius: 5, background: "rgba(30,41,59,0.9)", color: "#e2e8f0", border: "1px solid rgba(148,163,184,0.35)" }}>
-              {sides.map((s) => <option key={s.id} value={s.id}>{s.displayName}</option>)}
+              {sides.map((s) => <option key={s.id} value={s.id}>{en ? s.displayNameEn ?? s.displayName : s.displayName}</option>)}
             </select>
           )}
         <span style={{ flex: 1 }} />
@@ -276,7 +277,7 @@ function RosterView({ sideId, en }: { sideId: SideId; en: boolean }) {
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
         {filters.map(([f, zh, enL]) => (
           <button key={f} type="button" className="wg-btn" style={chip(filter === f)} onClick={() => setFilter(f)} data-testid={`roster-filter-${f}`}>
-            {en ? enL : zh}（{count(f)}）
+            {en ? `${enL} (${count(f)})` : `${zh}（${count(f)}）`}
           </button>
         ))}
       </div>
@@ -307,13 +308,13 @@ function RosterView({ sideId, en }: { sideId: SideId; en: boolean }) {
                     style={{ cursor: "pointer", background: selected === r.id ? "rgba(59,130,246,0.18)" : undefined }}>
                     <td style={td}>
                       <div style={{ fontWeight: 700 }}>{r.callsign}</div>
-                      <div style={{ fontSize: 12, color: "#94a3b8" }}>{r.kindLabel}</div>
+                      <div style={{ fontSize: 12, color: "#94a3b8" }}>{en ? r.kindLabelEn : r.kindLabel}</div>
                     </td>
                     <td style={{ ...td, fontSize: 13, maxWidth: 220 }}>
                       {r.ammoMax > 0
                         ? <>
                             <span style={{ fontFamily: "ui-monospace, monospace", fontWeight: 700, color: warn(r.ammoCur <= 0, r.ammoCur < r.ammoMax) }}>{r.ammoCur}/{r.ammoMax}</span>
-                            <div style={{ fontSize: 12, color: "#94a3b8" }}>{r.ammoText}</div>
+                            <div style={{ fontSize: 12, color: "#94a3b8" }}>{en ? r.ammoTextEn : r.ammoText}</div>
                           </>
                         : <span style={{ color: "#475569" }}>—</span>}
                     </td>

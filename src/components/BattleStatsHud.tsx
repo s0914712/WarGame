@@ -9,12 +9,14 @@ import { Shield, Skull, Clock } from "lucide-react";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { wargameClock } from "../wargame/clock";
 import type { SideId } from "../wargame/types";
+import { useLang } from "../wargame/i18n/lang";
 
 interface SideStats {
   alive: number;
   killed: number;
   color: string;
   displayName: string;
+  displayNameEn: string;
 }
 
 interface Snapshot {
@@ -46,6 +48,7 @@ function build(): Snapshot {
         killed: killed[s.id] ?? 0,
         color: s.colorPrimary,
         displayName: s.displayName,
+        displayNameEn: s.displayNameEn ?? s.displayName,
       },
     }));
   return {
@@ -76,7 +79,9 @@ export function BattleStatsHud({ isMobile = false, embedded = false, inBar = fal
   hideNames?: boolean;
 } = {}) {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const en = useLang() === "en";
   const s = getSnapshot();
+  const nameOf = (st: SideStats) => (en ? st.displayNameEn : st.displayName);
 
   // 桌面頂部列（56px 高）：精簡版 — 只放盾牌色 + 存活/損失 + 戰力條，陣營全名在 tooltip（頂部列很擠，放名稱會把右側按鈕擠出畫面）
   if (embedded && !isMobile) {
@@ -87,7 +92,9 @@ export function BattleStatsHud({ isMobile = false, embedded = false, inBar = fal
           const frac = total > 0 ? side.stats.alive / total : 0;
           return (
             <div key={side.id} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
-              title={`${side.stats.displayName}：存活 ${side.stats.alive} · 損失 ${side.stats.killed}`}>
+              title={en
+                ? `${nameOf(side.stats)}: alive ${side.stats.alive} · lost ${side.stats.killed}`
+                : `${side.stats.displayName}：存活 ${side.stats.alive} · 損失 ${side.stats.killed}`}>
               {i > 0 && <span style={{ color: "#475569", fontSize: 12, fontWeight: 700 }}>VS</span>}
               <Shield size={16} color={side.stats.color} fill={side.stats.color} fillOpacity={0.2} style={{ flexShrink: 0 }} />
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -139,13 +146,13 @@ export function BattleStatsHud({ isMobile = false, embedded = false, inBar = fal
       }}
     >
       {s.sides.map((side, i) => (
-        <div key={side.id} title={side.stats.displayName} style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 10 }}>
+        <div key={side.id} title={nameOf(side.stats)} style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 10 }}>
           {i > 0 && (
             <span style={{ color: "#475569", fontSize: isMobile ? 12 : 17, marginRight: isMobile ? 6 : 10, fontWeight: 700 }}>VS</span>
           )}
           <Shield size={isMobile ? 14 : 20} color={side.stats.color} fill={side.stats.color} fillOpacity={0.2} />
           <div style={{ display: "flex", flexDirection: isMobile ? "row" : "column", alignItems: "center", gap: isMobile ? 5 : 0, lineHeight: 1.2 }}>
-            {!hideNames && <span style={{ fontSize: isMobile ? 11 : 15, color: "#94a3b8" }}>{side.stats.displayName}</span>}
+            {!hideNames && <span style={{ fontSize: isMobile ? 11 : 15, color: "#94a3b8" }}>{nameOf(side.stats)}</span>}
             <span style={{ fontSize: isMobile ? 14 : 22, fontWeight: 600, fontFamily: "ui-monospace, monospace", display: "flex", alignItems: "center", gap: isMobile ? 5 : 8 }}>
               <PopNumber value={side.stats.alive} color={side.stats.color} />
               <span style={{ color: "#64748b", fontSize: isMobile ? 11 : 17, display: "flex", alignItems: "center", gap: 3 }}>
@@ -169,7 +176,7 @@ export function BattleStatsHud({ isMobile = false, embedded = false, inBar = fal
       >
         <Clock size={16} color="#94a3b8" />
         <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
-          <span style={{ fontSize: 15, color: "#94a3b8" }}>戰役時長</span>
+          <span style={{ fontSize: 15, color: "#94a3b8" }}>{en ? "Elapsed" : "戰役時長"}</span>
           <span style={{ fontSize: 22, fontWeight: 600, fontFamily: "ui-monospace, monospace" }}>
             {s.tPlus}
           </span>

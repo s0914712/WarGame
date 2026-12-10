@@ -29,7 +29,7 @@ import { UNIT_CATALOG } from "../catalog/units";
 const SIDES: Side[] = [
   {
     id: "blue",
-    displayName: "國軍（金門防衛司令部 · 司令胡璉）",
+    displayName: "國軍（金門防衛司令部 · 司令胡璉）", displayNameEn: "ROC forces (Kinmen Defense Command · Gen. Hu Lien)",
     colorPrimary: "#3B82F6",
     colorSecondary: "#93C5FD",
     isPlayer: true,
@@ -38,7 +38,7 @@ const SIDES: Side[] = [
   },
   {
     id: "red",
-    displayName: "解放軍（福州軍區前指 · 司令葉飛）",
+    displayName: "解放軍（福州軍區前指 · 司令葉飛）", displayNameEn: "PLA (Fuzhou MR forward HQ · Gen. Ye Fei)",
     colorPrimary: "#EF4444",
     colorSecondary: "#FCA5A5",
     isPlayer: false,
@@ -229,7 +229,7 @@ const RED_UNITS: Unit[] = [
 
 export const KINMEN_823_1958: Scenario = {
   id: "kinmen_823_1958",
-  displayName: "823 砲戰 · 運補突圍 1958",
+  displayName: "823 砲戰 · 運補突圍 1958", displayNameEn: "823 Bombardment · Breaking the Blockade 1958",
   briefing: {
     zh: "1958 年 8 月 23 日 17 時 30 分，解放軍廈門、圍頭、蓮河、大嶝一線岸砲群突襲砲擊金門，" +
       "兩小時內落彈約 5.7 萬發，副司令官趙家驤、章傑陣亡。共軍封鎖外援、逼金門撤守，守軍每日需補給約 300 噸。\n" +
@@ -267,13 +267,13 @@ export const KINMEN_823_1958: Scenario = {
       sideId: "blue",
       forSec: 300,
       requireKinds: ["supply_ship"], // 必須是運補艦抵達卸載（岸砲/護航艦在區內不算）
-      label: "運補成功 — 補給船團進入料羅灣卸載 5 分鐘",
+      label: "運補成功 — 補給船團進入料羅灣卸載 5 分鐘", labelEn: "Resupply success — convoy unloads in Liaoluo Bay for 5 min",
     },
     // 紅方勝：擊沉運補旗艦中海艦
-    { kind: "destroy_unit", unitId: "BLUE-LST-01", sideId: "red", label: "共軍擊沉運補旗艦中海艦" },
+    { kind: "destroy_unit", unitId: "BLUE-LST-01", sideId: "red", label: "共軍擊沉運補旗艦中海艦", labelEn: "PLA sinks the convoy flagship ROCS Chung Hai" },
     // 紅方勝（保底）：殲滅金門守軍與船團
-    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "共軍殲滅金門守軍與船團" },
+    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "共軍殲滅金門守軍與船團", labelEn: "PLA eliminates the Kinmen garrison and convoy" },
     // 時限結束比殘存戰力
-    { kind: "time_limit", label: "時限結束 — 比殘存戰力" },
+    { kind: "time_limit", label: "時限結束 — 比殘存戰力", labelEn: "Time limit — compare remaining strength" },
   ],
 };

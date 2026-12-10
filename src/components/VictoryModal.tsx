@@ -12,6 +12,8 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { wargameClock } from "../wargame/clock";
 import { SIDE_COLORS } from "../wargame/symbology/sideColors";
 import type { SideId } from "../wargame/types";
+import { useLang } from "../wargame/i18n/lang";
+import { sideName } from "../wargame/i18n/names";
 
 function getOutcome() {
   return scenarioStore.getState().outcome;
@@ -19,6 +21,7 @@ function getOutcome() {
 
 export function VictoryModal() {
   const outcome = useSyncExternalStore(scenarioStore.subscribe, getOutcome, getOutcome);
+  const en = useLang() === "en";
 
   // outcome 出現 → 自動暫停 clock
   useEffect(() => {
@@ -96,25 +99,29 @@ export function VictoryModal() {
               <Handshake size={42} color={winnerColor} />
             )}
             <div>
-              <div style={{ fontSize: 16, color: "#94a3b8", marginBottom: 2 }}>戰役結束</div>
+              <div style={{ fontSize: 16, color: "#94a3b8", marginBottom: 2 }}>{en ? "Battle over" : "戰役結束"}</div>
               <div style={{ fontSize: 44, fontWeight: 700, color: winnerColor }}>
                 {outcome.winner
-                  ? `${winnerSide?.displayName ?? outcome.winner} 勝`
-                  : "雙方平手"}
+                  ? (en
+                    ? `${winnerSide ? sideName(winnerSide, true) : outcome.winner} wins`
+                    : `${winnerSide?.displayName ?? outcome.winner} 勝`)
+                  : (en ? "Draw" : "雙方平手")}
               </div>
             </div>
           </div>
           <div style={{
             marginTop: 12, fontSize: 17, color: "#cbd5e1", lineHeight: 1.55,
           }}>
-            {outcome.reason}
+            {en ? outcome.reasonEn ?? outcome.reason : outcome.reason}
           </div>
           {outcome.conditionLabel && (
             <div style={{
               marginTop: 6, fontSize: 15, color: "#fbbf24",
               fontFamily: "ui-monospace, monospace",
             }}>
-              【觸發條件：{outcome.conditionLabel}】
+              {en
+                ? `[Condition: ${outcome.conditionLabelEn ?? outcome.conditionLabel}]`
+                : `【觸發條件：${outcome.conditionLabel}】`}
             </div>
           )}
         </div>
@@ -122,14 +129,14 @@ export function VictoryModal() {
         {/* 兵力結算表 */}
         <div style={{ padding: "18px 28px" }}>
           <div style={{ fontSize: 16, color: "#94a3b8", marginBottom: 10, fontWeight: 600, letterSpacing: 1 }}>
-            戰役統計
+            {en ? "Battle statistics" : "戰役統計"}
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 17 }}>
             <thead>
               <tr style={{ color: "#94a3b8", fontSize: 15 }}>
-                <th style={{ textAlign: "left", padding: "6px 0" }}>陣營</th>
-                <th style={{ textAlign: "right", padding: "6px 12px" }}>存活</th>
-                <th style={{ textAlign: "right", padding: "6px 12px" }}>擊毀</th>
+                <th style={{ textAlign: "left", padding: "6px 0" }}>{en ? "Side" : "陣營"}</th>
+                <th style={{ textAlign: "right", padding: "6px 12px" }}>{en ? "Alive" : "存活"}</th>
+                <th style={{ textAlign: "right", padding: "6px 12px" }}>{en ? "Lost" : "擊毀"}</th>
               </tr>
             </thead>
             <tbody>
@@ -143,7 +150,7 @@ export function VictoryModal() {
                       width: 10, height: 10, borderRadius: "50%",
                       background: SIDE_COLORS[side.id as SideId].primary,
                     }} />
-                    <span style={{ fontWeight: 600 }}>{side.displayName}</span>
+                    <span style={{ fontWeight: 600 }}>{sideName(side, en)}</span>
                     {side.id === outcome.winner && (
                       <span style={{
                         fontSize: 14, padding: "2px 6px",
@@ -192,7 +199,7 @@ export function VictoryModal() {
               display: "flex", alignItems: "center", gap: 6,
             }}
           >
-            <X size={14} /> 觀察戰後
+            <X size={14} /> {en ? "Review aftermath" : "觀察戰後"}
           </button>
           <button
             onClick={reload}
@@ -208,7 +215,7 @@ export function VictoryModal() {
               display: "flex", alignItems: "center", gap: 6,
             }}
           >
-            <RotateCcw size={14} /> 重新開戰
+            <RotateCcw size={14} /> {en ? "Restart battle" : "重新開戰"}
           </button>
         </div>
       </div>

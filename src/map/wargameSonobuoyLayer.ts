@@ -8,6 +8,7 @@ import type { LngLat, Sonobuoy } from "../wargame/types";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { editorStore } from "../wargame/editor/editorStore";
 import { planSonobuoyField } from "../wargame/sim/sonobuoyField";
+import { langStore } from "../wargame/i18n/lang";
 
 const SRC_RINGS = "wg-sonobuoy-rings-src";
 const SRC_BUOYS = "wg-sonobuoy-pts-src";
@@ -106,7 +107,9 @@ function buildBox(): GeoJSON.FeatureCollection {
   const [bLng, bLat] = d.cornerB;
   const ring: [number, number][] = [[aLng, aLat], [bLng, aLat], [bLng, bLat], [aLng, bLat], [aLng, aLat]];
   const plan = planSonobuoyField({ cornerA: d.cornerA, cornerB: d.cornerB, count: d.count, mdrKm: d.mdrKm });
-  const label = `聲標屏幕  P_FZ ${(plan.pFZ * 100).toFixed(0)}%\n${plan.rows}×${plan.cols} · ${plan.count}枚 · ${plan.lengthNm.toFixed(0)}×${plan.widthNm.toFixed(0)}nm`;
+  const label = langStore.get() === "en"
+    ? `Sonobuoy barrier  P_FZ ${(plan.pFZ * 100).toFixed(0)}%\n${plan.rows}×${plan.cols} · ${plan.count} buoys · ${plan.lengthNm.toFixed(0)}×${plan.widthNm.toFixed(0)}nm`
+    : `聲標屏幕  P_FZ ${(plan.pFZ * 100).toFixed(0)}%\n${plan.rows}×${plan.cols} · ${plan.count}枚 · ${plan.lengthNm.toFixed(0)}×${plan.widthNm.toFixed(0)}nm`;
   return {
     type: "FeatureCollection",
     features: [

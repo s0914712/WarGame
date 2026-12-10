@@ -17,6 +17,7 @@ import { flagIconNameOf } from "../wargame/symbology/flagMarkers";
 import { cinemaDirector } from "../wargame/cinema/director";
 import { getCinemaTrack } from "../wargame/cinema/cinemaTracks";
 import { sampleTrack } from "../wargame/cinema/track";
+import { langStore } from "../wargame/i18n/lang";
 
 const SOURCE_ID = "wargame-units-src";
 export const SYMBOL_LAYER_ID = "wargame-units-symbol";
@@ -85,7 +86,8 @@ function buildFeatureCollection(): GeoJSON.FeatureCollection<GeoJSON.Point, Feat
 
     // 匿名接觸 = 漸進偵測未識別 OR 聲學定位（只有 mark、沒身份）
     const anonymous = unknownDet || acousticMark;
-    const anonLabel = acousticMark ? "聲納接觸" : "未識別接觸";
+    const en = langStore.get() === "en";
+    const anonLabel = acousticMark ? (en ? "Sonar contact" : "聲納接觸") : (en ? "Unknown contact" : "未識別接觸");
     const hpFrac = u.hpCurrent / u.core.hpMax;
 
     // 紀錄片模式：有作者軌跡的單位 → sampleTrack 內插覆寫座標（平滑運鏡，與引擎脫鉤）；
@@ -209,9 +211,10 @@ export function attachWargameSymbolLayer(map: MapboxMap): () => void {
   const unsub1 = scenarioStore.subscribe(refresh);
   const unsub2 = viewStore.subscribe(refresh);     // POV 切換時重畫
   const unsub3 = cinemaDirector.subscribe(refresh); // 紀錄片開關 → 軍標 ⇄ 期旗
+  const unsub4 = langStore.subscribe(refresh);      // 中英切換 → 匿名接觸標籤
 
   return () => {
-    unsub1(); unsub2(); unsub3();
+    unsub1(); unsub2(); unsub3(); unsub4();
     if (map.getLayer(HPBAR_LAYER_ID)) map.removeLayer(HPBAR_LAYER_ID);
     if (map.getLayer(LABEL_LAYER_ID)) map.removeLayer(LABEL_LAYER_ID);
     if (map.getLayer(SYMBOL_LAYER_ID)) map.removeLayer(SYMBOL_LAYER_ID);

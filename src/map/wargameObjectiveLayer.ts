@@ -10,6 +10,7 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import { wargameClock } from "../wargame/clock";
 import { computeObjectives } from "../wargame/objectives";
+import { langStore } from "../wargame/i18n/lang";
 import type { LngLat } from "../wargame/types";
 
 const SRC_ZONES = "wg-obj-zones-src";
@@ -82,8 +83,9 @@ export function attachWargameObjectiveLayer(map: MapboxMap): () => void {
   const refresh = () => {
     const state = scenarioStore.getState();
     const pov = viewStore.getActiveSideId();
-    const objs = computeObjectives(state, wargameClock.getSimTime(), pov);
-    const sig = objs.map((o) => `${o.state}|${o.detail}|${o.contested ? 1 : 0}|${o.focus?.map((v) => v.toFixed(3)).join(",") ?? ""}`).join(";");
+    const en = langStore.get() === "en";
+    const objs = computeObjectives(state, wargameClock.getSimTime(), pov, en);
+    const sig = (en ? "en;" : "zh;") + objs.map((o) => `${o.state}|${o.detail}|${o.contested ? 1 : 0}|${o.focus?.map((v) => v.toFixed(3)).join(",") ?? ""}`).join(";");
     if (sig === lastSig) return;
     lastSig = sig;
 
@@ -100,7 +102,7 @@ export function attachWargameObjectiveLayer(map: MapboxMap): () => void {
         labels.push({
           type: "Feature",
           // 地圖標籤只取「—」前的短名（完整敘述在目標 HUD）
-          properties: { contested: !!o.contested, text: `◎ ${o.label.split(/\s*[—–]\s*/)[0]}\n${o.contested ? "⚔ 爭奪中" : o.state === "done" ? "已控制" : pct > 0 ? `控制 ${pct}%` : "未控制"}` },
+          properties: { contested: !!o.contested, text: `◎ ${o.label.split(/\s*[—–]\s*/)[0]}\n${o.contested ? (en ? "⚔ Contested" : "⚔ 爭奪中") : o.state === "done" ? (en ? "Held" : "已控制") : pct > 0 ? (en ? `Held ${pct}%` : `控制 ${pct}%`) : (en ? "Not held" : "未控制")}` },
           geometry: { type: "Point", coordinates: o.focus },
         });
       } else if (o.state === "active" && (o.kind === "destroy_unit" || o.kind === "preserve_unit")) {
@@ -120,10 +122,12 @@ export function attachWargameObjectiveLayer(map: MapboxMap): () => void {
   refresh();
   const unsubA = scenarioStore.subscribe(refresh);
   const unsubB = viewStore.subscribe(refresh);
+  const unsubC = langStore.subscribe(refresh);
 
   return () => {
     unsubA();
     unsubB();
+    unsubC();
     for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
     for (const id of SOURCES) if (map.getSource(id)) map.removeSource(id);
   };

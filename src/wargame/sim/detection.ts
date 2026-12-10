@@ -329,12 +329,14 @@ function detectionEvent(
   const pr = RANK[prev];
   const nr = RANK[next];
   const who = observer.displayName;
+  const whoEn = observer.displayNameEn ?? observer.displayName;
   let msg: string | null = null;
+  let msgEn = "";
   let tag = "";
-  if (pr === 0 && nr >= 1) { msg = `${who} 發現未識別接觸 ${target.callsign}`; tag = "contact"; }
-  else if (pr < 2 && nr >= 2) { msg = `${who} 完成分類 ${target.callsign}（可接戰）`; tag = "classified"; }
-  else if (pr < 3 && nr === 3) { msg = `${who} 鎖定追蹤 ${target.callsign}`; tag = "tracked"; }
-  else if (pr >= 1 && nr === 0) { msg = `${who} 對 ${target.callsign} 失去接觸`; tag = "lost"; }
+  if (pr === 0 && nr >= 1) { msg = `${who} 發現未識別接觸 ${target.callsign}`; msgEn = `${whoEn} detected unidentified contact ${target.callsign}`; tag = "contact"; }
+  else if (pr < 2 && nr >= 2) { msg = `${who} 完成分類 ${target.callsign}（可接戰）`; msgEn = `${whoEn} classified ${target.callsign} (engageable)`; tag = "classified"; }
+  else if (pr < 3 && nr === 3) { msg = `${who} 鎖定追蹤 ${target.callsign}`; msgEn = `${whoEn} tracking ${target.callsign}`; tag = "tracked"; }
+  else if (pr >= 1 && nr === 0) { msg = `${who} 對 ${target.callsign} 失去接觸`; msgEn = `${whoEn} lost contact with ${target.callsign}`; tag = "lost"; }
   if (!msg) return null;
   return {
     id: `evt-${simSec.toFixed(1)}-det-${observer.id}-${target.id}-${tag}`,
@@ -343,6 +345,7 @@ function detectionEvent(
     targetId: target.id,
     position: [target.position.lng, target.position.lat],
     message: msg,
+    messageEn: msgEn,
   };
 }
 

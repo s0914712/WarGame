@@ -11,8 +11,9 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { ChevronDown, Swords } from "lucide-react";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { wargameClock } from "../wargame/clock";
-import { SCENARIO_REGISTRY, findScenario } from "../wargame/scenarios/registry";
-import { t, useLang } from "../wargame/i18n/lang";
+import { SCENARIO_REGISTRY, findScenario, entryDescription, entryTags } from "../wargame/scenarios/registry";
+import { t, useLang, langStore } from "../wargame/i18n/lang";
+import { scenarioName } from "../wargame/i18n/names";
 import { netStore } from "../wargame/net/netStore";
 
 function isMultiplayer() { return netStore.isMultiplayer(); }
@@ -28,7 +29,7 @@ interface Props {
 }
 
 function getScenarioName(): string {
-  return scenarioStore.getState().scenario.displayName;
+  return scenarioName(scenarioStore.getState().scenario, langStore.get() === "en");
 }
 
 /** 多人模式隱藏（換場景 / 放單位 / replay seek 會破壞 host 權威同步） */
@@ -160,12 +161,12 @@ function ScenarioPickerInner({ map, isMobile = false, embedded = false, inBar = 
                   fontWeight: 600, fontSize: 19,
                   color: isCurrent ? "#60a5fa" : "#e2e8f0",
                 }}>
-                  {entry.scenario.displayName}
-                  {isCurrent && <span style={{ marginLeft: 8, fontSize: 14, color: "#60a5fa" }}>● 進行中</span>}
+                  {scenarioName(entry.scenario, lang === "en")}
+                  {isCurrent && <span style={{ marginLeft: 8, fontSize: 14, color: "#60a5fa" }}>{lang === "en" ? "● Current" : "● 進行中"}</span>}
                 </div>
                 <div style={{ fontSize: 15, color: "#94a3b8", marginTop: 3, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                  <span>{entry.shortDescription}</span>
-                  {entry.tags?.map((tag) => (
+                  <span>{entryDescription(entry, lang === "en")}</span>
+                  {entryTags(entry, lang === "en").map((tag) => (
                     <span key={tag} style={{
                       fontSize: 13, padding: "1px 6px",
                       background: "rgba(59, 130, 246, 0.15)",

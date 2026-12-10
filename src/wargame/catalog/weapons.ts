@@ -23,86 +23,86 @@ export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
 export const WEAPONS: Record<string, WeaponSpec> = {
   // 空對空飛彈（戰機主武器）
   aam: {
-    id: "aam", name: "空對空飛彈", rangeKm: "core", pKill: 0.75,
+    id: "aam", name: "空對空飛彈", nameEn: "Air-to-air missile", rangeKm: "core", pKill: 0.75,
     targetDomains: ["air"], profile: "cruise", speedKnots: 1400,
   },
   // 反艦 / 對地巡弋飛彈（艦/潛/車/機）
   asm: {
-    id: "asm", name: "反艦巡弋飛彈", rangeKm: "core", pKill: 0.6,
+    id: "asm", name: "反艦巡弋飛彈", nameEn: "Anti-ship cruise missile", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 600, damageFrac: 0.6,
   },
   // 反艦彈道飛彈（DF-26 類）
   asbm: {
-    id: "asbm", name: "反艦彈道飛彈", rangeKm: "core", pKill: 0.5,
+    id: "asbm", name: "反艦彈道飛彈", nameEn: "Anti-ship ballistic missile", rangeKm: "core", pKill: 0.5,
     targetDomains: ["sea", "land"], profile: "ballistic", speedKnots: 3200, damageFrac: 0.7,
   },
   // 超音速反艦飛彈（鷹擊-12 / 雄風三型，Mach 2.5–3）：比 asm 快、彈頭大，同樣掠海可被點防禦攔截
   asm_super: {
-    id: "asm_super", name: "超音速反艦飛彈", rangeKm: "core", pKill: 0.6,
+    id: "asm_super", name: "超音速反艦飛彈", nameEn: "Supersonic anti-ship missile", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 1700, damageFrac: 0.7,
   },
   // 雄風二型（HF-2）：次音速掠海反艦飛彈 — 數值同 asm（換掉 asm 不改變平衡）
   hf2: {
-    id: "hf2", name: "雄風二型", rangeKm: "core", pKill: 0.6,
+    id: "hf2", name: "雄風二型", nameEn: "Hsiung Feng II", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 600, damageFrac: 0.6,
   },
   // 雄風三型（HF-3）：超音速（Mach 2+）反艦飛彈 — 數值同 asm_super
   hf3: {
-    id: "hf3", name: "雄風三型", rangeKm: "core", pKill: 0.6,
+    id: "hf3", name: "雄風三型", nameEn: "Hsiung Feng III", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "sea_skim", speedKnots: 1700, damageFrac: 0.7,
   },
   // 導引火箭（GMLRS 70–84 km / PHL-16 制導火箭）：GPS 導引、對地，彈道剖面只有反彈道 SAM 能攔
   rocket: {
-    id: "rocket", name: "導引火箭", rangeKm: "core", pKill: 0.7,
+    id: "rocket", name: "導引火箭", nameEn: "Guided rocket", rangeKm: "core", pKill: 0.7,
     targetDomains: ["land"], profile: "ballistic", speedKnots: 1800, damageFrac: 0.25,
   },
   // 戰術彈道飛彈（ATACMS ~300 km / PHL-16 750mm）：對地，HIMARS 一次只掛 1 枚
   srbm: {
-    id: "srbm", name: "戰術彈道飛彈", rangeKm: "core", pKill: 0.6,
+    id: "srbm", name: "戰術彈道飛彈", nameEn: "Tactical ballistic missile", rangeKm: "core", pKill: 0.6,
     targetDomains: ["land"], profile: "ballistic", speedKnots: 3000, damageFrac: 0.6,
   },
   // 火砲（岸砲 / 艦砲，1958 等非飛彈年代場景用）。
   // 命中 / 傷害 / 速度沿用 asm 的數值 → 換掉 asm 佔位不改變既有場景平衡；
   // 彈道剖面 → 只有反彈道 SAM 能攔（現代點防禦不會攔砲彈）。
   gun: {
-    id: "gun", name: "火砲", rangeKm: "core", pKill: 0.6,
+    id: "gun", name: "火砲", nameEn: "Gun", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "ballistic", speedKnots: 600, damageFrac: 0.6,
   },
   // 魚雷（反艦 + 反潛）
   torpedo: {
-    id: "torpedo", name: "重型魚雷", rangeKm: "core", pKill: 0.55,
+    id: "torpedo", name: "重型魚雷", nameEn: "Heavyweight torpedo", rangeKm: "core", pKill: 0.55,
     targetDomains: ["sea", "subsurface"], profile: "cruise", speedKnots: 60, damageFrac: 0.7,
   },
   // 艦載 SAM（打飛機 + 攔飛彈）
   sam_ship: {
-    id: "sam_ship", name: "艦載 SAM", rangeKm: 45, pKill: 0.55,
+    id: "sam_ship", name: "艦載 SAM", nameEn: "Shipborne SAM", rangeKm: 45, pKill: 0.55,
     targetDomains: ["air"], interceptProfiles: ["cruise", "sea_skim", "pop_up"],
     cooldownSec: 6, speedKnots: 2400,
   },
   // 海岸 SAM
   sam_coast: {
-    id: "sam_coast", name: "中程 SAM", rangeKm: "core", pKill: 0.5,
+    id: "sam_coast", name: "中程 SAM", nameEn: "Medium-range SAM", rangeKm: "core", pKill: 0.5,
     targetDomains: ["air"], interceptProfiles: ["cruise", "sea_skim"],
     cooldownSec: 6, speedKnots: 2200,
   },
   // 愛國者長程 / 反彈道 SAM
   sam_patriot: {
-    id: "sam_patriot", name: "愛國者 SAM", rangeKm: "core", pKill: 0.55,
+    id: "sam_patriot", name: "愛國者 SAM", nameEn: "Patriot SAM", rangeKm: "core", pKill: 0.55,
     targetDomains: ["air"], interceptProfiles: ["cruise", "ballistic", "pop_up"],
     cooldownSec: 8, speedKnots: 4200,
   },
   // 一次性攻擊無人機彈頭（SOWA / MOWA）：無人機本身就是彈體，可被點防禦 / SAM 攔截（cruise）
   owa_small: {
-    id: "owa_small", name: "小型自殺無人機", rangeKm: "core", pKill: 0.7,
+    id: "owa_small", name: "小型自殺無人機", nameEn: "Small loitering munition", rangeKm: "core", pKill: 0.7,
     targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.12, oneWay: true,
   },
   owa_medium: {
-    id: "owa_medium", name: "中型自殺無人機", rangeKm: "core", pKill: 0.65,
+    id: "owa_medium", name: "中型自殺無人機", nameEn: "Medium loitering munition", rangeKm: "core", pKill: 0.65,
     targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.3, oneWay: true,
   },
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {
-    id: "ciws", name: "方陣近迫", rangeKm: 5, pKill: 0.5,
+    id: "ciws", name: "方陣近迫", nameEn: "Phalanx CIWS", rangeKm: 5, pKill: 0.5,
     targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up"],
     cooldownSec: 3, speedKnots: 1500,
   },
@@ -169,9 +169,16 @@ export function initUnitWeapons(unit: Unit, catalogLoadout?: { weaponId: string;
 
 /** 合成主武器的 spec（fallback 用） */
 export const PRIMARY_WEAPON_SPEC: WeaponSpec = {
-  id: "__primary__", name: "主武器", rangeKm: "core", pKill: 0.6,
+  id: "__primary__", name: "主武器", nameEn: "Main weapon", rangeKm: "core", pKill: 0.6,
   targetDomains: ["air", "sea", "land", "subsurface"], damageFrac: 0.6,
 };
+
+/** 武器顯示名稱：en → nameEn（無則 name）；未知 weaponId → id 本身 */
+export function weaponName(weaponId: string, en = false): string {
+  const spec = specOf(weaponId);
+  if (!spec) return weaponId;
+  return en ? spec.nameEn ?? spec.name : spec.name;
+}
 
 /** 取得 weaponId 的 spec（含合成主武器） */
 export function specOf(weaponId: string): WeaponSpec | undefined {

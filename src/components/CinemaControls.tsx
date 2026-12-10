@@ -12,6 +12,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { Clapperboard, Languages, Crosshair, X } from "lucide-react";
 import { cinemaDirector, type CinemaCaption } from "../wargame/cinema/director";
 import { scenarioStore } from "../wargame/scenarioStore";
+import { useLang } from "../wargame/i18n/lang";
 
 interface CinemaSnapshot {
   active: boolean;
@@ -52,6 +53,7 @@ function subscribe(cb: () => void): () => void {
 /** bottomOffset：桌面底部控制台高度，按鈕與字幕往上避開 */
 export function CinemaControls({ map, bottomOffset = 0 }: { map: MapboxMap | null; bottomOffset?: number }) {
   const snap = useSyncExternalStore(subscribe, getSnapshot);
+  const en = useLang() === "en";
 
   if (!snap.active && !snap.hasStoryboard) return null;
 
@@ -61,7 +63,9 @@ export function CinemaControls({ map, bottomOffset = 0 }: { map: MapboxMap | nul
       <button
         onClick={() => (snap.active ? cinemaDirector.stop() : cinemaDirector.start(map))}
         className="wg-btn"
-        title={snap.active ? "退出紀錄片模式" : "紀錄片模式（自走運鏡 + 旁白）"}
+        title={snap.active
+          ? (en ? "Exit documentary mode" : "退出紀錄片模式")
+          : (en ? "Documentary mode (auto camera + narration)" : "紀錄片模式（自走運鏡 + 旁白）")}
         style={{
           position: "absolute", bottom: bottomOffset ? bottomOffset + 16 : 120, right: 16, zIndex: 25,
           padding: "10px 16px",
@@ -74,7 +78,7 @@ export function CinemaControls({ map, bottomOffset = 0 }: { map: MapboxMap | nul
           display: "flex", alignItems: "center", gap: 6,
         }}
       >
-        <Clapperboard size={16} /> {snap.active ? "退出紀錄片" : "紀錄片"}
+        <Clapperboard size={16} /> {snap.active ? (en ? "Exit documentary" : "退出紀錄片") : (en ? "Documentary" : "紀錄片")}
       </button>
 
       {snap.active && snap.caption && (
@@ -89,6 +93,7 @@ function CaptionHUD({ caption, bottom }: { caption: CinemaCaption; bottom: numbe
   const showZh = lang === "both" || lang === "zh";
   const showEn = lang === "both" || lang === "en";
   const langBtnLabel = lang === "both" ? "中／EN" : lang === "zh" ? "中文" : "EN";
+  const en = useLang() === "en";
 
   return (
     <div
@@ -112,13 +117,13 @@ function CaptionHUD({ caption, bottom }: { caption: CinemaCaption; bottom: numbe
           {caption.dateLabel}
         </span>
         <span style={{ flex: 1 }} />
-        <StrengthBadge label="守軍" color="#3B82F6" value={caption.blueAlive} />
-        <StrengthBadge label="共軍" color="#EF4444" value={caption.redAlive} />
-        <button onClick={() => cinemaDirector.cycleLang()} title="字幕語言"
+         <StrengthBadge label={lang === "en" ? "ROC" : "守軍"} color="#3B82F6" value={caption.blueAlive} />
+         <StrengthBadge label={lang === "en" ? "PLA" : "共軍"} color="#EF4444" value={caption.redAlive} />
+        <button onClick={() => cinemaDirector.cycleLang()} title={en ? "Caption language" : "字幕語言"}
           style={iconMini}><Languages size={14} /> <span style={{ fontSize: 12 }}>{langBtnLabel}</span></button>
-        <button onClick={() => cinemaDirector.recenter()} title="重新框住分鏡鏡頭"
+        <button onClick={() => cinemaDirector.recenter()} title={en ? "Re-frame the shot" : "重新框住分鏡鏡頭"}
           style={iconMini}><Crosshair size={14} /></button>
-        <button onClick={() => cinemaDirector.stop()} title="退出紀錄片模式"
+        <button onClick={() => cinemaDirector.stop()} title={en ? "Exit documentary mode" : "退出紀錄片模式"}
           style={iconMini}><X size={14} /></button>
       </div>
 

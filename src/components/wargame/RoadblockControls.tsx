@@ -6,6 +6,7 @@ import { Construction, Trash2 } from "lucide-react";
 import { roadblockStore, ROADBLOCK_RADIUS_M } from "../../wargame/editor/roadblockStore";
 import { mapPackStore } from "../../map/mapPack";
 import { autoRouteStore } from "../../map/autoRoute";
+import { useLang } from "../../wargame/i18n/lang";
 
 export function RoadblockControls() {
   useSyncExternalStore(roadblockStore.subscribe, roadblockStore.getVersion);
@@ -14,6 +15,7 @@ export function RoadblockControls() {
   const placing = roadblockStore.isPlacing();
   const count = roadblockStore.getBlocks().length;
   const roads = pack.status === "ready" && pack.hasRoads;
+  const en = useLang() === "en";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -31,14 +33,14 @@ export function RoadblockControls() {
             color: placing ? "#fecaca" : "#cbd5e1",
           }}
         >
-          <Construction size={16} /> {placing ? "放置中（點道路）" : "放置道路阻絕"}
+          <Construction size={16} /> {placing ? (en ? "Placing (click a road)" : "放置中（點道路）") : (en ? "Place roadblock" : "放置道路阻絕")}
         </button>
         <button
           type="button"
           className="wg-btn"
           disabled={count === 0}
           onClick={() => roadblockStore.clear()}
-          title="清除全部阻絕"
+          title={en ? "Clear all roadblocks" : "清除全部阻絕"}
           style={{
             display: "flex", alignItems: "center", gap: 4, padding: "6px 10px", borderRadius: 4,
             fontSize: 14, fontFamily: "inherit", cursor: count ? "pointer" : "default",
@@ -46,15 +48,19 @@ export function RoadblockControls() {
             color: count ? "#cbd5e1" : "#475569",
           }}
         >
-          <Trash2 size={13} /> 清除
+          <Trash2 size={13} /> {en ? "Clear" : "清除"}
         </button>
       </div>
       <div style={{ fontSize: 13, color: "#94a3b8", lineHeight: 1.5 }}>
-        {placing
-          ? <>點道路 → 設置阻絕（半徑 {ROADBLOCK_RADIUS_M} m，吸附最近道路）；點既有阻絕 → 移除</>
-          : <>目前 {count} 個阻絕。地面單位規劃路線會自動繞道；新設阻絕時，已在途經該路段的單位自動改道，無替代道路則停在阻絕前。</>}
-        {!roads && <div style={{ color: "#fbbf24", marginTop: 2 }}>⚠ 需先載入地圖資料包（道路）才能沿道路繞道</div>}
-        {roads && !autoOn && <div style={{ color: "#fbbf24", marginTop: 2 }}>⚠「自動路徑規劃」已關閉（☰ → 底圖），不會自動繞道</div>}
+        {en
+          ? (placing
+            ? <>Click a road → place a roadblock (radius {ROADBLOCK_RADIUS_M} m, snaps to the nearest road); click an existing one → remove</>
+            : <>{count} roadblock(s). Ground routes detour around them; units already en route through a new roadblock are rerouted, or stop before it if there is no alternative road.</>)
+          : (placing
+            ? <>點道路 → 設置阻絕（半徑 {ROADBLOCK_RADIUS_M} m，吸附最近道路）；點既有阻絕 → 移除</>
+            : <>目前 {count} 個阻絕。地面單位規劃路線會自動繞道；新設阻絕時，已在途經該路段的單位自動改道，無替代道路則停在阻絕前。</>)}
+        {!roads && <div style={{ color: "#fbbf24", marginTop: 2 }}>{en ? "⚠ Load the map pack (roads) first to detour along roads" : "⚠ 需先載入地圖資料包（道路）才能沿道路繞道"}</div>}
+        {roads && !autoOn && <div style={{ color: "#fbbf24", marginTop: 2 }}>{en ? "⚠ Auto routing is off (☰ → Basemap), no automatic detours" : "⚠「自動路徑規劃」已關閉（☰ → 底圖），不會自動繞道"}</div>}
       </div>
     </div>
   );

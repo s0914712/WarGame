@@ -10,15 +10,16 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import { formatTPlus } from "../wargame/clock";
 import type { EngagementEvent, EngagementEventKind, UnitId } from "../wargame/types";
+import { useLang } from "../wargame/i18n/lang";
 
 const MAX_RECENT = 50;
 
 type LogFilter = "all" | "combat" | "detection";
 
-const FILTERS: { id: LogFilter; label: string }[] = [
-  { id: "all", label: "全部" },
-  { id: "combat", label: "交戰" },
-  { id: "detection", label: "偵測" },
+const FILTERS: { id: LogFilter; label: string; labelEn: string }[] = [
+  { id: "all", label: "全部", labelEn: "All" },
+  { id: "combat", label: "交戰", labelEn: "Combat" },
+  { id: "detection", label: "偵測", labelEn: "Detection" },
 ];
 
 function matchesFilter(e: EngagementEvent, f: LogFilter): boolean {
@@ -68,6 +69,7 @@ function getSnapshot(): Snapshot {
  */
 export function EngagementLog({ embedded = false, fill = false }: { embedded?: boolean; fill?: boolean } = {}) {
   useSyncExternalStore(scenarioStore.subscribe, getSnapshot, getSnapshot);
+  const en = useLang() === "en";
   const [collapsed, setCollapsed] = useState(false);
   const [filter, setFilter] = useState<LogFilter>("all");
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -131,7 +133,7 @@ export function EngagementLog({ embedded = false, fill = false }: { embedded?: b
       >
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <ScrollText size={16} />
-          戰報 ({events.length})
+          {en ? "Engagement Log" : "戰報"} ({events.length})
         </span>
         {isCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </div>
@@ -150,7 +152,7 @@ export function EngagementLog({ embedded = false, fill = false }: { embedded?: b
                   background: on ? "rgba(59,130,246,0.25)" : "transparent",
                   color: on ? "#e2e8f0" : "#94a3b8",
                 }}>
-                {f.label} <span style={{ fontFamily: "ui-monospace, monospace", opacity: 0.75 }}>{n}</span>
+                {en ? f.labelEn : f.label} <span style={{ fontFamily: "ui-monospace, monospace", opacity: 0.75 }}>{n}</span>
               </button>
             );
           })}
@@ -171,12 +173,12 @@ export function EngagementLog({ embedded = false, fill = false }: { embedded?: b
         >
           {recent.length === 0 && (
             <div style={{ color: "#64748b", fontStyle: "italic", padding: "6px 0" }}>
-              還沒有戰鬥事件
+              {en ? "No engagement events yet" : "還沒有戰鬥事件"}
             </div>
           )}
           {recent.map((e, i) => (
             // 只對「新」事件 (列表尾端 3 筆) 套 slide-in，避免捲動時所有舊事件亂動
-            <EventLine key={e.id} ev={e} animate={i >= recent.length - 3} />
+            <EventLine key={e.id} ev={e} animate={i >= recent.length - 3} en={en} />
           ))}
         </div>
       )}
@@ -184,7 +186,7 @@ export function EngagementLog({ embedded = false, fill = false }: { embedded?: b
   );
 }
 
-function EventLine({ ev, animate }: { ev: EngagementEvent; animate: boolean }) {
+function EventLine({ ev, animate, en }: { ev: EngagementEvent; animate: boolean; en: boolean }) {
   const color = colorFor(ev.kind);
   const Icon = iconFor(ev.kind);
   const focusId = focusUnitFor(ev);
@@ -194,7 +196,7 @@ function EventLine({ ev, animate }: { ev: EngagementEvent; animate: boolean }) {
     <div
       className={`wg-log-line${animate ? " wg-fade-in" : ""}${focusId ? " wg-log-clickable" : ""}`}
       onClick={focusId ? () => scenarioStore.setSelectedUnitId(focusId) : undefined}
-      title={focusId ? "點擊選取並跟隨此單位" : undefined}
+      title={focusId ? (en ? "Click to select and follow this unit" : "點擊選取並跟隨此單位") : undefined}
       style={{
         display: "flex", gap: 8, padding: "0 4px 3px",
         alignItems: "center",
@@ -208,7 +210,7 @@ function EventLine({ ev, animate }: { ev: EngagementEvent; animate: boolean }) {
         {formatTPlus(ev.simAtSec)}
       </span>
       <Icon size={13} color={color} style={{ flexShrink: 0 }} />
-      <span style={{ color: "#cbd5e1", flex: 1 }}>{ev.message}</span>
+      <span style={{ color: "#cbd5e1", flex: 1 }}>{en ? ev.messageEn ?? ev.message : ev.message}</span>
     </div>
   );
 }
