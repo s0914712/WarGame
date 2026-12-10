@@ -24,6 +24,7 @@ import {
 import { computeMatchScore } from "../wargame/sim/matchScore";
 import { leaderboardStore } from "../wargame/llm/leaderboard";
 import { t, useLang } from "../wargame/i18n/lang";
+import { sideName } from "../wargame/i18n/names";
 
 // Apertis 統一 endpoint preset — 一個 base URL / API key，model 切換即可比 3 個
 const APERTIS_ENDPOINT_DEV = "/llm-proxy/v1/chat/completions";   // Vite proxy
@@ -38,7 +39,7 @@ interface Props {
 type Tab = "simple" | "state" | "commands" | "schema" | "adversary" | "scoreboard";
 
 export function LLMPanel({ open, onClose }: Props) {
-  useLang();  // re-render on language toggle
+  const en = useLang() === "en";  // re-render on language toggle
   const [tab, setTab] = useState<Tab>("simple");
   const [commandsText, setCommandsText] = useState("");
   const [result, setResult] = useState<LlmCommandResult | null>(null);
@@ -100,13 +101,15 @@ export function LLMPanel({ open, onClose }: Props) {
           display: "flex", alignItems: "center", justifyContent: "space-between",
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 22, fontWeight: 600 }}>🤖 AI 指揮官</span>
+            <span style={{ fontSize: 22, fontWeight: 600 }}>🤖 {en ? "AI Commander" : "AI 指揮官"}</span>
             {tab !== "simple" ? (
               <button onClick={() => setTab("simple")} style={{ ...secondaryBtn, fontSize: 14, padding: "4px 10px" }}>
-                ← 回 AI 指揮官
+                {en ? "← Back to AI Commander" : "← 回 AI 指揮官"}
               </button>
             ) : (
-              <span style={{ fontSize: 15, color: "#94a3b8" }}>填 API Key、選模型與策略，看 AI 研判或讓它接手</span>
+              <span style={{ fontSize: 15, color: "#94a3b8" }}>{en
+                ? "Enter an API key, pick a model and strategy, then get an assessment or hand over command"
+                : "填 API Key、選模型與策略，看 AI 研判或讓它接手"}</span>
             )}
           </div>
           <button
@@ -878,6 +881,8 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
   const provider = providerOf(cfg.endpoint);
   const presetIds = AI_MODEL_PRESETS.map((m) => m.id);
   const [customModel, setCustomModel] = useState(!presetIds.includes(cfg.model));
+  const en = useLang() === "en";
+  const L = (zh: string, e: string) => (en ? e : zh);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [view, setView] = useState<{ assessment: AdversaryAssessment | null; orders: AiOrderView[]; ms: number } | null>(null);
@@ -918,14 +923,14 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
       {/* 1. 連線 */}
       <div style={row}>
         <div>
-          <div style={label}>服務</div>
+          <div style={label}>{L("服務", "Provider")}</div>
           <select value={provider} style={inputStyle} data-testid="ai-provider"
             onChange={(e) => {
               const p = PROVIDERS.find((x) => x.id === e.target.value);
               if (p) set({ endpoint: dev ? p.dev : p.prod });
             }}>
             {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            {provider === "custom" && <option value="custom">自訂（進階設定）</option>}
+            {provider === "custom" && <option value="custom">{L("自訂（進階設定）", "Custom (advanced settings)")}</option>}
           </select>
         </div>
         <div>
@@ -938,14 +943,14 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
       {/* 2. 模型 + 策略 + 指揮哪一方 */}
       <div style={row}>
         <div>
-          <div style={label}>模型</div>
+          <div style={label}>{L("模型", "Model")}</div>
           <select value={customModel ? "__custom__" : cfg.model} style={inputStyle} data-testid="ai-model"
             onChange={(e) => {
               if (e.target.value === "__custom__") { setCustomModel(true); return; }
               setCustomModel(false); set({ model: e.target.value });
             }}>
             {AI_MODEL_PRESETS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            <option value="__custom__">其他（自行輸入）…</option>
+            <option value="__custom__">{L("其他（自行輸入）…", "Other (enter id)…")}</option>
           </select>
           {customModel && (
             <input value={cfg.model} placeholder="model id" style={{ ...inputStyle, marginTop: 6 }}
@@ -953,17 +958,17 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
           )}
         </div>
         <div>
-          <div style={label}>AI 指揮</div>
+          <div style={label}>{L("AI 指揮", "AI commands")}</div>
           <select value={cfg.sideId} style={inputStyle} data-testid="ai-side"
             onChange={(e) => set({ sideId: e.target.value as typeof cfg.sideId })}>
             {sides.map((s) => (
-              <option key={s.id} value={s.id}>{s.displayName}{s.id === mySide ? "（我方 → AI 接手）" : "（對手）"}</option>
+              <option key={s.id} value={s.id}>{sideName(s, en)}{s.id === mySide ? L("（我方 → AI 接手）", " (my side → AI takes over)") : L("（對手）", " (opponent)")}</option>
             ))}
           </select>
         </div>
       </div>
       <div>
-        <div style={label}>策略</div>
+        <div style={label}>{L("策略", "Strategy")}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
           {Object.entries(STRATEGY_TEXT).map(([id, s]) => {
             const active = cfg.strategy === id;
@@ -975,8 +980,8 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
                   background: active ? "rgba(59,130,246,0.18)" : "rgba(30,41,59,0.5)",
                   color: active ? "#e0f2fe" : "#cbd5e1",
                 }}>
-                <div style={{ fontSize: 15, fontWeight: 600 }}>{s.label}</div>
-                <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2, lineHeight: 1.35 }}>{s.hint}</div>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>{en ? s.labelEn : s.label}</div>
+                <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2, lineHeight: 1.35 }}>{en ? s.hintEn : s.hint}</div>
               </button>
             );
           })}
@@ -987,42 +992,42 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button onClick={ask} disabled={busy || !hasKey} data-testid="ai-ask"
           style={{ ...secondaryBtn, fontSize: 16, padding: "9px 14px", opacity: busy || !hasKey ? 0.45 : 1 }}>
-          {busy ? "AI 研判中…" : "🧭 取得 AI 研判與建議（不執行）"}
+          {busy ? L("AI 研判中…", "AI assessing…") : L("🧭 取得 AI 研判與建議（不執行）", "🧭 Get AI assessment and suggestions (not executed)")}
         </button>
         {running ? (
           <button onClick={() => set({ enabled: false })} data-testid="ai-stop"
             style={{ ...primaryBtn, fontSize: 16, padding: "9px 16px", background: "#b91c1c" }}>
-            ■ 停止 AI 指揮
+            {L("■ 停止 AI 指揮", "■ Stop AI command")}
           </button>
         ) : (
           <button onClick={takeover} disabled={!hasKey} data-testid="ai-takeover"
             style={{ ...primaryBtn, fontSize: 16, padding: "9px 16px", opacity: hasKey ? 1 : 0.45 }}>
-            ▶ AI 接手指揮（關閉視窗觀看）
+            {L("▶ AI 接手指揮（關閉視窗觀看）", "▶ AI takes command (close to watch)")}
           </button>
         )}
         <span style={{ fontSize: 13, color: "#64748b" }}>
-          每 {cfg.intervalSimSec} 模擬秒決策一次
+          {L(`每 ${cfg.intervalSimSec} 模擬秒決策一次`, `Decides every ${cfg.intervalSimSec} sim s`)}
           <select value={cfg.intervalSimSec} onChange={(e) => set({ intervalSimSec: Number(e.target.value) })}
             style={{ marginLeft: 6, background: "#020617", color: "#cbd5e1", border: "1px solid rgba(148,163,184,0.3)", borderRadius: 4 }}>
             {[30, 60, 120, 300].map((v) => <option key={v} value={v}>{v}s</option>)}
           </select>
         </span>
       </div>
-      {!hasKey && <div style={{ fontSize: 14, color: "#fbbf24" }}>先填 API Key（只存在這台電腦的瀏覽器）。</div>}
+      {!hasKey && <div style={{ fontSize: 14, color: "#fbbf24" }}>{L("先填 API Key（只存在這台電腦的瀏覽器）。", "Enter an API key first (stored only in this browser).")}</div>}
       {!dev && provider === "stima" && (
-        <div style={{ fontSize: 13, color: "#94a3b8" }}>線上版直接由瀏覽器呼叫 API；若遇 CORS 錯誤，改用 OpenAI / OpenRouter。</div>
+        <div style={{ fontSize: 13, color: "#94a3b8" }}>{L("線上版直接由瀏覽器呼叫 API；若遇 CORS 錯誤，改用 OpenAI / OpenRouter。", "The online build calls the API from the browser; on a CORS error, use OpenAI / OpenRouter.")}</div>
       )}
       {err && <div style={{ ...warnText, whiteSpace: "pre-wrap" }}>✗ {err}</div>}
 
       {/* 4. 輸出 */}
       {view && (
         <AssessmentView assessment={view.assessment} orders={view.orders} planned
-          footer={`${cfg.model} · ${STRATEGY_TEXT[cfg.strategy]?.label ?? ""} · ${(view.ms / 1000).toFixed(1)} 秒`} />
+          footer={`${cfg.model} · ${(en ? STRATEGY_TEXT[cfg.strategy]?.labelEn : STRATEGY_TEXT[cfg.strategy]?.label) ?? ""} · ${(view.ms / 1000).toFixed(1)}${en ? " s" : " 秒"}`} />
       )}
       {running && (status.lastAssessment || status.inFlight) && (
         <div>
           <div style={{ fontSize: 14, color: "#94a3b8", marginBottom: 4 }}>
-            AI 指揮中 {status.inFlight && <span style={{ color: "#fbbf24" }}>· 思考中…</span>}
+            {L("AI 指揮中", "AI in command")} {status.inFlight && <span style={{ color: "#fbbf24" }}>{L("· 思考中…", "· thinking…")}</span>}
           </div>
           {status.lastAssessment && <AssessmentView assessment={status.lastAssessment} orders={status.lastOrders} />}
         </div>
@@ -1030,7 +1035,7 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
       {status.lastError && running && <div style={warnText}>✗ {status.lastError}</div>}
 
       <button onClick={onAdvanced} style={{ alignSelf: "flex-start", background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: 13, padding: 0, textDecoration: "underline" }}>
-        進階設定（JSON 狀態 / 手動指令 / Schema / 腳本 AI / 比分）
+        {L("進階設定（JSON 狀態 / 手動指令 / Schema / 腳本 AI / 比分）", "Advanced (JSON state / manual commands / schema / scripted AI / scoring)")}
       </button>
     </div>
   );

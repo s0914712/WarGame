@@ -277,11 +277,11 @@ const RULES_ZH = `# 你的角色
 - 只能使用上列指令種類。`;
 
 /** 指揮策略（使用者在面板選），附加在 system prompt 最後 */
-export const STRATEGY_TEXT: Record<string, { label: string; hint: string; prompt: string }> = {
-  balanced: { label: "均衡", hint: "依兵力對比自行判斷攻守", prompt: "依 outlook 與兵力對比自行判斷攻守。" },
-  aggressive: { label: "積極進攻", hint: "主動推進、集中火力，可接受損失", prompt: "積極進攻：主動推進、集中火力擊殺敵人，可接受合理損失；不要長時間按兵不動。" },
-  defensive: { label: "保守防守", hint: "保存兵力、防區外打擊、守住目標區", prompt: "保守防守：保存兵力優先，盡量 stand-off、守住己方目標區，只打有把握的目標。" },
-  recon: { label: "偵察優先", hint: "先建立完整接觸圖，再擇機打擊", prompt: "偵察優先：先用無人機 / 戰機 / 雷達建立完整接觸圖，再對已分類的高價值目標集中打擊。" },
+export const STRATEGY_TEXT: Record<string, { label: string; labelEn: string; hint: string; hintEn: string; prompt: string }> = {
+  balanced: { label: "均衡", labelEn: "Balanced", hint: "依兵力對比自行判斷攻守", hintEn: "Attack or defend based on the force ratio", prompt: "依 outlook 與兵力對比自行判斷攻守。" },
+  aggressive: { label: "積極進攻", labelEn: "Aggressive", hint: "主動推進、集中火力，可接受損失", hintEn: "Push forward, mass fires, accept losses", prompt: "積極進攻：主動推進、集中火力擊殺敵人，可接受合理損失；不要長時間按兵不動。" },
+  defensive: { label: "保守防守", labelEn: "Defensive", hint: "保存兵力、防區外打擊、守住目標區", hintEn: "Preserve forces, stand-off strikes, hold objectives", prompt: "保守防守：保存兵力優先，盡量 stand-off、守住己方目標區，只打有把握的目標。" },
+  recon: { label: "偵察優先", labelEn: "Recon first", hint: "先建立完整接觸圖，再擇機打擊", hintEn: "Build a full contact picture, then strike", prompt: "偵察優先：先用無人機 / 戰機 / 雷達建立完整接觸圖，再對已分類的高價值目標集中打擊。" },
 };
 
 export function buildAdversaryPrompts(

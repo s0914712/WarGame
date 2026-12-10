@@ -1,42 +1,67 @@
 /**
- * 繪圖工具 — 在兵棋地圖上畫線段 / 矩形 / 圓（標註用，不影響模擬）。
+ * 繪圖工具 — 在兵棋地圖上畫線段 / 矩形 / 圓 / 多邊形 / 扇形（標註用，不影響模擬）。
  *
  * 操作（選了工具之後）：
  *   - 線段：點地圖加點，雙擊或 Enter 完成（≥ 2 點）；右鍵刪最後一點
  *   - 矩形：點第一角 → 移動預覽 → 點對角完成
  *   - 圓：點圓心 → 移動預覽半徑 → 再點完成
  *   - 多邊形：點地圖加頂點，雙擊或 Enter 完成（≥ 3 點）；右鍵刪最後一點；
- *     或在尺規面板貼上十進位經緯度（addPolygon）
+ *     或在尺規面板貼上經緯度（addPolygon）
+ *   - 扇形：點圓心 → 點起始方位（同時決定半徑）→ 順時針轉到結束方位再點完成；
+ *     或在面板輸入圓心 / 半徑 / 方位（addSector）
  *   - Esc：取消目前草稿；沒有草稿時離開工具
  * 完成一個圖形後工具保持啟用，可連續畫。
  *
- * 圖形依場景 id 存 localStorage（wg-draw-v1:<scenarioId>）；標籤單位跟尺規（海里 / 公里）。
+ * 自訂圖層：圖形歸屬於使用者建立的圖層（可命名 / 隱藏 / 刪除 / 匯入匯出 GeoJSON），
+ * 新畫的圖形放進「作用中圖層」。
+ *
+ * 圖形依場景 id 存 localStorage（wg-draw-v2:<scenarioId>；舊版 v1 陣列自動搬進預設圖層）；
+ * 標籤單位跟尺規（海里 / 公里）、文字跟介面語言。
  * 狀態與圖層同檔（同 rulerTool）：drawStore 給 React 訂閱，attachDrawLayer 掛到 map。
  * 各 app 的 map click / contextmenu handler 須在 drawStore.isCapturing() 時讓路。
  */
 import type { Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
 import type { LngLat } from "../wargame/types";
-import { haversineKm } from "../wargame/sim/geo";
+import { bearingDeg, haversineKm } from "../wargame/sim/geo";
 import { scenarioStore } from "../wargame/scenarioStore";
-import { formatDistance, rulerStore } from "./rulerTool";
+import { langStore } from "../wargame/i18n/lang";
+import { formatBearing, formatDistance, rulerStore } from "./rulerTool";
 
-export type DrawKind = "line" | "rect" | "circle" | "polygon";
+export type DrawKind = "line" | "rect" | "circle" | "polygon" | "sector";
+const KINDS: readonly DrawKind[] = ["line", "rect", "circle", "polygon", "sector"];
 
 export interface DrawShape {
   id: string;
   kind: DrawKind;
-  /** line / polygon：各頂點（polygon 不重複首點）；rect：[角 A, 對角 B]；circle：[圓心, 圓周上一點] */
+  /**
+   * line / polygon：各頂點（polygon 不重複首點）；rect：[角 A, 對角 B]；circle：[圓心, 圓周上一點]；
+   * sector：[圓心, 起始方位上的圓周點（決定半徑）, 結束方位上任一點]（自起始方位順時針掃到結束方位）
+   */
   pts: LngLat[];
   color: string;
+  /** 所屬圖層 id */
+  layer: string;
+}
+
+export interface DrawLayer {
+  id: string;
+  /** 空字串 = 預設圖層（顯示時依語言給名稱） */
+  name: string;
+  visible: boolean;
 }
 
 export const DRAW_COLORS = ["#facc15", "#f87171", "#60a5fa", "#4ade80", "#e879f9", "#f8fafc"] as const;
 
 type Listener = () => void;
 
+const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const defaultLayer = (): DrawLayer => ({ id: newId("L"), name: "", visible: true });
+
 let open = false;
 let tool: DrawKind | null = null;
 let color: string = DRAW_COLORS[0];
+let layers: DrawLayer[] = [defaultLayer()];
+let activeLayer = layers[0]!.id;
 let shapes: DrawShape[] = [];
 let draft: LngLat[] = [];
 let cursor: LngLat | null = null;
@@ -45,32 +70,68 @@ let version = 0;
 const listeners = new Set<Listener>();
 function notify() { version++; for (const cb of listeners) cb(); }
 
-const storageKey = (id: string) => `wg-draw-v1:${id}`;
+const storageKey = (id: string) => `wg-draw-v2:${id}`;
+const legacyKey = (id: string) => `wg-draw-v1:${id}`;
 
-function load(id: string): DrawShape[] {
+const isLngLat = (p: unknown): p is LngLat =>
+  Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const minPts = (k: DrawKind) => (k === "polygon" || k === "sector" ? 3 : 2);
+
+function validShape(s: unknown): s is DrawShape {
+  const o = s as DrawShape | null;
+  return !!o && KINDS.includes(o.kind) && Array.isArray(o.pts) && o.pts.length >= minPts(o.kind) && o.pts.every(isLngLat);
+}
+
+interface Saved { layers: DrawLayer[]; shapes: DrawShape[]; active?: string }
+
+function load(id: string): Saved {
+  const fresh = (): Saved => { const l = defaultLayer(); return { layers: [l], shapes: [], active: l.id }; };
   try {
     const raw = localStorage.getItem(storageKey(id));
-    const arr = raw ? (JSON.parse(raw) as DrawShape[]) : [];
-    return Array.isArray(arr) ? arr.filter((s) => s && Array.isArray(s.pts) && (s.kind === "line" || s.kind === "rect" || s.kind === "circle" || s.kind === "polygon")) : [];
+    if (raw) {
+      const o = JSON.parse(raw) as Partial<Saved>;
+      const ls = Array.isArray(o.layers)
+        ? o.layers.filter((l) => l && typeof l.id === "string").map((l) => ({ id: l.id, name: String(l.name ?? ""), visible: l.visible !== false }))
+        : [];
+      if (ls.length === 0) return fresh();
+      const ids = new Set(ls.map((l) => l.id));
+      const sh = Array.isArray(o.shapes) ? o.shapes.filter(validShape).map((s) => (ids.has(s.layer) ? s : { ...s, layer: ls[0]!.id })) : [];
+      return { layers: ls, shapes: sh, active: o.active && ids.has(o.active) ? o.active : ls[0]!.id };
+    }
+    // 舊版（v1）：只有圖形陣列 → 搬進預設圖層
+    const old = localStorage.getItem(legacyKey(id));
+    const arr = old ? (JSON.parse(old) as unknown[]) : [];
+    const base = fresh();
+    if (Array.isArray(arr)) {
+      base.shapes = arr
+        .map((s) => ({ ...(s as DrawShape), layer: base.layers[0]!.id }))
+        .filter(validShape);
+    }
+    return base;
   } catch {
-    return [];
+    return fresh();
   }
 }
 
 function save(): void {
   if (!scenarioId) return;
   try {
-    if (shapes.length === 0) localStorage.removeItem(storageKey(scenarioId));
-    else localStorage.setItem(storageKey(scenarioId), JSON.stringify(shapes));
+    const empty = shapes.length === 0 && layers.length === 1 && !layers[0]!.name && layers[0]!.visible;
+    if (empty) localStorage.removeItem(storageKey(scenarioId));
+    else localStorage.setItem(storageKey(scenarioId), JSON.stringify({ layers, shapes, active: activeLayer } satisfies Saved));
+    localStorage.removeItem(legacyKey(scenarioId));   // 已搬到 v2
   } catch { /* 無痕模式 / 配額 → 只是不記住 */ }
 }
 
-/** 換場景 → 讀該場景的圖形、清掉草稿 */
+/** 換場景 → 讀該場景的圖形 / 圖層、清掉草稿 */
 function syncScenario(): void {
   const id = scenarioStore.getState().scenario.id;
   if (id === scenarioId) return;
   scenarioId = id;
-  shapes = load(id);
+  const s = load(id);
+  layers = s.layers;
+  shapes = s.shapes;
+  activeLayer = s.active ?? layers[0]!.id;
   draft = [];
   cursor = null;
   notify();
@@ -79,8 +140,15 @@ scenarioStore.subscribe(syncScenario);
 
 const same = (a: LngLat | undefined, b: LngLat) => !!a && Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
 
+/** 作用中圖層若被隱藏，新畫的圖形會「消失」→ 畫之前自動打開 */
+function ensureActiveVisible(): void {
+  const l = layers.find((x) => x.id === activeLayer);
+  if (l && !l.visible) layers = layers.map((x) => (x.id === activeLayer ? { ...x, visible: true } : x));
+}
+
 function commit(kind: DrawKind, pts: LngLat[]): void {
-  shapes = [...shapes, { id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind, pts, color }];
+  ensureActiveVisible();
+  shapes = [...shapes, { id: newId("d"), kind, pts, color, layer: activeLayer }];
   draft = [];
   cursor = null;
   save();
@@ -92,8 +160,11 @@ export const drawStore = {
   isOpen: () => open,
   getTool: () => tool,
   getColor: () => color,
+  /** 全部圖形（含隱藏圖層） */
   getShapes: () => shapes,
   getDraft: () => draft,
+  getLayers: () => layers,
+  getActiveLayer: () => activeLayer,
   /** 正在攔截地圖點擊（選了工具） */
   isCapturing: () => tool !== null,
 
@@ -124,6 +195,14 @@ export const drawStore = {
     if (!tool) return;
     if (same(draft[draft.length - 1], p)) return;   // 雙擊會先觸發兩次 click
     if (tool === "line" || tool === "polygon") { draft = [...draft, p]; notify(); return; }
+    if (tool === "sector") {
+      if (draft.length < 2) {
+        if (draft.length === 1 && haversineKm(draft[0]!, p) < 1e-3) return;   // 半徑 0 不算
+        draft = [...draft, p]; notify(); return;
+      }
+      commit("sector", [draft[0]!, draft[1]!, p]);
+      return;
+    }
     // rect / circle：第一點起頭，第二點完成
     if (draft.length === 0) { draft = [p]; notify(); return; }
     commit(tool, [draft[0]!, p]);
@@ -150,6 +229,13 @@ export const drawStore = {
     return true;
   },
 
+  /** 以數值建立扇形：圓心、半徑（km）、起始 / 結束真方位（度，順時針掃） */
+  addSector(center: LngLat, radiusKm: number, fromDeg: number, toDeg: number): boolean {
+    if (!(radiusKm > 0) || !Number.isFinite(fromDeg) || !Number.isFinite(toDeg)) return false;
+    commit("sector", [center, destination(center, radiusKm, fromDeg), destination(center, radiusKm, toDeg)]);
+    return true;
+  },
+
   /** 右鍵：草稿退一點 */
   undoPoint(): void {
     if (draft.length === 0) return;
@@ -169,18 +255,132 @@ export const drawStore = {
     notify();
   },
 
+  /** 復原：刪掉作用中圖層最後畫的一個圖形 */
   undoShape(): void {
-    if (shapes.length === 0) return;
-    shapes = shapes.slice(0, -1);
+    const i = shapes.map((s) => s.layer).lastIndexOf(activeLayer);
+    if (i < 0) return;
+    shapes = shapes.filter((_, j) => j !== i);
     save();
     notify();
   },
 
-  clearAll(): void {
-    shapes = [];
+  /** 清除作用中圖層的所有圖形（圖層本身保留） */
+  clearLayer(): void {
+    shapes = shapes.filter((s) => s.layer !== activeLayer);
     draft = [];
     save();
     notify();
+  },
+
+  // ── 圖層 ──
+  addLayer(name: string): string {
+    const l: DrawLayer = { id: newId("L"), name: name.trim(), visible: true };
+    layers = [...layers, l];
+    activeLayer = l.id;
+    save();
+    notify();
+    return l.id;
+  },
+
+  setActiveLayer(id: string): void {
+    if (activeLayer === id || !layers.some((l) => l.id === id)) return;
+    activeLayer = id;
+    save();
+    notify();
+  },
+
+  renameLayer(id: string, name: string): void {
+    layers = layers.map((l) => (l.id === id ? { ...l, name: name.trim() } : l));
+    save();
+    notify();
+  },
+
+  toggleLayer(id: string): void {
+    layers = layers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l));
+    save();
+    notify();
+  },
+
+  /** 刪除圖層與其中圖形；刪到沒有圖層 → 補一個空的預設圖層 */
+  removeLayer(id: string): void {
+    layers = layers.filter((l) => l.id !== id);
+    shapes = shapes.filter((s) => s.layer !== id);
+    if (layers.length === 0) layers = [defaultLayer()];
+    if (!layers.some((l) => l.id === activeLayer)) activeLayer = layers[0]!.id;
+    save();
+    notify();
+  },
+
+  /** 把圖形移到另一個圖層 */
+  moveShape(shapeId: string, layerId: string): void {
+    if (!layers.some((l) => l.id === layerId)) return;
+    shapes = shapes.map((s) => (s.id === shapeId ? { ...s, layer: layerId } : s));
+    save();
+    notify();
+  },
+
+  /** 匯出某圖層（預設作用中圖層）為 GeoJSON */
+  exportLayer(id: string = activeLayer): GeoJSON.FeatureCollection {
+    const layer = layers.find((l) => l.id === id);
+    return {
+      type: "FeatureCollection",
+      features: shapes.filter((s) => s.layer === id).map((s) => ({
+        type: "Feature",
+        properties: {
+          name: describeShape(s),
+          layer: layer ? layerName(layer) : "",
+          stroke: s.color, fill: s.color,
+          wg: { kind: s.kind, pts: s.pts },   // 原始參數：再匯入時還原成可量測的圓 / 扇形 / 矩形
+        },
+        geometry: shapeGeometry(s.kind, s.pts),
+      })),
+    };
+  },
+
+  /**
+   * 匯入 GeoJSON 成為新圖層（並設為作用中）。
+   * 本工具匯出的檔案完整還原；其他來源：線 → 線段、面 → 多邊形（只取外環），點略過。
+   */
+  importLayer(data: unknown, name: string): { added: number; skipped: number } {
+    const feats: GeoJSON.Feature[] =
+      (data as GeoJSON.FeatureCollection)?.type === "FeatureCollection" ? (data as GeoJSON.FeatureCollection).features ?? []
+        : (data as GeoJSON.Feature)?.type === "Feature" ? [data as GeoJSON.Feature]
+          : (data as GeoJSON.Geometry)?.type ? [{ type: "Feature", properties: {}, geometry: data as GeoJSON.Geometry }]
+            : [];
+    const layer: DrawLayer = { id: newId("L"), name: name.trim(), visible: true };
+    const added: DrawShape[] = [];
+    let skipped = 0;
+    const hex = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
+    const push = (kind: DrawKind, pts: LngLat[], c: string) => {
+      if (pts.length < minPts(kind) || !pts.every(isLngLat)) { skipped++; return; }
+      added.push({ id: newId("d"), kind, pts: pts.map((p) => [p[0], p[1]] as LngLat), color: c, layer: layer.id });
+    };
+    const ring = (r: GeoJSON.Position[]) => (r.length > 1 && same(r[0] as LngLat, r[r.length - 1] as LngLat) ? r.slice(0, -1) : r) as LngLat[];
+    for (const f of feats) {
+      const p = (f?.properties ?? {}) as Record<string, unknown>;
+      const raw = [p.stroke, p.fill, p.color].find((v) => typeof v === "string" && hex.test(v)) as string | undefined;
+      const c = raw ?? color;
+      const wg = p.wg as { kind?: DrawKind; pts?: LngLat[] } | undefined;
+      if (wg && wg.kind && KINDS.includes(wg.kind) && Array.isArray(wg.pts)) { push(wg.kind, wg.pts, c); continue; }
+      const g = f?.geometry;
+      if (!g) { skipped++; continue; }
+      const geoms = g.type === "GeometryCollection" ? g.geometries : [g];
+      for (const gg of geoms) {
+        if (gg.type === "LineString") push("line", gg.coordinates as LngLat[], c);
+        else if (gg.type === "MultiLineString") gg.coordinates.forEach((l) => push("line", l as LngLat[], c));
+        else if (gg.type === "Polygon") push("polygon", ring(gg.coordinates[0] ?? []), c);
+        else if (gg.type === "MultiPolygon") gg.coordinates.forEach((pg) => push("polygon", ring(pg[0] ?? []), c));
+        else skipped++;
+      }
+    }
+    if (added.length > 0) {
+      layers = [...layers, layer];
+      shapes = [...shapes, ...added];
+      activeLayer = layer.id;
+      save();
+      notify();
+    }
+    return { added: added.length, skipped };
   },
 
   subscribe(cb: Listener): () => void {
@@ -193,7 +393,7 @@ export const drawStore = {
 const R_KM = 6371.0088;
 
 /** 從 c 沿真方位 brgDeg 走 km 公里的點（大圓） */
-function destination(c: LngLat, km: number, brgDeg: number): LngLat {
+export function destination(c: LngLat, km: number, brgDeg: number): LngLat {
   const d = km / R_KM, b = (brgDeg * Math.PI) / 180;
   const la1 = (c[1] * Math.PI) / 180, lo1 = (c[0] * Math.PI) / 180;
   const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
@@ -209,6 +409,21 @@ function circleRing(c: LngLat, km: number): LngLat[] {
 
 function rectRing(a: LngLat, b: LngLat): LngLat[] {
   return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]];
+}
+
+/** 扇形參數：半徑、起始方位、順時針掃過角度（0 → 視為整圓） */
+export function sectorParams(pts: LngLat[]): { km: number; from: number; to: number; sweep: number } {
+  const c = pts[0]!, a = pts[1]!, b = pts[2] ?? pts[1]!;
+  const from = bearingDeg(c, a), to = bearingDeg(c, b);
+  const sweep = ((to - from) % 360 + 360) % 360;
+  return { km: haversineKm(c, a), from, to, sweep: sweep < 0.05 ? 360 : sweep };
+}
+
+function sectorRing(c: LngLat, km: number, from: number, sweep: number): LngLat[] {
+  const n = Math.max(6, Math.ceil(sweep / 4));
+  const arc: LngLat[] = [];
+  for (let i = 0; i <= n; i++) arc.push(destination(c, km, from + (sweep * i) / n));
+  return sweep >= 360 ? arc : [c, ...arc, c];
 }
 
 /** 球面多邊形面積（km²），以頂點中心做等距方位近似；搜索區尺度（數百 km）誤差 < 1% */
@@ -229,46 +444,85 @@ function lineKm(pts: LngLat[]): number {
   return km;
 }
 
+const fmtArea = (km2: number, u: "nm" | "km") => {
+  const v = u === "nm" ? km2 / (1.852 * 1.852) : km2;
+  return `${v.toFixed(v < 100 ? 1 : 0)} ${u}²`;
+};
+
+const KIND_NAME: Record<"zh" | "en", Record<DrawKind, string>> = {
+  zh: { line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", sector: "扇形" },
+  en: { line: "Line", rect: "Rectangle", circle: "Circle", polygon: "Polygon", sector: "Sector" },
+};
+
 function shapeLabel(kind: DrawKind, pts: LngLat[]): string {
   const u = rulerStore.getUnit();
+  const en = langStore.get() === "en";
   const a = pts[0]!, b = pts[1] ?? pts[0]!;
   if (kind === "line") return formatDistance(lineKm(pts), u);
   if (kind === "polygon") {
-    const k = u === "nm" ? 1.852 * 1.852 : 1;
-    const area = polygonAreaKm2(pts) / k;
-    return `${pts.length} 點 · 周長 ${formatDistance(lineKm([...pts, pts[0]!]), u)} · ${area.toFixed(area < 100 ? 1 : 0)} ${u}²`;
+    const per = formatDistance(lineKm([...pts, pts[0]!]), u);
+    return en
+      ? `${pts.length} pts · perimeter ${per} · ${fmtArea(polygonAreaKm2(pts), u)}`
+      : `${pts.length} 點 · 周長 ${per} · ${fmtArea(polygonAreaKm2(pts), u)}`;
   }
-  if (kind === "circle") {
-    const r = haversineKm(a, b);
-    return `r ${formatDistance(r, u)}`;
+  if (kind === "circle") return `r ${formatDistance(haversineKm(a, b), u)}`;
+  if (kind === "sector") {
+    const s = sectorParams(pts);
+    const area = Math.PI * s.km * s.km * (s.sweep / 360);
+    if (pts.length < 3) return `r ${formatDistance(s.km, u)} · ${formatBearing(s.from)}`;
+    return `r ${formatDistance(s.km, u)} · ${formatBearing(s.from)}→${formatBearing(s.to)} (${Math.round(s.sweep)}°) · ${fmtArea(area, u)}`;
   }
   const midLat = (a[1] + b[1]) / 2;
   const w = haversineKm([a[0], midLat], [b[0], midLat]);
   const h = haversineKm([a[0], a[1]], [a[0], b[1]]);
-  const k = u === "nm" ? 1.852 : 1;
-  const area = (w / k) * (h / k);
-  return `${formatDistance(w, u)} × ${formatDistance(h, u)} · ${area.toFixed(area < 100 ? 1 : 0)} ${u}²`;
+  return `${formatDistance(w, u)} × ${formatDistance(h, u)} · ${fmtArea(w * h, u)}`;
 }
 
-/** 圖形清單 / 標籤共用的一行描述 */
-export function describeShape(s: DrawShape): string {
-  const name = s.kind === "line" ? "線段" : s.kind === "rect" ? "矩形" : s.kind === "polygon" ? "多邊形" : "圓";
-  return `${name} · ${shapeLabel(s.kind, s.pts)}`;
+/** 圖形清單 / 標籤共用的一行描述（跟介面語言） */
+export function describeShape(s: Pick<DrawShape, "kind" | "pts">): string {
+  return `${KIND_NAME[langStore.get()][s.kind]} · ${shapeLabel(s.kind, s.pts)}`;
+}
+
+/** 圖層顯示名稱（預設圖層依語言） */
+export function layerName(l: DrawLayer): string {
+  if (l.name) return l.name;
+  return langStore.get() === "en" ? "Default layer" : "預設圖層";
+}
+
+/** 完成圖形的 GeoJSON 幾何（匯出用；圓 / 扇形 / 矩形展開成多邊形） */
+function shapeGeometry(kind: DrawKind, pts: LngLat[]): GeoJSON.Geometry {
+  if (kind === "line") return { type: "LineString", coordinates: pts };
+  if (kind === "polygon") return { type: "Polygon", coordinates: [[...pts, pts[0]!]] };
+  if (kind === "rect") return { type: "Polygon", coordinates: [rectRing(pts[0]!, pts[1]!)] };
+  if (kind === "circle") return { type: "Polygon", coordinates: [circleRing(pts[0]!, haversineKm(pts[0]!, pts[1]!))] };
+  const s = sectorParams(pts);
+  return { type: "Polygon", coordinates: [sectorRing(pts[0]!, s.km, s.from, s.sweep)] };
 }
 
 function shapeFeatures(kind: DrawKind, pts: LngLat[], col: string, isDraft: boolean): GeoJSON.Feature[] {
   const props = { color: col, draft: isDraft ? 1 : 0 };
   const out: GeoJSON.Feature[] = [];
   const a = pts[0], b = pts[1];
+  const label = (at: LngLat, text: string) =>
+    out.push({ type: "Feature", properties: { ...props, kind: "label", label: text }, geometry: { type: "Point", coordinates: at } });
   if (kind === "polygon" && pts.length >= 3) {
     out.push({ type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [[...pts, pts[0]!]] } });
-    const top = pts.reduce((m, p) => (p[1] > m[1] ? p : m), pts[0]!);
-    out.push({ type: "Feature", properties: { ...props, kind: "label", label: shapeLabel("polygon", pts) }, geometry: { type: "Point", coordinates: top } });
+    label(pts.reduce((m, p) => (p[1] > m[1] ? p : m), pts[0]!), shapeLabel("polygon", pts));
   } else if (kind === "line" || kind === "polygon") {   // 多邊形草稿 < 3 點時先畫成線
     if (pts.length >= 2) out.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: pts } });
     const end = pts[pts.length - 1];
-    if (kind === "line" && pts.length >= 2 && end) {
-      out.push({ type: "Feature", properties: { ...props, kind: "label", label: shapeLabel("line", pts) }, geometry: { type: "Point", coordinates: end } });
+    if (kind === "line" && pts.length >= 2 && end) label(end, shapeLabel("line", pts));
+  } else if (kind === "sector" && a && b) {
+    const s = sectorParams(pts);
+    if (pts.length < 3) {
+      // 草稿第一段：半徑線 + 淡淡的整圓參考
+      out.push({ type: "Feature", properties: { ...props, dash: 1 }, geometry: { type: "LineString", coordinates: [a, b] } });
+      out.push({ type: "Feature", properties: { ...props, dash: 1 }, geometry: { type: "LineString", coordinates: circleRing(a, s.km) } });
+      label(b, shapeLabel("sector", pts));
+    } else {
+      out.push({ type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [sectorRing(a, s.km, s.from, s.sweep)] } });
+      // 標籤放在弧的中點
+      label(destination(a, s.km, s.from + s.sweep / 2), shapeLabel("sector", pts));
     }
   } else if (a && b) {
     const ring = kind === "rect" ? rectRing(a, b) : circleRing(a, haversineKm(a, b));
@@ -277,14 +531,15 @@ function shapeFeatures(kind: DrawKind, pts: LngLat[], col: string, isDraft: bool
       out.push({ type: "Feature", properties: { ...props, dash: 1 }, geometry: { type: "LineString", coordinates: [a, b] } });
     }
     const at: LngLat = kind === "rect" ? [(a[0] + b[0]) / 2, Math.max(a[1], b[1])] : b;
-    out.push({ type: "Feature", properties: { ...props, kind: "label", label: shapeLabel(kind, [a, b]) }, geometry: { type: "Point", coordinates: at } });
+    label(at, shapeLabel(kind, [a, b]));
   }
   return out;
 }
 
 function buildData(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
-  for (const s of shapes) features.push(...shapeFeatures(s.kind, s.pts, s.color, false));
+  const shown = new Set(layers.filter((l) => l.visible).map((l) => l.id));
+  for (const s of shapes) if (shown.has(s.layer)) features.push(...shapeFeatures(s.kind, s.pts, s.color, false));
   if (tool && draft.length > 0) {
     const live = cursor ? [...draft, cursor] : draft;
     features.push(...shapeFeatures(tool, live, color, true));
@@ -382,11 +637,13 @@ export function attachDrawLayer(map: MapboxMap): () => void {
   window.addEventListener("keydown", onKey, true);
   const unsub = drawStore.subscribe(refresh);
   const unsubUnit = rulerStore.subscribe(refresh);   // 尺規切海里 / 公里 → 標籤跟著換
+  const unsubLang = langStore.subscribe(refresh);    // 中 / 英切換 → 標籤跟著換
   refresh();
 
   return () => {
     unsub();
     unsubUnit();
+    unsubLang();
     if (wasCapturing) map.doubleClickZoom.enable();
     if (raf) cancelAnimationFrame(raf);
     map.off("mousemove", onMove);

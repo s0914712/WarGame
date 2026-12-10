@@ -9,6 +9,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import type { EngagementEvent, SideId, SimulationState } from "../wargame/types";
+import { langStore } from "../wargame/i18n/lang";
 
 const SRC_TEXT = "wg-fx-text-src";
 const SRC_THREAT = "wg-fx-threat-src";
@@ -34,10 +35,12 @@ function knowable(state: SimulationState, e: EngagementEvent, pov: SideId | null
 }
 
 function floaterFor(e: EngagementEvent): Omit<Floater, "pos" | "born"> | null {
+  // 浮動文字只活 1.6 秒 → 產生當下讀語系即可
+  const en = langStore.get() === "en";
   switch (e.kind) {
     case "hit": return { text: e.damage != null ? `−${e.damage}` : "HIT", color: "#fde047", size: 16 };
-    case "destroyed": return { text: "✖ 擊毀", color: "#f87171", size: 18 };
-    case "intercept": return { text: "攔截", color: "#7dd3fc", size: 14 };
+    case "destroyed": return { text: en ? "✖ KILL" : "✖ 擊毀", color: "#f87171", size: 18 };
+    case "intercept": return { text: en ? "INTERCEPT" : "攔截", color: "#7dd3fc", size: 14 };
     case "miss": return { text: "MISS", color: "#94a3b8", size: 12 };
     default: return null;
   }

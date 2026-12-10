@@ -21,6 +21,7 @@ import { launchTutorial } from "./TutorialOverlay";
 import type { SideId, VictoryCondition } from "../wargame/types";
 import { t, useLang } from "../wargame/i18n/lang";
 import { netStore } from "../wargame/net/netStore";
+import { conditionLabel, scenarioName, sideName } from "../wargame/i18n/names";
 
 function getScenarioId(): string {
   return scenarioStore.getState().scenario.id;
@@ -121,7 +122,7 @@ export function ScenarioBriefingModal({ open: openOverride, onClose }: Props = {
               <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 2, letterSpacing: 1 }}>
                 {t("Briefing")}
               </div>
-              <div style={{ fontSize: 32, fontWeight: 700 }}>{scenario.displayName}</div>
+              <div style={{ fontSize: 32, fontWeight: 700 }}>{scenarioName(scenario, lang === "en")}</div>
             </div>
           </div>
           <button onClick={close} className="wg-btn" style={{
@@ -178,7 +179,7 @@ export function ScenarioBriefingModal({ open: openOverride, onClose }: Props = {
                       alignItems: "center", marginBottom: 6,
                     }}>
                       <span style={{ fontSize: 19, fontWeight: 600, color }}>
-                        {side.displayName}
+                        {sideName(side, lang === "en")}
                       </span>
                       <span style={{
                         fontSize: 16, color: "#94a3b8",
@@ -223,7 +224,7 @@ export function ScenarioBriefingModal({ open: openOverride, onClose }: Props = {
               }}>
                 {scenario.victoryConditions.map((c, i) => (
                   <li key={i}>
-                    {formatCondition(c, scenario)}
+                    {formatCondition(c, lang === "en")}
                   </li>
                 ))}
               </ol>
@@ -251,7 +252,7 @@ export function ScenarioBriefingModal({ open: openOverride, onClose }: Props = {
               display: "flex", alignItems: "center", gap: 6,
             }}
           >
-            <GraduationCap size={13} /> 看 UI 教學
+            <GraduationCap size={13} /> {lang === "en" ? "UI tutorial" : "看 UI 教學"}
           </button>
           <button
             onClick={close}
@@ -292,8 +293,18 @@ function Section({ icon, title, children }: {
   );
 }
 
-function formatCondition(c: VictoryCondition, _scenario: unknown): string {
-  if (c.label) return c.label;
+function formatCondition(c: VictoryCondition, en: boolean): string {
+  const label = conditionLabel(c, en);
+  if (label) return label;
+  if (en) {
+    switch (c.kind) {
+      case "preserve_unit":   return `${c.sideId} preserves ${c.unitId}`;
+      case "destroy_unit":    return `${c.sideId} destroys ${c.unitId}`;
+      case "eliminate_side":  return `${c.sideId} eliminates all ${c.targetSideId} forces`;
+      case "hold_area":       return `${c.sideId} holds the objective area for ${c.forSec} s`;
+      case "time_limit":      return "Time limit → higher surviving strength wins (< 20% gap is a draw)";
+    }
+  }
   switch (c.kind) {
     case "preserve_unit":   return `${c.sideId} 方守住 ${c.unitId}`;
     case "destroy_unit":    return `${c.sideId} 方擊毀 ${c.unitId}`;

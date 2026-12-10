@@ -148,6 +148,8 @@ export type ExtensionAttributes = Partial<Record<ExtensionKey, number | string>>
 export interface WeaponSpec {
   id: string;
   name: string;
+  /** 英文名稱（UI 語系 = en / 英文戰報用；省略 → 沿用 name） */
+  nameEn?: string;
   /** 射程（km）；"core" = 用 unit.core.rangeKm（讓場景的 rangeKm 調校生效） */
   rangeKm: number | "core";
   pKill: number;
@@ -410,6 +412,8 @@ export interface EngagementEvent {
     weapons: { weaponId: string; ammo: number; ammoMax: number; fired: number }[];
   };
   message: string;
+  /** 英文版訊息（UI 語系 = en 時顯示；舊 replay 沒有 → 退回 message） */
+  messageEn?: string;
 }
 
 // ── side ─────────────────────────────────────────────────
@@ -424,6 +428,8 @@ export type SideOwnership = "human" | "ai" | "scripted";
 export interface Side {
   id: SideId;
   displayName: string;
+  /** 英文名稱（UI 語系 = en 時顯示；省略 → 沿用 displayName） */
+  displayNameEn?: string;
   colorPrimary: string;
   colorSecondary: string;
   isPlayer: boolean;            // 預設玩家方（保留向後相容）
@@ -441,23 +447,25 @@ export interface Side {
 // ── scenario ─────────────────────────────────────────────
 export type VictoryCondition =
   /** sideId 方勝：unitId 必須存活到時限結束（中途被擊毀則 sideId 立刻判輸） */
-  | { kind: "preserve_unit"; unitId: UnitId; sideId: SideId; label?: string }
+  | { kind: "preserve_unit"; unitId: UnitId; sideId: SideId; label?: string; labelEn?: string }
   /** sideId 方勝：unitId 被擊毀 */
-  | { kind: "destroy_unit"; unitId: UnitId; sideId: SideId; label?: string }
+  | { kind: "destroy_unit"; unitId: UnitId; sideId: SideId; label?: string; labelEn?: string }
   /** sideId 方勝：targetSideId 所有單位全滅 */
-  | { kind: "eliminate_side"; targetSideId: SideId; sideId: SideId; label?: string }
+  | { kind: "eliminate_side"; targetSideId: SideId; sideId: SideId; label?: string; labelEn?: string }
   /**
    * sideId 方勝：自己至少 1 個單位連續在區域內 forSec 秒。
    * requireKinds 設了 → 只有這些 kind 的單位算數（如運補需 supply_ship 抵達卸載，
    * 避免岸砲/護航艦本來就在區內就誤判控制）。
    */
-  | { kind: "hold_area"; centerLngLat: LngLat; radiusKm: number; sideId: SideId; forSec: number; requireKinds?: UnitKind[]; label?: string }
+  | { kind: "hold_area"; centerLngLat: LngLat; radiusKm: number; sideId: SideId; forSec: number; requireKinds?: UnitKind[]; label?: string; labelEn?: string }
   /** 時限到時：誰存活單位多、誰勝（中性條件，每場景建議加一條當 fallback） */
-  | { kind: "time_limit"; label?: string };
+  | { kind: "time_limit"; label?: string; labelEn?: string };
 
 export interface Scenario {
   id: string;
   displayName: string;
+  /** 英文名稱（UI 語系 = en 時顯示；省略 → 沿用 displayName） */
+  displayNameEn?: string;
   /** 任務簡報。string = 單語（fallback 顯示）；{zh, en} = 雙語。 */
   briefing: string | { zh: string; en: string };
   startSimTimeSec: number;
@@ -649,5 +657,5 @@ export interface SimulationState {
    * 隨機種子鹽（蒙地卡羅研究用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
    */
   rngSeed?: number;
-  outcome: { winner: SideId | null; reason: string; conditionLabel?: string } | null;
+  outcome: { winner: SideId | null; reason: string; reasonEn?: string; conditionLabel?: string; conditionLabelEn?: string } | null;
 }

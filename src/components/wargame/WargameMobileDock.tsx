@@ -23,6 +23,7 @@ import { UnitPalette } from "../UnitPalette";
 import { SearchPlannerPanel } from "../SearchPlannerPanel";
 import { searchPlannerStore } from "../../wargame/search/searchPlannerStore";
 import { WargameMobileSettings } from "./WargameMobileSettings";
+import { useLang } from "../../wargame/i18n/lang";
 
 type Tab = "unit" | "log" | "plan" | "search" | "settings";
 
@@ -56,6 +57,7 @@ export function WargameMobileDock({
   const mode = useSyncExternalStore(editorStore.subscribe, modeSnap, modeSnap);
   const picking = useSyncExternalStore(searchPlannerStore.subscribe, pickSnap, pickSnap);
   const [active, setActive] = useState<Tab | null>(null);
+  const en = useLang() === "en";
 
   // 選到新單位 → 展開「單位」
   const prevSel = useRef<string | null>(null);
@@ -130,7 +132,7 @@ export function WargameMobileDock({
           {active === "unit" && <UnitEditorPanel embedded />}
           {active === "unit" && !scenarioStore.getSelectedUnit() && (
             <div style={{ color: "#64748b", fontStyle: "italic", padding: "8px 0", fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 15 }}>
-              點地圖上的單位以檢視 / 編輯屬性
+              {en ? "Tap a unit on the map to view / edit its attributes" : "點地圖上的單位以檢視 / 編輯屬性"}
             </div>
           )}
           {active === "log" && <EngagementLog embedded />}
@@ -151,11 +153,11 @@ export function WargameMobileDock({
 
       {/* 下方一排導航列 */}
       <div style={{ display: "flex", height: NAV_HEIGHT, borderTop: open ? "1px solid rgba(148,163,184,0.15)" : "none" }}>
-        <NavItem active={active === "unit"} onClick={() => selectTab("unit")} Icon={SlidersHorizontal} label="單位" />
-        <NavItem active={active === "log"} onClick={() => selectTab("log")} Icon={ScrollText} label="戰報" />
-        <NavItem active={active === "plan"} onClick={() => selectTab("plan")} Icon={ClipboardList} label="佈署" />
-        <NavItem active={active === "search"} onClick={() => selectTab("search")} Icon={Radar} label="搜索" />
-        <NavItem active={active === "settings"} onClick={() => selectTab("settings")} Icon={Settings} label="設定" />
+        <NavItem active={active === "unit"} onClick={() => selectTab("unit")} Icon={SlidersHorizontal} label={en ? "Unit" : "單位"} />
+        <NavItem active={active === "log"} onClick={() => selectTab("log")} Icon={ScrollText} label={en ? "Log" : "戰報"} />
+        <NavItem active={active === "plan"} onClick={() => selectTab("plan")} Icon={ClipboardList} label={en ? "Deploy" : "佈署"} />
+        <NavItem active={active === "search"} onClick={() => selectTab("search")} Icon={Radar} label={en ? "Search" : "搜索"} />
+        <NavItem active={active === "settings"} onClick={() => selectTab("settings")} Icon={Settings} label={en ? "Settings" : "設定"} />
       </div>
     </div>
   );

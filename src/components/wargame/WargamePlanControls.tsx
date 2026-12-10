@@ -10,6 +10,7 @@ import { editorStore } from "../../wargame/editor/editorStore";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { validatePlan } from "../../wargame/sim/validate";
 import { wargameClock } from "../../wargame/clock";
+import { useLang } from "../../wargame/i18n/lang";
 
 // mode + 航點數變化都要 re-render
 function snap(): string {
@@ -18,6 +19,7 @@ function snap(): string {
 
 export function WargamePlanControls({ bottomOffset }: { bottomOffset: number }) {
   useSyncExternalStore(editorStore.subscribe, snap, snap);
+  const en = useLang() === "en";
 
   if (editorStore.getMode() !== "planRoute") return null;
   const planningUnitId = editorStore.getPlanningUnitId();
@@ -59,7 +61,7 @@ export function WargamePlanControls({ bottomOffset }: { bottomOffset: number }) 
           border: "1px solid rgba(148, 163, 184, 0.35)",
         }}
       >
-        <Undo2 size={16} /> 移除
+        <Undo2 size={16} /> {en ? "Undo" : "移除"}
       </button>
       <button
         onClick={() => editorStore.commit()}
@@ -74,7 +76,7 @@ export function WargamePlanControls({ bottomOffset }: { bottomOffset: number }) 
           border: "none",
         }}
       >
-        <Check size={16} /> 套用 ({pending.length})
+        <Check size={16} /> {en ? "Apply" : "套用"} ({pending.length})
       </button>
       <button
         onClick={() => editorStore.cancel()}
@@ -86,7 +88,7 @@ export function WargamePlanControls({ bottomOffset }: { bottomOffset: number }) 
           border: "1px solid rgba(148, 163, 184, 0.35)",
         }}
       >
-        <X size={16} /> 取消
+        <X size={16} /> {en ? "Cancel" : "取消"}
       </button>
     </div>
   );

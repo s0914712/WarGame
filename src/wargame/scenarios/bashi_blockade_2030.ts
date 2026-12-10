@@ -13,22 +13,22 @@ import { SIDE_COLORS } from "../symbology/sideColors";
 
 const SIDES: Side[] = [
   {
-    id: "blue", displayName: "中華民國國軍",
+    id: "blue", displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces",
     colorPrimary: SIDE_COLORS.blue.primary, colorSecondary: SIDE_COLORS.blue.secondary,
     isPlayer: true, ownership: "human", isHostileTo: ["red"],
   },
   {
-    id: "us", displayName: "美國海軍 (USN)",
+    id: "us", displayName: "美國海軍 (USN)", displayNameEn: "US Navy (USN)",
     colorPrimary: SIDE_COLORS.us.primary, colorSecondary: SIDE_COLORS.us.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: ["red"],
   },
   {
-    id: "red", displayName: "解放軍",
+    id: "red", displayName: "解放軍", displayNameEn: "PLA",
     colorPrimary: SIDE_COLORS.red.primary, colorSecondary: SIDE_COLORS.red.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: ["blue", "us"],
   },
   {
-    id: "neutral", displayName: "民用",
+    id: "neutral", displayName: "民用", displayNameEn: "Civilian",
     colorPrimary: SIDE_COLORS.neutral.primary, colorSecondary: SIDE_COLORS.neutral.secondary,
     isPlayer: false, ownership: "scripted", isHostileTo: [],
   },
@@ -182,7 +182,7 @@ const NEUTRAL_UNITS: Unit[] = [
 
 export const BASHI_BLOCKADE_2030: Scenario = {
   id: "bashi_blockade_2030",
-  displayName: "巴士海峽封鎖 2030",
+  displayName: "巴士海峽封鎖 2030", displayNameEn: "Bashi Channel Blockade 2030",
   briefing: {
     zh: "解放軍試圖封鎖巴士海峽切斷台灣海運線。美軍 SSN + DDG 自菲律賓海進入支援，ROC 南部沿岸 SAM 守備。重點：水下對抗 + 隘口控制。",
     en: "PLA attempts to blockade the Bashi Channel and cut Taiwan's maritime SLOC. US SSN + DDG enter from the Philippine Sea in support; ROC south-coast SAMs hold defense. Focus: subsurface combat + choke-point control.",
@@ -206,15 +206,15 @@ export const BASHI_BLOCKADE_2030: Scenario = {
       radiusKm: 40,
       sideId: "red",
       forSec: 900,    // 15 分鐘 sim
-      label: "紅方封鎖 — 控制巴士海峽中段 15 分鐘",
+      label: "紅方封鎖 — 控制巴士海峽中段 15 分鐘", labelEn: "Red blockade — hold the central Bashi Channel for 15 min",
     },
     // 聯軍殲滅紅方水面艦 = 聯軍勝
     {
       kind: "eliminate_side",
       targetSideId: "red",
       sideId: "blue",
-      label: "聯軍 — 殲滅紅方所有兵力",
+      label: "聯軍 — 殲滅紅方所有兵力", labelEn: "Coalition — eliminate all Red forces",
     },
-    { kind: "time_limit", label: "時限結束比殘存戰力" },
+    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
   ],
 };

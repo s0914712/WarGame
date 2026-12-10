@@ -6,10 +6,12 @@ import { ScrollText } from "lucide-react";
 import { EngagementLog } from "../EngagementLog";
 import { ConsoleUnitInfo } from "./ConsoleUnitInfo";
 import { CommandCard } from "./CommandCard";
+import { useLang } from "../../wargame/i18n/lang";
 
 export const CONSOLE_HEIGHT = 196;
 
 export function CommandConsole() {
+  const en = useLang() === "en";
   return (
     <div style={{
       position: "absolute", left: 0, right: 0, bottom: 0, height: CONSOLE_HEIGHT, zIndex: 26,
@@ -20,13 +22,13 @@ export function CommandConsole() {
       color: "#e2e8f0",
       fontFamily: "ui-sans-serif, system-ui, sans-serif",
     }}>
-      <Section title="戰報" icon={<ScrollText size={13} />} padded={false}>
+      <Section title={en ? "Engagement Log" : "戰報"} icon={<ScrollText size={13} />} padded={false}>
         <EngagementLog fill />
       </Section>
       <Section divider>
         <ConsoleUnitInfo />
       </Section>
-      <Section divider title="指令">
+      <Section divider title={en ? "Commands" : "指令"}>
         <CommandCard />
       </Section>
     </div>

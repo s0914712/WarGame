@@ -81,6 +81,7 @@ export function planInterceptors(
         attackerId: d.id,
         position: [d.position.lng, d.position.lat],
         message: `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
+        messageEn: `${d.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} to intercept an incoming missile`,
       });
     }
   }

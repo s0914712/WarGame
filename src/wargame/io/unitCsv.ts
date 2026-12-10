@@ -293,12 +293,16 @@ export function parseAmmoCell(text: string): CsvMagazine[] | { error: string } |
   return out;
 }
 
-/** 匯出：「雄風二型 3/4；雄風三型 4/4」（容量 0 的空彈艙略過） */
-export function formatAmmoCell(u: Unit): string {
+/** 匯出：「雄風二型 3/4；雄風三型 4/4」（容量 0 的空彈艙略過）。en = 介面顯示用英文武器名（CSV 匯出維持中文） */
+export function formatAmmoCell(u: Unit, en = false): string {
   return (u.weapons ?? [])
     .filter((w) => w.ammoMax > 0)
-    .map((w) => `${specOf(w.weaponId)?.name ?? w.weaponId} ${Math.floor(w.ammoCurrent)}/${Math.round(w.ammoMax)}`)
-    .join("；");
+    .map((w) => {
+      const spec = specOf(w.weaponId);
+      const name = spec ? (en ? spec.nameEn ?? spec.name : spec.name) : w.weaponId;
+      return `${name} ${Math.floor(w.ammoCurrent)}/${Math.round(w.ammoMax)}`;
+    })
+    .join(en ? "; " : "；");
 }
 
 interface LogiField { key: ExtensionKey; zh: string; aliases: string[]; min: number; max: number; unit?: string }

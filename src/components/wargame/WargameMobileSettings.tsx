@@ -18,6 +18,7 @@ import { uiStore } from "../../wargame/uiStore";
 import { launchTutorial } from "../TutorialOverlay";
 import { GrayzoneControls } from "./GrayzonePanel";
 import { SeaVectorControls } from "./SeaVectorControls";
+import { useLang } from "../../wargame/i18n/lang";
 
 interface Props {
   map: MapboxMap | null;
@@ -31,53 +32,55 @@ interface Props {
 export function WargameMobileSettings({
   map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat,
 }: Props) {
+  const en = useLang() === "en";
+  const L = (zh: string, e: string) => (en ? e : zh);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 4 }}>
-      <Section label="場景">
+      <Section label={L("場景", "Scenario")}>
         <ScenarioPicker map={map} isMobile embedded />
       </Section>
 
-      <Section label="底圖">
+      <Section label={L("底圖", "Basemap")}>
         <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
         <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
       </Section>
 
-      <Section label="行程表 / 彈藥">
+      <Section label={L("行程表 / 彈藥", "Schedule / ammo")}>
         <ScheduleCsvButton />
         <button type="button" className="wg-btn" data-testid="mobile-ammo-stats" onClick={() => ammoStatsStore.setOpen(true)}
           style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(245, 158, 11, 0.45)",
             background: "rgba(245, 158, 11, 0.12)", color: "#fde68a", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
-          後勤：單位總表 / 飛彈彈藥統計
+          {L("後勤：單位總表 / 飛彈彈藥統計", "Logistics: unit roster / missile ammo stats")}
         </button>
       </Section>
 
-      <Section label="灰色地帶情資">
+      <Section label={L("灰色地帶情資", "Gray-zone intel")}>
         <GrayzoneControls />
       </Section>
 
-      <Section label="海象（海流 / 風）">
+      <Section label={L("海象（海流 / 風）", "Sea state (current / wind)")}>
         <SeaVectorControls compact />
       </Section>
 
-      <Section label="視角 POV">
+      <Section label={L("視角 POV", "Point of view")}>
         <PovSwitcher embedded />
       </Section>
 
-      <Section label="錄製 / 回放">
+      <Section label={L("錄製 / 回放", "Record / replay")}>
         <ReplayPanel embedded />
       </Section>
 
-      <Section label="動作">
+      <Section label={L("動作", "Actions")}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-          <ActionBtn Icon={Bot} label="LLM 介接" onClick={onOpenLlm} primary />
-          <ActionBtn Icon={Hexagon} label="六角格 / 勢力範圍" onClick={() => hexStore.setVisible(!hexStore.isVisible())} />
-          <ActionBtn Icon={Crosshair} label="資產 / 攻擊優序" onClick={() => assetPanelStore.toggle()} />
-          <ActionBtn Icon={Ruler} label="尺規" onClick={() => rulerStore.setActive(!rulerStore.isActive())} />
-          <ActionBtn Icon={Swords} label="場景簡報" onClick={onOpenBriefing} />
-          <ActionBtn Icon={GraduationCap} label="教學導覽" onClick={launchTutorial} />
-          <ActionBtn Icon={HelpCircle} label="介面說明" onClick={onOpenCheat} />
+          <ActionBtn Icon={Bot} label={L("LLM 介接", "LLM link")} onClick={onOpenLlm} primary />
+          <ActionBtn Icon={Hexagon} label={L("六角格 / 勢力範圍", "Hex / control")} onClick={() => hexStore.setVisible(!hexStore.isVisible())} />
+          <ActionBtn Icon={Crosshair} label={L("資產 / 攻擊優序", "Assets / priority")} onClick={() => assetPanelStore.toggle()} />
+          <ActionBtn Icon={Ruler} label={L("尺規", "Ruler")} onClick={() => rulerStore.setActive(!rulerStore.isActive())} />
+          <ActionBtn Icon={Swords} label={L("場景簡報", "Briefing")} onClick={onOpenBriefing} />
+          <ActionBtn Icon={GraduationCap} label={L("教學導覽", "Tutorial")} onClick={launchTutorial} />
+          <ActionBtn Icon={HelpCircle} label={L("介面說明", "UI guide")} onClick={onOpenCheat} />
           <ActionBtn Icon={Monitor} label="Demo Mode" onClick={() => uiStore.setDemoMode(true)} />
-          <ActionBtn Icon={Menu} label="返回主選單" onClick={() => uiStore.setLandingOpen(true)} />
+          <ActionBtn Icon={Menu} label={L("返回主選單", "Main menu")} onClick={() => uiStore.setLandingOpen(true)} />
         </div>
       </Section>
     </div>

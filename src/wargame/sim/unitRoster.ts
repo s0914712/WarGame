@@ -3,7 +3,7 @@
  * 純函式、零 browser 依賴；旗子由呼叫端傳入（flagStore 是 UI 狀態）。
  */
 import type { Domain, SideId, SimulationState, Unit, UnitId } from "../types";
-import { UNIT_CATALOG } from "../catalog/units";
+import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "../catalog/units";
 import { formatAmmoCell } from "../io/unitCsv";
 import { csvCell } from "../io/csvCell";
 import { fuelFrac, provisionDaysLeft, provisionDaysOf } from "./depotLogistics";
@@ -18,6 +18,9 @@ export interface RosterRow {
   domain: Domain;
   /** 彈藥：各彈艙「武器 目前/容量」；沒有武器 → "" */
   ammoText: string;
+  /** 英文介面用（CSV 匯出維持中文欄位） */
+  kindLabelEn: string;
+  ammoTextEn: string;
   ammoCur: number;
   ammoMax: number;
   /** 糧秣剩餘天數 / 攜行上限；不計糧秣（空中 / 後勤點）→ null */
@@ -42,6 +45,8 @@ export function rosterRow(u: Unit, nowSimSec: number, flags: readonly RosterFlag
     kindLabel: cat?.displayName ?? u.kind,
     domain: cat?.domain ?? "land",
     ammoText: formatAmmoCell(u),
+    kindLabelEn: UNIT_KIND_DISPLAY_EN[u.kind] ?? u.kind,
+    ammoTextEn: formatAmmoCell(u, true),
     ammoCur: Math.floor(u.ammoCurrent + 1e-6),
     ammoMax: Math.round(u.ammoMax),
     foodDays: provisionDaysLeft(u),

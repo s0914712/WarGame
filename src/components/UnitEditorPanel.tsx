@@ -23,17 +23,18 @@ import { submitCommand } from "../wargame/net/commandBus";
 import { netStore } from "../wargame/net/netStore";
 import { validatePlan } from "../wargame/sim/validate";
 import { t, useLang } from "../wargame/i18n/lang";
+import { sideName } from "../wargame/i18n/names";
 import { planSonobuoyField } from "../wargame/sim/sonobuoyField";
 import { unitHasTowedArray, SUB_MAX_DEPTH_M } from "../wargame/sim/sonar";
 import { LogisticsSection } from "./wargame/LogisticsSection";
 import { AmmoEditor, canMountHf } from "./wargame/AmmoEditor";
 import { UnitScheduleActions } from "./wargame/UnitContextMenu";
 
-export const ROE_OPTIONS: { value: RoeMode; label: string }[] = [
-  { value: "weapons_free", label: "自由接戰 (Free)" },
-  { value: "weapons_tight", label: "限制接戰 (Tight)" },
-  { value: "defensive_only", label: "僅防禦 (Defensive)" },
-  { value: "weapons_hold", label: "停止接戰 (Hold)" },
+export const ROE_OPTIONS: { value: RoeMode; label: string; labelEn: string }[] = [
+  { value: "weapons_free", label: "自由接戰 (Free)", labelEn: "Weapons free" },
+  { value: "weapons_tight", label: "限制接戰 (Tight)", labelEn: "Weapons tight" },
+  { value: "defensive_only", label: "僅防禦 (Defensive)", labelEn: "Defensive only" },
+  { value: "weapons_hold", label: "停止接戰 (Hold)", labelEn: "Weapons hold" },
 ];
 
 export const CONTACT_LABEL: Record<string, string> = {
@@ -49,6 +50,18 @@ export const CONTACT_QUALITY_LABEL: Record<string, string> = {
   bearing: "未定位（僅方位）",
   acoustic: "聲學定位（匿名·可射控）",
   visual: "目視識別（完整）",
+};
+export const CONTACT_LABEL_EN: Record<string, string> = {
+  hidden: "Not detected",
+  unknown: "Unknown contact",
+  classified: "Classified (engageable)",
+  tracked: "Tracked",
+  own: "Own",
+};
+export const CONTACT_QUALITY_LABEL_EN: Record<string, string> = {
+  bearing: "Not localized (bearing only)",
+  acoustic: "Acoustic fix (anonymous · fire control OK)",
+  visual: "Visual ID (full)",
 };
 export const CONTACT_QUALITY_COLOR: Record<string, string> = {
   bearing: "#fca5a5",
@@ -123,6 +136,8 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const lang = useLang();
   const LABELS = lang === "en" ? CORE_ATTRIBUTE_LABELS_EN : CORE_ATTRIBUTE_LABELS;
+  const en = lang === "en";
+  const L = (zh: string, e: string) => (en ? e : zh);
 
   const mode = editorStore.getMode();
   const planningUnitId = editorStore.getPlanningUnitId();
@@ -208,10 +223,10 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
     });
   };
   const DEPTH_PRESETS: { label: string; depthM: number }[] = [
-    { label: "潛望鏡 18m", depthM: 18 },
-    { label: `層上 ${Math.max(10, layerM - 20)}m`, depthM: Math.max(10, layerM - 20) },
-    { label: `層下 ${layerM + 60}m`, depthM: layerM + 60 },
-    { label: "深潛 250m", depthM: 250 },
+    { label: L("潛望鏡 18m", "Periscope 18m"), depthM: 18 },
+    { label: L(`層上 ${Math.max(10, layerM - 20)}m`, `Above layer ${Math.max(10, layerM - 20)}m`), depthM: Math.max(10, layerM - 20) },
+    { label: L(`層下 ${layerM + 60}m`, `Below layer ${layerM + 60}m`), depthM: layerM + 60 },
+    { label: L("深潛 250m", "Deep 250m"), depthM: 250 },
   ];
 
   // 聲標反潛屏幕：反潛機（drone 具被動聲納）可佈放
@@ -309,9 +324,9 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
           borderBottom: "1px solid rgba(148, 163, 184, 0.15)",
         }}
       >
-        <span>{t("Side")}：{side?.displayName ?? targetUnit.sideId}</span>
+        <span>{t("Side")}{en ? ": " : "："}{side ? sideName(side, en) : targetUnit.sideId}</span>
         <span>·</span>
-        <span>{t("Type")}：{lang === "en" ? UNIT_KIND_DISPLAY_EN[targetUnit.kind] : catalog.displayName}</span>
+        <span>{t("Type")}{en ? ": " : "："}{lang === "en" ? UNIT_KIND_DISPLAY_EN[targetUnit.kind] : catalog.displayName}</span>
       </div>
       {/* 狀態列：HP + 燃料 + 彈藥 */}
       <div
@@ -390,7 +405,7 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
       >
         {isOwnUnit ? (
           <div>
-            <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 6 }}>交戰規則 (ROE)</div>
+            <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 6 }}>{L("交戰規則 (ROE)", "Rules of engagement (ROE)")}</div>
             <select
               value={effectiveRoe}
               onChange={(e) => setRoe(e.target.value as RoeMode)}
@@ -406,7 +421,7 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
               }}
             >
               {ROE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
+                <option key={o.value} value={o.value}>{en ? o.labelEn : o.label}</option>
               ))}
             </select>
             {canPing && (
@@ -424,9 +439,9 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
                   background: sonarOn ? "rgba(56,189,248,0.22)" : "rgba(148,163,184,0.12)",
                   color: sonarOn ? "#7dd3fc" : "#cbd5e1",
                 }}
-                title="主動聲納：偵潛距離大增，但會曝露自身位置給敵方被動聲納"
+                title={L("主動聲納：偵潛距離大增，但會曝露自身位置給敵方被動聲納", "Active sonar: much longer sub detection range, but reveals your position to enemy passive sonar")}
               >
-                主動聲納 {sonarOn ? "● ON（拍發中／已曝露）" : "○ OFF（靜默）"}
+                {L("主動聲納", "Active sonar")} {sonarOn ? L("● ON（拍發中／已曝露）", "● ON (pinging / exposed)") : L("○ OFF（靜默）", "○ OFF (silent)")}
               </button>
             )}
             {towedEquipped && (
@@ -439,17 +454,17 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
                   background: towedOn ? "rgba(52,211,153,0.18)" : "rgba(148,163,184,0.12)",
                   color: towedOn ? "#6ee7b7" : "#cbd5e1",
                 }}
-                title={`拖曳陣列（被動高增益偵潛）；須 ≤ ${towedLimit}kn 才有效`}
+                title={L(`拖曳陣列（被動高增益偵潛）；須 ≤ ${towedLimit}kn 才有效`, `Towed array (high-gain passive ASW); effective only at ≤ ${towedLimit}kn`)}
               >
-                拖曳陣列 {towedOn ? (towedTooFast ? `● ON（超速 >${towedLimit}kn·失效）` : "● ON（聆聽中）") : "○ 收回"}
+                {L("拖曳陣列", "Towed array")} {towedOn ? (towedTooFast ? L(`● ON（超速 >${towedLimit}kn·失效）`, `● ON (too fast >${towedLimit}kn · ineffective)`) : L("● ON（聆聽中）", "● ON (listening)")) : L("○ 收回", "○ Stowed")}
               </button>
             )}
             {isSubmarine && (
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 6, display: "flex", justifyContent: "space-between" }}>
-                  <span>下潛深度</span>
+                  <span>{L("下潛深度", "Depth")}</span>
                   <span style={{ color: curDepthM <= 25 ? "#fca5a5" : curDepthM > layerM ? "#7dd3fc" : "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>
-                    {curDepthM}m {curDepthM <= 25 ? "（潛望鏡·曝露）" : curDepthM > layerM ? "（層下·藏匿）" : "（層上）"}
+                    {curDepthM}m {curDepthM <= 25 ? L("（潛望鏡·曝露）", " (periscope · exposed)") : curDepthM > layerM ? L("（層下·藏匿）", " (below layer · hidden)") : L("（層上）", " (above layer)")}
                   </span>
                 </div>
                 {/* 下潛深度滑桿（即時下令；engine 以固定速率漸變至目標深度） */}
@@ -463,8 +478,8 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
                   style={{ width: "100%", accentColor: "#38bdf8", cursor: "pointer" }}
                 />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", fontFamily: "ui-monospace, monospace", margin: "2px 0 8px" }}>
-                  <span>0m 水面</span>
-                  <span>溫躍層 ~{layerM}m</span>
+                  <span>{L("0m 水面", "0m surface")}</span>
+                  <span>{L("溫躍層", "Thermocline")} ~{layerM}m</span>
                   <span>{SUB_MAX_DEPTH_M}m</span>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
@@ -497,27 +512,27 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
                   borderRadius: 6, cursor: "pointer", border: "1px solid #38bdf8",
                   background: "rgba(56,189,248,0.18)", color: "#7dd3fc",
                 }}
-                title="點地圖兩角定義搜索框，佈放聲標反潛屏幕"
+                title={L("點地圖兩角定義搜索框，佈放聲標反潛屏幕", "Click two map corners to define the search box and lay a sonobuoy screen")}
               >
-                佈放聲標反潛屏幕
+                {L("佈放聲標反潛屏幕", "Lay sonobuoy screen")}
               </button>
             )}
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ fontSize: 16, color: "#94a3b8", display: "flex", justifyContent: "space-between" }}>
-              <span>偵測狀態</span>
+              <span>{L("偵測狀態", "Detection")}</span>
               <span style={{ color: contactState === "tracked" || contactState === "classified" ? "#86efac"
                 : contactState === "unknown" ? "#facc15" : "#64748b", fontWeight: 600 }}>
-                {CONTACT_LABEL[contactState] ?? contactState}
+                {(en ? CONTACT_LABEL_EN : CONTACT_LABEL)[contactState] ?? contactState}
               </span>
             </div>
             {/* 定位品質（E21 被動測向）：未定位接觸不可開火，須三角交會 / TMA / 主動定位 */}
             {contactQuality && contactState !== "hidden" && (
               <div style={{ fontSize: 16, color: "#94a3b8", display: "flex", justifyContent: "space-between" }}>
-                <span>定位品質</span>
+                <span>{L("定位品質", "Fix quality")}</span>
                 <span style={{ color: CONTACT_QUALITY_COLOR[contactQuality] ?? "#fca5a5", fontWeight: 600 }}>
-                  {CONTACT_QUALITY_LABEL[contactQuality] ?? contactQuality}
+                  {(en ? CONTACT_QUALITY_LABEL_EN : CONTACT_QUALITY_LABEL)[contactQuality] ?? contactQuality}
                 </span>
               </div>
             )}
@@ -535,16 +550,16 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
             fontSize: 15, color: "#bae6fd",
           }}
         >
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>佈放聲標反潛屏幕</div>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>{L("佈放聲標反潛屏幕", "Lay sonobuoy screen")}</div>
           <div>
-            點地圖<b>兩角</b>定義搜索框 · Enter 佈放 · Esc 取消
-            {!sonobuoyDraft.cornerA && "（請點第 1 角）"}
-            {sonobuoyDraft.cornerA && !sonobuoyDraft.cornerB && "（請點第 2 角）"}
+            {en ? <>Click <b>two corners</b> on the map to define the box · Enter lays · Esc cancels</> : <>點地圖<b>兩角</b>定義搜索框 · Enter 佈放 · Esc 取消</>}
+            {!sonobuoyDraft.cornerA && L("（請點第 1 角）", " (click corner 1)")}
+            {sonobuoyDraft.cornerA && !sonobuoyDraft.cornerB && L("（請點第 2 角）", " (click corner 2)")}
           </div>
           <div style={{ marginTop: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
-              <span>聲標數量</span>
-              <span style={{ fontFamily: "ui-monospace, monospace" }}>{sonobuoyDraft.count} 枚</span>
+              <span>{L("聲標數量", "Sonobuoys")}</span>
+              <span style={{ fontFamily: "ui-monospace, monospace" }}>{sonobuoyDraft.count}{L(" 枚", "")}</span>
             </div>
             <input
               type="range" min={2} max={36} step={1} value={sonobuoyDraft.count}
@@ -554,8 +569,8 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
           </div>
           {sonobuoyPlan && (
             <div style={{ marginTop: 6, fontFamily: "ui-monospace, monospace", fontSize: 14 }}>
-              區域偵測機率 P_FZ <b style={{ color: "#86efac" }}>{(sonobuoyPlan.pFZ * 100).toFixed(0)}%</b>
-              {" · "}{sonobuoyPlan.rows}×{sonobuoyPlan.cols} 格網
+              {L("區域偵測機率", "Area detection probability")} P_FZ <b style={{ color: "#86efac" }}>{(sonobuoyPlan.pFZ * 100).toFixed(0)}%</b>
+              {" · "}{sonobuoyPlan.rows}×{sonobuoyPlan.cols} {L("格網", "grid")}
               {" · "}{sonobuoyPlan.lengthNm.toFixed(0)}×{sonobuoyPlan.widthNm.toFixed(0)} nm
             </div>
           )}
@@ -569,9 +584,9 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
                 cursor: (!sonobuoyDraft.cornerA || !sonobuoyDraft.cornerB) ? "not-allowed" : "pointer",
               }}
             >
-              ✓ 佈放
+              {L("✓ 佈放", "✓ Lay")}
             </button>
-            <button onClick={() => editorStore.cancel()} style={btnSecondary}>✗ 取消</button>
+            <button onClick={() => editorStore.cancel()} style={btnSecondary}>{L("✗ 取消", "✗ Cancel")}</button>
           </div>
         </div>
       )}
@@ -758,8 +773,8 @@ export function StatusBar({ label, value, max, color, unit = "" }: {
   const displayValue = unit ? Math.round(value) : value;
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3, fontSize: 14 }}>
-        <span style={{ color: "#94a3b8" }}>{label}</span>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 6, marginBottom: 3, fontSize: 14 }}>
+        <span style={{ color: "#94a3b8", whiteSpace: "nowrap" }}>{label}</span>
         <span style={{ color }}>{displayValue}{unit}/{max}{unit}</span>
       </div>
       <div style={{

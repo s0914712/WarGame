@@ -78,8 +78,8 @@ const SIDES = (): Side[] => {
     blend: 0.7,
   };
   return [
-    { id: "blue", displayName: "中華民國國軍", colorPrimary: "#3B82F6", colorSecondary: "#93C5FD", isPlayer: true, ownership: "human", isHostileTo: ["red"], targetPriority: blue },
-    { id: "red", displayName: "解放軍", colorPrimary: "#EF4444", colorSecondary: "#FCA5A5", isPlayer: false, ownership: "scripted", isHostileTo: ["blue"], targetPriority: red },
+    { id: "blue", displayName: "中華民國國軍", displayNameEn: "ROC Armed Forces", colorPrimary: "#3B82F6", colorSecondary: "#93C5FD", isPlayer: true, ownership: "human", isHostileTo: ["red"], targetPriority: blue },
+    { id: "red", displayName: "解放軍", displayNameEn: "PLA", colorPrimary: "#EF4444", colorSecondary: "#FCA5A5", isPlayer: false, ownership: "scripted", isHostileTo: ["blue"], targetPriority: red },
   ];
 };
 
@@ -299,11 +299,11 @@ export function studyVictoryConditions(): VictoryCondition[] {
   return [
     ...STUDY_BEACHES.map((b): VictoryCondition => ({
       kind: "hold_area", centerLngLat: b.center, radiusKm: BEACH_RADIUS_KM, sideId: "red", forSec: BEACH_HOLD_SEC,
-      requireKinds: ["landing_ship"], label: `紅方登陸${b.zh}灘頭（登陸艦停留 10 分鐘）`,
+      requireKinds: ["landing_ship"], label: `紅方登陸${b.zh}灘頭（登陸艦停留 10 分鐘）`, labelEn: `Red lands at ${b.en} beach (landing ships stay 10 min)`,
     })),
-    { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方擊退所有紅方兵力" },
-    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方岸防" },
-    { kind: "time_limit", label: "時限結束比殘存戰力" },
+    { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方擊退所有紅方兵力", labelEn: "Blue repels all Red forces" },
+    { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方岸防", labelEn: "Red eliminates Blue coastal defence" },
+    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
   ];
 }
 
@@ -398,6 +398,7 @@ export function buildPrestrikeScenario(opts: StudyScenarioOpts & { prestrikeScal
   return {
     id: "study_outer_islands_c_prestrike",
     displayName: `戰術分支研究 C 先制打擊階段（種子 ${seed}${scale > 1 ? `・${rounds} 枚` : ""}）`,
+    displayNameEn: `Branch study C — pre-landing strike (seed ${seed}${scale > 1 ? ` · ${rounds} rounds` : ""})`,
     briefing: {
       zh: `登陸編隊出航前，火箭軍 ${PRESTRIKE_BRIGADES.map((b) => `${b.zh}（${b.missile}）`).join("、")} 兩個短程彈道飛彈旅，各 ${PRESTRIKE_TEL_PER_BDE * scale} 輛發射車 × ${PRESTRIKE_ROUNDS_PER_TEL} 枚（共 ${rounds} 枚、射程 ${PRESTRIKE_RANGE_KM} km），在空警-500 目標指示下依火力分配先打東引、澎湖的天弓與雄風飛彈車。天弓無法攔截彈道飛彈。此階段結束後，外島帶著損失進入與分支 B 相同的登陸作戰。`,
       en: `Before the landing force sails, two PLA Rocket Force SRBM brigades — ${PRESTRIKE_BRIGADES.map((b) => `${b.en} (${b.missile})`).join(", ")} — each ${PRESTRIKE_TEL_PER_BDE * scale} launchers × ${PRESTRIKE_ROUNDS_PER_TEL} rounds (${rounds} rounds, ${PRESTRIKE_RANGE_KM} km), cued by a KJ-500, strike the Tien-Kung and Hsiung-Feng units on Dongyin and Penghu following a fire plan. Tien-Kung cannot intercept ballistic missiles. The islands then fight the same landing as branch B with their losses.`,
@@ -408,7 +409,7 @@ export function buildPrestrikeScenario(opts: StudyScenarioOpts & { prestrikeScal
     units: [...islands, ...tels, kj500()],
     pendingCommands: prestrikeFirePlan(tels, islands),
     camera: { center: [119.3, 24.7], zoom: 6.7, pitch: 0, bearing: 0 },
-    victoryConditions: [{ kind: "time_limit", label: "先制打擊階段結束（接著進入登陸作戰）" }],
+    victoryConditions: [{ kind: "time_limit", label: "先制打擊階段結束（接著進入登陸作戰）", labelEn: "Pre-landing strike ends (the landing follows)" }],
   };
 }
 
@@ -428,6 +429,7 @@ export function buildOuterIslandScenario(branch: StudyBranch, opts: StudyScenari
   return {
     id: `study_outer_islands_${branch.toLowerCase()}`,
     displayName: `戰術分支研究 ${info.zh}（種子 ${seed}）`,
+    displayNameEn: `Branch study ${info.en} (seed ${seed})`,
     briefing: {
       zh: `${info.descZh}。${preZh}解放軍北路（觀音 / 林口）、中路（大甲 / 伸港）兩支兩棲編隊各 8 艘登陸艦，由 6 艘 054A、2 艘 052D 護航；空警-500、轟-6K、PHL-16 先制打擊岸防。登陸艦在灘頭 6 km 內連續停留 10 分鐘即建立灘頭（兵推勝負條件 1 艘即算；研究頁統計以 ≥ ${BEACH_MIN_LS} 艘同時在灘頭為準）。`,
       en: `${info.descEn}.${preEn} Two PLA amphibious groups (north: Guanyin / Linkou, central: Dajia / Shengang), each 8 landing ships escorted by 6 Type 054A and 2 Type 052D; KJ-500, H-6K and PHL-16 strike the coastal defences. A beachhead is established when landing ships stay within 6 km for 10 minutes (the in-game victory condition counts one ship; the study page requires ≥ ${BEACH_MIN_LS} at once).`,

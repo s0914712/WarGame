@@ -9,6 +9,7 @@ import { useRef, useSyncExternalStore } from "react";
 import { AlertTriangle } from "lucide-react";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
+import { useLang } from "../../wargame/i18n/lang";
 
 interface Threat { count: number; targets: { id: string; callsign: string; n: number }[] }
 
@@ -41,12 +42,13 @@ function subscribe(cb: () => void): () => void {
 
 export function ThreatAlert({ top }: { top: number }) {
   useSyncExternalStore(subscribe, sig, sig);
+  const en = useLang() === "en";
   const cursor = useRef(0);
   const threat = compute();
   if (threat.count === 0) return null;
 
-  const names = threat.targets.slice(0, 3).map((t) => (t.n > 1 ? `${t.callsign}×${t.n}` : t.callsign)).join("、")
-    + (threat.targets.length > 3 ? ` 等 ${threat.targets.length} 單位` : "");
+  const names = threat.targets.slice(0, 3).map((t) => (t.n > 1 ? `${t.callsign}×${t.n}` : t.callsign)).join(en ? ", " : "、")
+    + (threat.targets.length > 3 ? (en ? ` (${threat.targets.length} units)` : ` 等 ${threat.targets.length} 單位`) : "");
 
   const selectNext = () => {
     const t = threat.targets[cursor.current % threat.targets.length];
@@ -57,7 +59,7 @@ export function ThreatAlert({ top }: { top: number }) {
   // 外層負責置中定位（wg-btn 的 :active scale 會覆蓋 transform，不能放同一元素）
   return (
     <div style={{ position: "absolute", top, left: "50%", transform: "translateX(-50%)", zIndex: 27 }}>
-    <button onClick={selectNext} className="wg-btn wg-glow-critical" title="點擊依序選取受威脅單位"
+    <button onClick={selectNext} className="wg-btn wg-glow-critical" title={en ? "Click to cycle through threatened units" : "點擊依序選取受威脅單位"}
       style={{
         display: "flex", alignItems: "center", gap: 8, padding: "6px 14px",
         borderRadius: 8, border: "1px solid rgba(239, 68, 68, 0.7)",
@@ -66,7 +68,7 @@ export function ThreatAlert({ top }: { top: number }) {
         cursor: "pointer", whiteSpace: "nowrap", maxWidth: "min(560px, 90vw)", overflow: "hidden",
       }}>
       <AlertTriangle size={16} color="#f87171" className="wg-blink" style={{ flexShrink: 0 }} />
-      <span style={{ color: "#fca5a5" }}>來襲 {threat.count} 發</span>
+      <span style={{ color: "#fca5a5" }}>{en ? `${threat.count} inbound` : `來襲 ${threat.count} 發`}</span>
       <span style={{ color: "#fecaca", overflow: "hidden", textOverflow: "ellipsis" }}>→ {names}</span>
     </button>
     </div>
