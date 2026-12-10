@@ -14,6 +14,7 @@ import {
   effectiveDetectionRangeKm, DEFAULT_SALINITY_PPT,
 } from "../wargame/sim/acousticEnvironment";
 import { transmissionLossDb } from "../wargame/sim/sonar";
+import { useLang } from "../wargame/i18n/lang";
 
 type BtPoint = { depthM: number; tempC: number };
 
@@ -23,17 +24,17 @@ const STANDARD_DEPTHS = [10, 50, 100, 200, 400, 800, 1000];
 const DEFAULT_TEMPS: Record<number, number> = { 10: 28, 50: 24, 100: 18, 200: 14, 400: 10, 800: 6, 1000: 5 };
 
 // 預設曲線 → 一鍵填入標準深度溫度表
-const BT_PRESETS: { name: string; temps: Record<number, number> }[] = [
-  { name: "夏季強躍層", temps: { 10: 28, 50: 18, 100: 14, 200: 11, 400: 9, 800: 6, 1000: 5 } },
-  { name: "深混合層", temps: { 10: 20, 50: 20, 100: 19.5, 200: 13, 400: 9, 800: 6, 1000: 5 } },
-  { name: "弱躍層", temps: { 10: 23, 50: 21, 100: 17, 200: 13, 400: 9, 800: 7, 1000: 6 } },
-  { name: "冬季等溫", temps: { 10: 15, 50: 15, 100: 15, 200: 14, 400: 10, 800: 7, 1000: 6 } },
+const BT_PRESETS: { name: string; nameEn: string; temps: Record<number, number> }[] = [
+  { name: "夏季強躍層", nameEn: "Strong summer thermocline", temps: { 10: 28, 50: 18, 100: 14, 200: 11, 400: 9, 800: 6, 1000: 5 } },
+  { name: "深混合層", nameEn: "Deep mixed layer", temps: { 10: 20, 50: 20, 100: 19.5, 200: 13, 400: 9, 800: 6, 1000: 5 } },
+  { name: "弱躍層", nameEn: "Weak thermocline", temps: { 10: 23, 50: 21, 100: 17, 200: 13, 400: 9, 800: 7, 1000: 6 } },
+  { name: "冬季等溫", nameEn: "Winter isothermal", temps: { 10: 15, 50: 15, 100: 15, 200: 14, 400: 10, 800: 7, 1000: 6 } },
 ];
 
-const BOTTOM_OPTIONS: { v: AcousticEnvironment["bottomType"]; label: string }[] = [
-  { v: "rock", label: "岩石（反射佳）" },
-  { v: "sand", label: "沙" },
-  { v: "mud", label: "泥（吸聲強）" },
+const BOTTOM_OPTIONS: { v: AcousticEnvironment["bottomType"]; label: string; labelEn: string }[] = [
+  { v: "rock", label: "岩石（反射佳）", labelEn: "Rock (reflective)" },
+  { v: "sand", label: "沙", labelEn: "Sand" },
+  { v: "mud", label: "泥（吸聲強）", labelEn: "Mud (absorbent)" },
 ];
 
 // 參考目標對（用於 FOM / R₅₀ 讀數）
@@ -61,6 +62,7 @@ function isOpen(): boolean { return uiStore.isAcousticConfigOpen(); }
 
 export function AcousticEnvironmentConfigModal() {
   const open = useSyncExternalStore(uiStore.subscribe, isOpen, isOpen);
+  const en = useLang() === "en";
   const [temps, setTemps] = useState<Record<number, number>>(DEFAULT_TEMPS);
   const [seaState, setSeaState] = useState(3);
   const [bottomType, setBottomType] = useState<AcousticEnvironment["bottomType"]>("sand");
@@ -125,19 +127,21 @@ export function AcousticEnvironmentConfigModal() {
         background: "rgba(15,23,42,0.97)", border: "1px solid rgba(56,189,248,0.4)",
         borderRadius: 12, color: "#e2e8f0", padding: 20, boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
       }}>
-        <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>反潛聲學環境設定</div>
+        <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>{en ? "ASW acoustic environment" : "反潛聲學環境設定"}</div>
         <div style={{ fontSize: 14, color: "#94a3b8", marginBottom: 14 }}>
-          設定 BT 溫度剖面、海況、底質、水深 → 導出聲速剖面、層深、聲納優值與有效偵測距離，套進本場景。
+          {en
+            ? "Set the BT temperature profile, sea state, bottom type and water depth → derives the sound-speed profile, layer depth, sonar figure of merit and effective detection ranges, applied to this scenario."
+            : "設定 BT 溫度剖面、海況、底質、水深 → 導出聲速剖面、層深、聲納優值與有效偵測距離，套進本場景。"}
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           {/* 左：輸入 */}
           <div>
-            <Label>BT 溫度剖面（各深度水溫 °C）</Label>
+            <Label>{en ? "BT temperature profile (water temp °C by depth)" : "BT 溫度剖面（各深度水溫 °C）"}</Label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 8 }}>
               {BT_PRESETS.map((p) => (
                 <button key={p.name} onClick={() => setTemps({ ...p.temps })}
-                  style={{ ...chip(false), padding: "4px 8px", fontSize: 12 }}>{p.name}</button>
+                  style={{ ...chip(false), padding: "4px 8px", fontSize: 12 }}>{en ? p.nameEn : p.name}</button>
               ))}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 12 }}>
@@ -158,53 +162,57 @@ export function AcousticEnvironmentConfigModal() {
               ))}
             </div>
 
-            <Label>海況（Beaufort）：{seaState} 級 → 環境噪音 {derived.ambientNl.toFixed(0)} dB</Label>
+            <Label>{en
+              ? <>Sea state (Beaufort): {seaState} → ambient noise {derived.ambientNl.toFixed(0)} dB</>
+              : <>海況（Beaufort）：{seaState} 級 → 環境噪音 {derived.ambientNl.toFixed(0)} dB</>}</Label>
             <input type="range" min={0} max={6} step={1} value={seaState}
               onChange={(e) => setSeaState(Number(e.target.value))} style={{ width: "100%", accentColor: "#38bdf8" }} />
 
-            <Label>底質</Label>
+            <Label>{en ? "Bottom type" : "底質"}</Label>
             <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
               {BOTTOM_OPTIONS.map((o) => (
-                <button key={o.v} onClick={() => setBottomType(o.v)} style={chip(o.v === bottomType)}>{o.label}</button>
+                <button key={o.v} onClick={() => setBottomType(o.v)} style={chip(o.v === bottomType)}>{en ? o.labelEn : o.label}</button>
               ))}
             </div>
 
-            <Label>水深：{waterDepthM} m {waterDepthM >= 1000 ? "（深水·會聚區成立）" : "（淺水·底反射損失）"}</Label>
+            <Label>{en ? "Water depth: " : "水深："}{waterDepthM} m {waterDepthM >= 1000
+              ? (en ? "(deep water · convergence zone)" : "（深水·會聚區成立）")
+              : (en ? "(shallow · bottom-bounce loss)" : "（淺水·底反射損失）")}</Label>
             <input type="range" min={50} max={4000} step={50} value={waterDepthM}
               onChange={(e) => setWaterDepthM(Number(e.target.value))} style={{ width: "100%", accentColor: "#38bdf8" }} />
           </div>
 
           {/* 右：圖 */}
           <div>
-            <Label>聲速剖面 c(z)　·　層深 SLD = {derived.sld} m</Label>
+            <Label>{en ? "Sound-speed profile c(z)" : "聲速剖面 c(z)"}　·　{en ? "layer depth" : "層深"} SLD = {derived.sld} m</Label>
             <svg width="100%" viewBox="0 0 136 166" style={{ background: "rgba(2,6,23,0.6)", borderRadius: 6 }}>
               <polyline points={sspPath} fill="none" stroke="#7dd3fc" strokeWidth="1.5" />
               <line x1="0" y1={sldY} x2="136" y2={sldY} stroke="#fbbf24" strokeWidth="0.8" strokeDasharray="3 2" />
               <text x="10" y={sldY - 2} fill="#fbbf24" fontSize="6">SLD {derived.sld}m</text>
-              <text x="2" y="162" fill="#64748b" fontSize="6">深↓ · 聲速→</text>
+              <text x="2" y="162" fill="#64748b" fontSize="6">{en ? "depth↓ · speed→" : "深↓ · 聲速→"}</text>
             </svg>
-            <Label>傳播損失 TL(距離)</Label>
+            <Label>{en ? "Transmission loss TL (range)" : "傳播損失 TL(距離)"}</Label>
             <svg width="100%" viewBox="0 0 166 166" style={{ background: "rgba(2,6,23,0.6)", borderRadius: 6 }}>
               <polyline points={tlPath} fill="none" stroke="#fb923c" strokeWidth="1.5" />
               <line x1={8 + (derived.r50Passive / 80) * 150} y1="0" x2={8 + (derived.r50Passive / 80) * 150} y2="166" stroke="#86efac" strokeWidth="0.8" strokeDasharray="3 2" />
-              <text x="2" y="162" fill="#64748b" fontSize="6">距離→ · TL↓</text>
+              <text x="2" y="162" fill="#64748b" fontSize="6">{en ? "range→ · TL↓" : "距離→ · TL↓"}</text>
             </svg>
           </div>
         </div>
 
         {/* 讀數 */}
         <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-          <Stat label="層深 SLD" value={`${derived.sld} m`} />
-          <Stat label="環境噪音 NL" value={`${derived.ambientNl.toFixed(0)} dB`} />
-          <Stat label="底反射損失" value={`${derived.bottom.toFixed(1)} dB/km`} />
-          <Stat label="被動 FOM（潛艦聽艦）" value={`${derived.fomPassive.toFixed(0)} dB`} />
-          <Stat label="R₅₀ 被動有效距離" value={`${derived.r50Passive.toFixed(1)} km`} hi />
-          <Stat label="R₅₀ 主動偵潛距離" value={`${derived.r50Active.toFixed(1)} km`} hi />
+          <Stat label={en ? "Layer depth SLD" : "層深 SLD"} value={`${derived.sld} m`} />
+          <Stat label={en ? "Ambient noise NL" : "環境噪音 NL"} value={`${derived.ambientNl.toFixed(0)} dB`} />
+          <Stat label={en ? "Bottom loss" : "底反射損失"} value={`${derived.bottom.toFixed(1)} dB/km`} />
+          <Stat label={en ? "Passive FOM (sub hearing ship)" : "被動 FOM（潛艦聽艦）"} value={`${derived.fomPassive.toFixed(0)} dB`} />
+          <Stat label={en ? "R₅₀ passive range" : "R₅₀ 被動有效距離"} value={`${derived.r50Passive.toFixed(1)} km`} hi />
+          <Stat label={en ? "R₅₀ active ASW range" : "R₅₀ 主動偵潛距離"} value={`${derived.r50Active.toFixed(1)} km`} hi />
         </div>
 
         <div style={{ marginTop: 16, display: "flex", gap: 10, justifyContent: "flex-end" }}>
-          <button onClick={() => uiStore.setAcousticConfigOpen(false)} style={btnGhost}>略過（用場景預設）</button>
-          <button onClick={apply} style={btnPrimary}>套用此環境 ▶</button>
+          <button onClick={() => uiStore.setAcousticConfigOpen(false)} style={btnGhost}>{en ? "Skip (use scenario default)" : "略過（用場景預設）"}</button>
+          <button onClick={apply} style={btnPrimary}>{en ? "Apply this environment ▶" : "套用此環境 ▶"}</button>
         </div>
       </div>
     </div>

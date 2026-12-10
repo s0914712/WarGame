@@ -58,7 +58,7 @@ export function AssessmentView({ assessment, orders, planned = false, footer, co
               <span style={{ color: planned ? "#94a3b8" : o.status === "applied" ? "#4ade80" : "#f87171", marginRight: 4 }}>
                 {planned ? "•" : o.status === "applied" ? "✓" : "✗"}
               </span>
-              <span style={{ fontFamily: "ui-monospace, monospace" }}>{o.text}</span>
+              <span style={{ fontFamily: "ui-monospace, monospace" }}>{en ? o.textEn ?? o.text : o.text}</span>
               {o.reason && <span style={{ color: "#94a3b8" }}> — {o.reason}</span>}
               {o.note && !compact && (
                 <div style={{ color: o.status === "rejected" ? "#fca5a5" : "#fcd34d", fontSize: fs - 2, paddingLeft: 16 }}>{o.note}</div>

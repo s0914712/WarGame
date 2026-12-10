@@ -332,23 +332,27 @@ export function parseAdversaryResponse(parsed: unknown): AdversaryTurn {
 }
 
 /** 一行指令摘要（記憶 / UI 用） */
-export function describeCommand(c: unknown): string {
+export function describeCommand(c: unknown, en = false): string {
   if (!c || typeof c !== "object") return "?";
   const x = c as Record<string, unknown>;
+  const onOff = (v: unknown) => (en ? (v ? "on" : "off") : (v ? "開" : "關"));
   switch (x.kind) {
     case "set_waypoints": {
       const w = Array.isArray(x.waypoints) ? x.waypoints : [];
       const last = w[w.length - 1] as number[] | undefined;
-      return `${x.unitId} 移動→${last ? `[${last.map((n) => Number(n).toFixed(2)).join(",")}]` : "?"}${w.length > 1 ? `（${w.length} 點）` : ""}`;
+      const to = last ? `[${last.map((n) => Number(n).toFixed(2)).join(",")}]` : "?";
+      return en
+        ? `${x.unitId} move→${to}${w.length > 1 ? ` (${w.length} pts)` : ""}`
+        : `${x.unitId} 移動→${to}${w.length > 1 ? `（${w.length} 點）` : ""}`;
     }
-    case "engage": return `${x.unitId} 攻擊 ${x.targetUnitId}`;
-    case "set_speed": return `${x.unitId} 速度 ${x.speedKnots}kn`;
-    case "hold": return `${x.unitId} 停止`;
+    case "engage": return en ? `${x.unitId} engage ${x.targetUnitId}` : `${x.unitId} 攻擊 ${x.targetUnitId}`;
+    case "set_speed": return en ? `${x.unitId} speed ${x.speedKnots}kn` : `${x.unitId} 速度 ${x.speedKnots}kn`;
+    case "hold": return en ? `${x.unitId} hold` : `${x.unitId} 停止`;
     case "set_roe": return `${x.unitId} ROE ${x.roe}`;
-    case "set_active_sonar": return `${x.unitId} 主動聲納 ${x.on ? "開" : "關"}`;
-    case "set_towed_array": return `${x.unitId} 拖曳陣列 ${x.on ? "開" : "關"}`;
-    case "set_depth": return `${x.unitId} 深度 ${x.depthM}m`;
-    case "deploy_sonobuoys": return `${x.unitId} 佈聲標 ×${x.count}`;
+    case "set_active_sonar": return `${x.unitId} ${en ? "active sonar" : "主動聲納"} ${onOff(x.on)}`;
+    case "set_towed_array": return `${x.unitId} ${en ? "towed array" : "拖曳陣列"} ${onOff(x.on)}`;
+    case "set_depth": return `${x.unitId} ${en ? "depth" : "深度"} ${x.depthM}m`;
+    case "deploy_sonobuoys": return `${x.unitId} ${en ? "sonobuoys" : "佈聲標"} ×${x.count}`;
     default: return `${x.unitId ?? "?"} ${String(x.kind)}`;
   }
 }
@@ -356,6 +360,8 @@ export function describeCommand(c: unknown): string {
 /** UI 用：每條指令的摘要 / 理由 / 套用結果 */
 export interface AiOrderView {
   text: string;
+  /** 英文摘要（介面語言 = en） */
+  textEn?: string;
   reason: string;
   status: "applied" | "rejected";
   note?: string;
@@ -367,10 +373,10 @@ export function ordersView(turn: AdversaryTurn, result: LlmCommandResult): AiOrd
   const out: AiOrderView[] = cmds.map((c, i) => {
     const r = byIdx.get(i);
     const note = !r ? undefined : r.status === "rejected" ? r.reason : r.warnings?.join("；");
-    return { text: describeCommand(c), reason: turn.reasons[i] ?? "", status: r?.status ?? "rejected", ...(note ? { note } : {}) };
+    return { text: describeCommand(c), textEn: describeCommand(c, true), reason: turn.reasons[i] ?? "", status: r?.status ?? "rejected", ...(note ? { note } : {}) };
   });
   // document 層級錯誤（index -1）
-  for (const r of result.results) if (r.index < 0 && r.status === "rejected") out.push({ text: "（整份指令）", reason: "", status: "rejected", note: r.reason });
+  for (const r of result.results) if (r.index < 0 && r.status === "rejected") out.push({ text: "（整份指令）", textEn: "(whole command document)", reason: "", status: "rejected", note: r.reason });
   return out;
 }
 

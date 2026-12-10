@@ -24,7 +24,8 @@ import {
 import { computeMatchScore } from "../wargame/sim/matchScore";
 import { leaderboardStore } from "../wargame/llm/leaderboard";
 import { t, useLang } from "../wargame/i18n/lang";
-import { sideName } from "../wargame/i18n/names";
+import { sideName, scenarioName } from "../wargame/i18n/names";
+import type { SimulationState } from "../wargame/types";
 
 // Apertis 統一 endpoint preset — 一個 base URL / API key，model 切換即可比 3 個
 const APERTIS_ENDPOINT_DEV = "/llm-proxy/v1/chat/completions";   // Vite proxy
@@ -130,7 +131,7 @@ export function LLMPanel({ open, onClose }: Props) {
               key={tabId}
               onClick={() => setTab(tabId)}
               style={{
-                flex: 1, padding: "10px 16px",
+                flex: 1, padding: "10px 8px",
                 background: tabId === tab ? "rgba(59, 130, 246, 0.12)" : "transparent",
                 color: tabId === tab ? "#60a5fa" : "#94a3b8",
                 border: "none",
@@ -176,13 +177,16 @@ export function LLMPanel({ open, onClose }: Props) {
 
 // ── Tab: State ──────────────────────────────────────────
 function StateTab({ json, onCopy }: { json: string; onCopy: () => void }) {
+  const en = useLang() === "en";
   return (
     <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10, height: "100%" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ fontSize: 16, color: "#94a3b8" }}>
-          複製這段 JSON 給 LLM 作為「當前戰場態勢」context
+          {en
+            ? "Copy this JSON to the LLM as the “current battlefield situation” context"
+            : "複製這段 JSON 給 LLM 作為「當前戰場態勢」context"}
         </div>
-        <button onClick={onCopy} style={primaryBtn}>複製 ({Math.round(json.length / 1024)} KB)</button>
+        <button onClick={onCopy} style={{ ...primaryBtn, whiteSpace: "nowrap" }}>{en ? "Copy" : "複製"} ({Math.round(json.length / 1024)} KB)</button>
       </div>
       <textarea
         readOnly
@@ -205,10 +209,13 @@ function CommandsTab({
   text: string; onChange: (s: string) => void; onExecute: () => void;
   parseError: string | null; result: LlmCommandResult | null;
 }) {
+  const en = useLang() === "en";
   return (
     <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10, height: "100%" }}>
       <div style={{ fontSize: 16, color: "#94a3b8" }}>
-        把 LLM 產生的 commands JSON 貼到下方，按執行 — 套用前 clock 自動暫停。
+        {en
+          ? "Paste the commands JSON produced by the LLM below and press Execute — the clock pauses automatically before applying."
+          : "把 LLM 產生的 commands JSON 貼到下方，按執行 — 套用前 clock 自動暫停。"}
       </div>
       <textarea
         value={text}
@@ -225,10 +232,10 @@ function CommandsTab({
         <button onClick={onExecute} disabled={!text.trim()} style={{
           ...primaryBtn, opacity: text.trim() ? 1 : 0.4, cursor: text.trim() ? "pointer" : "not-allowed",
         }}>
-          執行指令
+          {en ? "Execute commands" : "執行指令"}
         </button>
         <button onClick={() => onChange(EXAMPLE_COMMANDS)} style={secondaryBtn}>
-          載入範例
+          {en ? "Load example" : "載入範例"}
         </button>
         {parseError && (
           <span style={{ fontSize: 15, color: "#fca5a5" }}>{parseError}</span>
@@ -261,13 +268,16 @@ function CommandsTab({
 
 // ── Tab: Schema ─────────────────────────────────────────
 function SchemaTab({ text, onCopy }: { text: string; onCopy: () => void }) {
+  const en = useLang() === "en";
   return (
     <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10, height: "100%" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ fontSize: 16, color: "#94a3b8" }}>
-          把這份 schema 放進 LLM system prompt（一次貼上就好）
+          {en
+            ? "Put this schema into the LLM system prompt (paste it once)"
+            : "把這份 schema 放進 LLM system prompt（一次貼上就好）"}
         </div>
-        <button onClick={onCopy} style={primaryBtn}>複製 schema</button>
+        <button onClick={onCopy} style={{ ...primaryBtn, whiteSpace: "nowrap" }}>{en ? "Copy schema" : "複製 schema"}</button>
       </div>
       <textarea
         readOnly
@@ -295,6 +305,8 @@ function AdversaryTab() {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string>("");
   const [testView, setTestView] = useState<{ assessment: AdversaryAssessment | null; orders: AiOrderView[]; ms: number } | null>(null);
+  const en = useLang() === "en";
+  const L = (zh: string, e: string) => (en ? e : zh);
 
   // 測試：用與自動駕駛相同的 prompt 請 AI 研判戰場 + 擬定指令，但不套用（只顯示）
   const handleTest = async () => {
@@ -307,12 +319,12 @@ function AdversaryTab() {
       const cmds = (turn.doc as { commands?: unknown[] }).commands ?? [];
       setTestView({
         assessment: turn.assessment,
-        orders: cmds.map((c, i) => ({ text: describeCommand(c), reason: turn.reasons[i] ?? "", status: "applied" as const })),
+        orders: cmds.map((c, i) => ({ text: describeCommand(c), textEn: describeCommand(c, true), reason: turn.reasons[i] ?? "", status: "applied" as const })),
         ms: Math.round(performance.now() - t0),
       });
-      setTestResult("✓ 成功（以下為 AI 擬定、尚未執行的指令）");
+      setTestResult(L("✓ 成功（以下為 AI 擬定、尚未執行的指令）", "✓ Success (below are the commands the AI drafted — not executed)"));
     } catch (e) {
-      setTestResult(`✗ 失敗\n\n${(e as Error).message}`);
+      setTestResult(`${L("✗ 失敗", "✗ Failed")}\n\n${(e as Error).message}`);
     } finally {
       setTesting(false);
     }
@@ -333,37 +345,42 @@ function AdversaryTab() {
             onChange={(e) => aiConfigStore.updateConfig({ enabled: e.target.checked })}
           />
           <span style={{ fontSize: 17, fontWeight: 600 }}>
-            啟用 AI Adversary（LLM 自動操控 {sides.find(s => s.id === cfg.sideId)?.displayName ?? cfg.sideId} 方）
+            {(() => {
+              const side = sides.find(s => s.id === cfg.sideId);
+              const name = side ? sideName(side, en) : cfg.sideId;
+              return L(`啟用 AI Adversary（LLM 自動操控 ${name} 方）`, `Enable AI Adversary (LLM controls ${name} automatically)`);
+            })()}
           </span>
         </label>
         <div style={{ fontSize: 14, color: "#fbbf24", marginTop: 6 }}>
-          ⚠ API key 存在瀏覽器 localStorage — 僅供本機 demo 使用，**勿在共用電腦上設定**
+          {L("⚠ API key 存在瀏覽器 localStorage — 僅供本機 demo 使用，**勿在共用電腦上設定**",
+            "⚠ The API key is stored in browser localStorage — for local demos only. Do not set it on a shared computer.")}
         </div>
       </div>
 
       {/* AI 模式 + 控制陣營 */}
       <div style={{ display: "flex", gap: 12 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 4 }}>AI 模式</div>
+          <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 4 }}>{L("AI 模式", "AI mode")}</div>
           <select
             value={cfg.mode}
             onChange={(e) => aiConfigStore.updateConfig({ mode: e.target.value as typeof cfg.mode })}
             style={inputStyle}
           >
-            <option value="llm">LLM（呼叫 API / LLM API）</option>
-            <option value="scripted">Scripted v1（greedy nearest / basic）</option>
-            <option value="scripted_v2">Scripted v2 QMIX-inspired（中央分配 + 角色 / centralized）</option>
+            <option value="llm">{L("LLM（呼叫 API / LLM API）", "LLM (calls an LLM API)")}</option>
+            <option value="scripted">{L("Scripted v1（greedy nearest / basic）", "Scripted v1 (greedy nearest / basic)")}</option>
+            <option value="scripted_v2">{L("Scripted v2 QMIX-inspired（中央分配 + 角色 / centralized）", "Scripted v2 QMIX-inspired (central allocation + roles)")}</option>
           </select>
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 4 }}>控制陣營</div>
+          <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 4 }}>{L("控制陣營", "Controlled side")}</div>
           <select
             value={cfg.sideId}
             onChange={(e) => aiConfigStore.updateConfig({ sideId: e.target.value as typeof cfg.sideId })}
             style={inputStyle}
           >
             {sides.map((s) => (
-              <option key={s.id} value={s.id}>{s.displayName} ({s.id})</option>
+              <option key={s.id} value={s.id}>{sideName(s, en)} ({s.id})</option>
             ))}
           </select>
         </div>
@@ -373,7 +390,7 @@ function AdversaryTab() {
       {cfg.mode === "llm" && <>
       <div>
         <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 4, display: "flex", gap: 6, alignItems: "center" }}>
-          Endpoint URL（OpenAI compatible / Anthropic 都支援）
+          {L("Endpoint URL（OpenAI compatible / Anthropic 都支援）", "Endpoint URL (OpenAI-compatible and Anthropic both supported)")}
           {envSet.endpoint && <EnvBadge />}
         </div>
         <input
@@ -383,13 +400,13 @@ function AdversaryTab() {
           style={inputStyle}
         />
         <div style={{ display: "flex", gap: 6, marginTop: 4, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 14, color: "#64748b" }}>快速套用：</span>
+          <span style={{ fontSize: 14, color: "#64748b" }}>{L("快速套用：", "Quick presets:")}</span>
           <button
             onClick={() => aiConfigStore.updateConfig({
               endpoint: (import.meta as ImportMeta).env?.DEV ? APERTIS_ENDPOINT_DEV : APERTIS_ENDPOINT_PROD,
             })}
             style={presetBtn}
-            title="Apertis 統一 endpoint — dev 走 Vite proxy，prod 直連（注意 CORS）"
+            title={L("Apertis 統一 endpoint — dev 走 Vite proxy，prod 直連（注意 CORS）", "Apertis unified endpoint — dev goes through the Vite proxy, prod connects directly (watch out for CORS)")}
           >
             Apertis
           </button>
@@ -451,7 +468,8 @@ function AdversaryTab() {
           />
         </div>
         <div style={{ fontSize: 14, color: "#64748b", marginTop: 4 }}>
-          Apertis 三模型同一 endpoint / API key — 選好後切到「🏆 比分」tab 紀錄分數比較
+          {L("Apertis 三模型同一 endpoint / API key — 選好後切到「🏆 比分」tab 紀錄分數比較",
+            "The three Apertis models share one endpoint / API key — pick one, then use the “🏆 Scoreboard” tab to record and compare scores")}
         </div>
       </div>
 
@@ -475,7 +493,7 @@ function AdversaryTab() {
       {/* 通用：呼叫間隔 */}
       <div>
         <div style={{ fontSize: 15, color: "#94a3b8", marginBottom: 4 }}>
-          決策間隔 (sim sec): {cfg.intervalSimSec}
+          {L("決策間隔", "Decision interval")} (sim sec): {cfg.intervalSimSec}
         </div>
         <input
           type="range" min={5} max={600} step={5}
@@ -485,8 +503,8 @@ function AdversaryTab() {
         />
         <div style={{ fontSize: 14, color: "#64748b", marginTop: 2 }}>
           {cfg.mode === "llm"
-            ? "LLM 模式建議 60+ sec，避免 API rate limit"
-            : "腳本模式可設低（5-30 sec），回應快"}
+            ? L("LLM 模式建議 60+ sec，避免 API rate limit", "LLM mode: 60+ sec recommended to avoid API rate limits")
+            : L("腳本模式可設低（5-30 sec），回應快", "Scripted mode can go low (5-30 sec) — it responds quickly")}
         </div>
       </div>
 
@@ -498,12 +516,12 @@ function AdversaryTab() {
             disabled={testing || !cfg.apiKey.trim()}
             style={{ ...primaryBtn, opacity: (testing || !cfg.apiKey.trim()) ? 0.4 : 1 }}
           >
-            {testing ? "研判中..." : "測試：AI 戰場研判（不會套用指令）"}
+            {testing ? L("研判中...", "Assessing...") : L("測試：AI 戰場研判（不會套用指令）", "Test: AI battlefield assessment (commands not applied)")}
           </button>
         )}
         <button
           onClick={() => {
-            if (confirm("清掉本機 localStorage 設定、改用 .env 預設值？")) {
+            if (confirm(L("清掉本機 localStorage 設定、改用 .env 預設值？", "Clear the local localStorage settings and use the .env defaults?"))) {
               aiConfigStore.resetToDefaults();
               setTestResult("");
             }
@@ -513,9 +531,9 @@ function AdversaryTab() {
             color: "#cbd5e1", border: "1px solid rgba(148, 163, 184, 0.3)",
             borderRadius: 6, fontSize: 16, cursor: "pointer", fontFamily: "inherit",
           }}
-          title="清掉 localStorage、回到 .env 預設值"
+          title={L("清掉 localStorage、回到 .env 預設值", "Clear localStorage and return to the .env defaults")}
         >
-          重設為 .env
+          {L("重設為 .env", "Reset to .env")}
         </button>
       </div>
       <div>
@@ -540,26 +558,27 @@ function AdversaryTab() {
         fontSize: 15, fontFamily: "ui-monospace, monospace",
       }}>
         <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6, color: "#cbd5e1" }}>
-          執行狀態 {status.inFlight && <span style={{ color: "#fbbf24" }}>🔄 呼叫中</span>}
+          {L("執行狀態", "Status")} {status.inFlight && <span style={{ color: "#fbbf24" }}>{L("🔄 呼叫中", "🔄 Calling")}</span>}
         </div>
         <div style={{ color: "#94a3b8", lineHeight: 1.6 }}>
-          上次呼叫：{status.lastCallSimSec !== null ? `T+${status.lastCallSimSec.toFixed(0)}s` : "—"}
+          {L("上次呼叫：", "Last call: ")}{status.lastCallSimSec !== null ? `T+${status.lastCallSimSec.toFixed(0)}s` : "—"}
           {status.lastCallWallTime && ` (${new Date(status.lastCallWallTime).toLocaleTimeString()})`}
         </div>
         {status.lastError && (
           <div style={{ color: "#fca5a5", marginTop: 4 }}>
-            錯誤：{status.lastError}
+            {L("錯誤：", "Error: ")}{status.lastError}
           </div>
         )}
         {status.lastResult && (
           <div style={{ color: "#a7f3d0", marginTop: 4 }}>
-            上次結果：套用 {status.lastResult.summary.applied} 條 / 拒絕 {status.lastResult.summary.rejected} 條
+            {L(`上次結果：套用 ${status.lastResult.summary.applied} 條 / 拒絕 ${status.lastResult.summary.rejected} 條`,
+              `Last result: ${status.lastResult.summary.applied} applied / ${status.lastResult.summary.rejected} rejected`)}
           </div>
         )}
       </div>
       {cfg.mode === "llm" && (status.lastAssessment || status.lastOrders.length > 0) && (
         <AssessmentView assessment={status.lastAssessment} orders={status.lastOrders}
-          footer={status.lastCallSimSec !== null ? `自動駕駛 · T+${Math.round(status.lastCallSimSec)}s` : undefined} />
+          footer={status.lastCallSimSec !== null ? `${L("自動駕駛", "Autopilot")} · T+${Math.round(status.lastCallSimSec)}s` : undefined} />
       )}
     </div>
   );
@@ -571,23 +590,31 @@ function V2ParamsPanel() {
   const p = aiConfigStore.getConfig().v2Params;
   const set = (patch: Partial<ScriptedV2Params>) =>
     aiConfigStore.updateConfig({ v2Params: { ...p, ...patch } });
+  const en = useLang() === "en";
+  const L = (zh: string, e: string) => (en ? e : zh);
 
   // 6 sliders metadata
   const sliders: Array<{
     key: keyof ScriptedV2Params; label: string; hint: string;
     min: number; max: number; step: number;
   }> = [
-    { key: "aggression",    label: "攻擊性 / Aggression",    hint: "↑ 推進更深 / 更願吃對方火力",
+    { key: "aggression",    label: L("攻擊性 / Aggression", "Aggression"),
+      hint: L("↑ 推進更深 / 更願吃對方火力", "↑ push deeper / more willing to absorb enemy fire"),
       min: 0,    max: 2,    step: 0.1 },
-    { key: "hvuPriority",   label: "HVU 優先 / HVU Priority", hint: "CVN/airbase/supply 加分。↑ 集火高價值",
+    { key: "hvuPriority",   label: L("HVU 優先 / HVU Priority", "HVU priority"),
+      hint: L("CVN/airbase/supply 加分。↑ 集火高價值", "Bonus for CVN / airbase / supply. ↑ focus fire on high-value units"),
       min: 0,    max: 4,    step: 0.2 },
-    { key: "coordination",  label: "協調強度 / Coordination", hint: "↑ 分散打 / ↓ 群毆同目標",
+    { key: "coordination",  label: L("協調強度 / Coordination", "Coordination"),
+      hint: L("↑ 分散打 / ↓ 群毆同目標", "↑ spread targets / ↓ gang up on the same target"),
       min: 0,    max: 1,    step: 0.05 },
-    { key: "finishing",     label: "收尾傾向 / Finishing",    hint: "↑ 優先打殘血（HP<40%）",
+    { key: "finishing",     label: L("收尾傾向 / Finishing", "Finishing"),
+      hint: L("↑ 優先打殘血（HP<40%）", "↑ prioritize damaged targets (HP < 40%)"),
       min: 0,    max: 1.5,  step: 0.1 },
-    { key: "approachPct",   label: "推進到射程的 % / Approach", hint: "0.8 = 推到 80% 射程處留邊際",
+    { key: "approachPct",   label: L("推進到射程的 % / Approach", "Approach (% of range)"),
+      hint: L("0.8 = 推到 80% 射程處留邊際", "0.8 = close to 80% of weapon range, keeping a margin"),
       min: 0.5,  max: 1.0,  step: 0.05 },
-    { key: "selfPreserve",  label: "自保 HP 門檻 / Self-preserve", hint: "HP 低於此就 hold（不再衝）",
+    { key: "selfPreserve",  label: L("自保 HP 門檻 / Self-preserve", "Self-preserve HP threshold"),
+      hint: L("HP 低於此就 hold（不再衝）", "Hold (stop advancing) when HP drops below this"),
       min: 0,    max: 0.5,  step: 0.025 },
   ];
 
@@ -599,7 +626,7 @@ function V2ParamsPanel() {
     }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <span style={{ fontSize: 16, fontWeight: 600, color: "#a5b4fc" }}>
-          ⚙ v2 QMIX-inspired utility 參數
+          ⚙ {L("v2 QMIX-inspired utility 參數", "v2 QMIX-inspired utility parameters")}
         </span>
         <button
           onClick={() => set({ ...DEFAULT_V2_PARAMS })}
@@ -608,7 +635,7 @@ function V2ParamsPanel() {
             color: "#cbd5e1", border: "1px solid rgba(148, 163, 184, 0.3)",
             borderRadius: 4, fontSize: 13, cursor: "pointer", fontFamily: "inherit",
           }}
-        >重設為預設</button>
+        >{L("重設為預設", "Reset to defaults")}</button>
       </div>
 
       {sliders.map((s) => (
@@ -647,6 +674,8 @@ function ScoreboardTab() {
   const cfg = aiConfigStore.getConfig();
   const entries = leaderboardStore.getEntries();
   const score = computeMatchScore(state, cfg.sideId);
+  const en = useLang() === "en";
+  const L = (zh: string, e: string) => (en ? e : zh);
 
   const handleRecord = () => {
     leaderboardStore.add({
@@ -669,10 +698,10 @@ function ScoreboardTab() {
         padding: 10, background: "rgba(59, 130, 246, 0.1)",
         border: "1px solid rgba(59, 130, 246, 0.3)", borderRadius: 6,
       }}>
-        <div style={{ fontSize: 14, color: "#94a3b8" }}>當前場景</div>
-        <div style={{ fontSize: 17, fontWeight: 600 }}>{state.scenario.displayName}</div>
+        <div style={{ fontSize: 14, color: "#94a3b8" }}>{L("當前場景", "Current scenario")}</div>
+        <div style={{ fontSize: 17, fontWeight: 600 }}>{scenarioName(state.scenario, en)}</div>
         <div style={{ fontSize: 14, color: "#94a3b8", marginTop: 2 }}>
-          AI 控制：{cfg.sideId} · Model：<code style={{ color: "#a5b4fc" }}>
+          {L("AI 控制：", "AI controls: ")}{cfg.sideId} · {L("Model：", "Model: ")}<code style={{ color: "#a5b4fc" }}>
             {cfg.mode === "scripted" ? "scripted-v1"
              : cfg.mode === "scripted_v2" ? "scripted-v2-qmix"
              : cfg.model}
@@ -687,25 +716,25 @@ function ScoreboardTab() {
         display: "flex", flexDirection: "column", gap: 8,
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <span style={{ fontSize: 15, color: "#94a3b8" }}>即時分數（T+{score.simElapsedMin} min）</span>
+          <span style={{ fontSize: 15, color: "#94a3b8" }}>{L(`即時分數（T+${score.simElapsedMin} min）`, `Live score (T+${score.simElapsedMin} min)`)}</span>
           <span style={{ fontSize: 36, fontWeight: 700, color: score.total >= 0 ? "#a7f3d0" : "#fca5a5" }}>
             {score.total}
           </span>
         </div>
         <div style={{ fontSize: 14, color: "#cbd5e1", lineHeight: 1.7 }}>
-          <ScoreRow label="灘頭達成" value={`${score.holdsCompleted} 完成 + ${score.holdsInProgress} 進行中`} pts={score.holdScore} />
-          <ScoreRow label="殲滅藍方" value={`${score.bluekills} 單位`} pts={score.bluekills * 2} />
-          <ScoreRow label="殲滅美方" value={`${score.uskills} 單位`} pts={score.uskills} />
-          <ScoreRow label="紅方倖存" value={`${score.redAlive} / ${score.redTotal}`} pts={score.survivorScore} />
-          <ScoreRow label="結果" value={score.outcomeLabel} pts={score.outcomeScore} />
+          <ScoreRow en={en} label={L("灘頭達成", "Beachheads held")} value={L(`${score.holdsCompleted} 完成 + ${score.holdsInProgress} 進行中`, `${score.holdsCompleted} done + ${score.holdsInProgress} in progress`)} pts={score.holdScore} />
+          <ScoreRow en={en} label={L("殲滅藍方", "Blue destroyed")} value={L(`${score.bluekills} 單位`, `${score.bluekills} units`)} pts={score.bluekills * 2} />
+          <ScoreRow en={en} label={L("殲滅美方", "US destroyed")} value={L(`${score.uskills} 單位`, `${score.uskills} units`)} pts={score.uskills} />
+          <ScoreRow en={en} label={L("紅方倖存", "Red surviving")} value={`${score.redAlive} / ${score.redTotal}`} pts={score.survivorScore} />
+          <ScoreRow en={en} label={L("結果", "Outcome")} value={en ? outcomeLabelEn(state.outcome, cfg.sideId) : score.outcomeLabel} pts={score.outcomeScore} />
         </div>
         <button
           onClick={handleRecord}
           disabled={!cfg.model.trim()}
           style={{ ...primaryBtn, marginTop: 6, alignSelf: "flex-start" }}
-          title="把當前分數加進排行榜（同 model 可多次紀錄）"
+          title={L("把當前分數加進排行榜（同 model 可多次紀錄）", "Add the current score to the leaderboard (the same model can be recorded multiple times)")}
         >
-          📌 紀錄此分數到排行榜
+          📌 {L("紀錄此分數到排行榜", "Record this score to the leaderboard")}
         </button>
       </div>
 
@@ -715,17 +744,17 @@ function ScoreboardTab() {
         border: "1px solid rgba(148, 163, 184, 0.2)", borderRadius: 6,
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>🏆 排行榜（{sorted.length}）</span>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>🏆 {L(`排行榜（${sorted.length}）`, `Leaderboard (${sorted.length})`)}</span>
           {entries.length > 0 && (
             <button
-              onClick={() => { if (confirm("清空排行榜？")) leaderboardStore.clear(); }}
+              onClick={() => { if (confirm(L("清空排行榜？", "Clear the leaderboard?"))) leaderboardStore.clear(); }}
               style={secondaryBtn}
-            >清空</button>
+            >{L("清空", "Clear")}</button>
           )}
         </div>
         {sorted.length === 0 ? (
           <div style={{ fontSize: 14, color: "#64748b", padding: 12, textAlign: "center" }}>
-            還沒有紀錄。跑完一局後點「紀錄此分數」加入。
+            {L("還沒有紀錄。跑完一局後點「紀錄此分數」加入。", "No records yet. After a match, click “Record this score” to add one.")}
           </div>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -733,9 +762,9 @@ function ScoreboardTab() {
               <tr style={{ color: "#94a3b8", textAlign: "left" }}>
                 <th style={th}>#</th>
                 <th style={th}>Model</th>
-                <th style={th}>場景</th>
-                <th style={{ ...th, textAlign: "right" }}>分數</th>
-                <th style={th}>結果</th>
+                <th style={th}>{L("場景", "Scenario")}</th>
+                <th style={{ ...th, textAlign: "right" }}>{L("分數", "Score")}</th>
+                <th style={th}>{L("結果", "Outcome")}</th>
                 <th style={{ ...th, textAlign: "right" }}>T+min</th>
                 <th style={th}></th>
               </tr>
@@ -751,13 +780,13 @@ function ScoreboardTab() {
                     <td style={{ ...td, textAlign: "right", fontWeight: 600, color: e.total >= 0 ? "#a7f3d0" : "#fca5a5" }}>
                       {e.total}
                     </td>
-                    <td style={td}>{e.breakdown.outcomeLabel.split("：")[0]}</td>
+                    <td style={td}>{en ? outcomeShortEn(e.breakdown.outcomeScore) : e.breakdown.outcomeLabel.split("：")[0]}</td>
                     <td style={{ ...td, textAlign: "right", color: "#94a3b8" }}>{e.breakdown.simElapsedMin}</td>
                     <td style={td}>
                       <button
                         onClick={() => leaderboardStore.removeAt(origIdx)}
                         style={{ background: "transparent", border: "none", color: "#64748b", cursor: "pointer", fontSize: 14 }}
-                        title="刪除這筆"
+                        title={L("刪除這筆", "Delete this entry")}
                       >×</button>
                     </td>
                   </tr>
@@ -769,21 +798,39 @@ function ScoreboardTab() {
       </div>
 
       <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>
-        計分規則：+30/已成立灘頭、+15×進度/進行中、+2/藍殺、+1/美殺、+1/紅倖存、+50勝、-50敗、-10時限
+        {L("計分規則：+30/已成立灘頭、+15×進度/進行中、+2/藍殺、+1/美殺、+1/紅倖存、+50勝、-50敗、-10時限",
+          "Scoring: +30 per beachhead held, +15×progress per beachhead in progress, +2 per Blue kill, +1 per US kill, +1 per Red survivor, +50 win, −50 loss, −10 time limit")}
       </div>
     </div>
   );
 }
 
-function ScoreRow({ label, value, pts }: { label: string; value: string; pts: number }) {
+function ScoreRow({ label, value, pts, en }: { label: string; value: string; pts: number; en: boolean }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between" }}>
-      <span><span style={{ color: "#94a3b8" }}>{label}：</span>{value}</span>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+      <span><span style={{ color: "#94a3b8" }}>{label}{en ? ": " : "："}</span>{value}</span>
       <span style={{ color: pts >= 0 ? "#a7f3d0" : "#fca5a5", fontFamily: "ui-monospace, monospace" }}>
         {pts >= 0 ? "+" : ""}{pts}
       </span>
     </div>
   );
+}
+
+// 英文結果文字 — matchScore 的 outcomeLabel 只有中文；顯示層依 outcome 重建（同 computeMatchScore 分支），計分不變
+function outcomeLabelEn(outcome: SimulationState["outcome"], forSideId: string): string {
+  if (!outcome) return "In progress";
+  const reason = outcome.reasonEn ? `: ${outcome.reasonEn}` : "";
+  if (outcome.winner === forSideId) return `Victory${reason}`;
+  if (outcome.winner === null) return `Time limit${reason}`;
+  return `Defeat (${outcome.winner} wins)${reason}`;
+}
+
+/** 排行榜短標籤：outcomeScore +50 勝 / -10 時限 / -50 敗 / 其他 進行中（對應 computeMatchScore） */
+function outcomeShortEn(outcomeScore: number): string {
+  if (outcomeScore === 50) return "Victory";
+  if (outcomeScore === -10) return "Time limit";
+  if (outcomeScore === -50) return "Defeat";
+  return "In progress";
 }
 
 const th: React.CSSProperties = { padding: "4px 6px", fontSize: 14, fontWeight: 500 };
@@ -797,7 +844,7 @@ const presetBtn: React.CSSProperties = {
 function EnvBadge() {
   return (
     <span
-      title="從 .env (VITE_LLM_*) 載入的預設值；可在欄位內覆寫"
+      title={useLang() === "en" ? "Default loaded from .env (VITE_LLM_*); can be overridden in the field" : "從 .env (VITE_LLM_*) 載入的預設值；可在欄位內覆寫"}
       style={{
         fontSize: 13,
         padding: "1px 6px",
@@ -899,7 +946,7 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
       const cmds = (turn.doc as { commands?: unknown[] }).commands ?? [];
       setView({
         assessment: turn.assessment,
-        orders: cmds.map((c, i) => ({ text: describeCommand(c), reason: turn.reasons[i] ?? "", status: "applied" as const })),
+        orders: cmds.map((c, i) => ({ text: describeCommand(c), textEn: describeCommand(c, true), reason: turn.reasons[i] ?? "", status: "applied" as const })),
         ms: Math.round(performance.now() - t0),
       });
     } catch (e) {
@@ -949,7 +996,7 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
               if (e.target.value === "__custom__") { setCustomModel(true); return; }
               setCustomModel(false); set({ model: e.target.value });
             }}>
-            {AI_MODEL_PRESETS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            {AI_MODEL_PRESETS.map((m) => <option key={m.id} value={m.id}>{en ? m.labelEn ?? m.label : m.label}</option>)}
             <option value="__custom__">{L("其他（自行輸入）…", "Other (enter id)…")}</option>
           </select>
           {customModel && (
