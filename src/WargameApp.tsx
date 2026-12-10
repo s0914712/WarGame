@@ -9,6 +9,7 @@ import { UnitPalette, CAMERA_REQUEST_EVENT } from "./components/UnitPalette";
 import { SearchPlannerPanel } from "./components/SearchPlannerPanel";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
 import { attachDrawLayer, drawStore } from "./map/drawTool";
+import { attachDetailRoads } from "./map/detailRoadsLayer";
 import { attachWargameReconLayer } from "./map/wargameReconLayer";
 import { attachWargameGrayzoneLayer } from "./map/wargameGrayzoneLayer";
 import { RulerControl } from "./components/RulerControl";
@@ -271,6 +272,7 @@ export default function WargameApp() {
     loadWargameSymbols(map);
     registerFlagMarkers(map);
     detachersRef.current.push(
+      attachDetailRoads(map),       // 資料包細部道路：只讀畫面內的區塊（底圖的一部分）
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
@@ -291,7 +293,7 @@ export default function WargameApp() {
       attachWargameCombatLayer(map),
       attachWargameCommandPingLayer(map),   // 右鍵 / 指令卡下令 → 攻擊準星 / 移動標記
       attachWargameFxLayer(map),    // 最上：浮動戰鬥文字 / 來襲警示環
-      attachDrawLayer(map),    // 尺規面板的繪圖模式：線段 / 矩形 / 圓
+      attachDrawLayer(map),    // 尺規面板的繪圖模式：線段 / 矩形 / 圓 / 多邊形 / 扇形 + 自訂圖層
       attachRulerLayer(map),   // 尺規量測（壓在最上，點擊優先）
     );
   }

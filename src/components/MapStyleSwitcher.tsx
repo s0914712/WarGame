@@ -34,14 +34,20 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
     if (st.status === "ready" && st.hasSatellite) onChange(OFFLINE_SAT_STYLE_ID);
   };
 
+  const size = pack.sizeMB !== undefined && pack.sizeMB >= 1000 ? `${(pack.sizeMB / 1000).toFixed(2)} GB` : `${pack.sizeMB} MB`;
+  // 細節：影像最大縮放（≥ 13 含正射影像）、有無細部道路
+  const detail = pack.status !== "ready" ? "" : [
+    pack.satMaxZoom && pack.satMaxZoom >= 13 ? (en ? `imagery to z${pack.satMaxZoom}` : `影像至 z${pack.satMaxZoom}`) : "",
+    pack.hasDetailRoads ? (en ? "detailed roads" : "細部道路") : "",
+  ].filter(Boolean).join(" · ");
   const statusText = pack.status === "loading"
     ? (en ? pack.messageEn : pack.message)
     : pack.status === "error"
       ? (en ? pack.messageEn : pack.message)
       : pack.status === "ready"
         ? (en
-          ? `Map pack loaded (${pack.sizeMB} MB)${pack.remembered ? " · auto-loads next time" : ""}`
-          : `已載入地圖資料包（${pack.sizeMB} MB）${pack.remembered ? "· 下次自動載入" : ""}`)
+          ? `Map pack loaded (${size}${detail ? ` · ${detail}` : ""})${pack.remembered ? " · auto-loads next time" : ""}`
+          : `已載入地圖資料包（${size}${detail ? ` · ${detail}` : ""}）${pack.remembered ? "· 下次自動載入" : ""}`)
         : (en ? "Roads / satellite need the map pack (.wgmap)" : "道路圖 / 衛星圖需載入地圖資料包（.wgmap）");
 
   return (

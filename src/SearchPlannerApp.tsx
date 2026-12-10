@@ -19,6 +19,7 @@ import { searchStrings } from "./wargame/search/i18n";
 import { langStore, useLang } from "./wargame/i18n/lang";
 import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
 import { mapPackStore } from "./map/mapPack";
+import { attachDetailRoads } from "./map/detailRoadsLayer";
 import { MapStyleSwitcher } from "./components/MapStyleSwitcher";
 import { detectWebGL2, mapFailHelp, type MapFailKind } from "./map/mapSupport";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -33,6 +34,7 @@ export default function SearchPlannerApp() {
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   const rulerDetachRef = useRef<(() => void) | null>(null);
+  const detailDetachRef = useRef<(() => void) | null>(null);
   const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
   const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
   const changeStyle = useCallback((id: string) => { setStyleId(id); rememberPackStyle(id); }, []);
@@ -107,6 +109,7 @@ export default function SearchPlannerApp() {
 
     map.on("load", () => {
       loaded = true;
+      detailDetachRef.current = attachDetailRoads(map);   // 資料包細部道路（自己聽 style.load，換底圖不用重掛）
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
       map.on("click", (e) => {
@@ -132,6 +135,8 @@ export default function SearchPlannerApp() {
       detachRef.current = null;
       rulerDetachRef.current?.();
       rulerDetachRef.current = null;
+      detailDetachRef.current?.();
+      detailDetachRef.current = null;
       map.remove();
       mapRef.current = null;
     };

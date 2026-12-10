@@ -360,23 +360,40 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 
 一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。
 
-### 8.1 離線地圖資料包（衛星圖 / 道路圖 / 沿道路路徑規劃）
+### 8.1 離線地圖資料包（衛星 / 正射影像、道路 / 細部道路、沿道路路徑規劃）
 
-資料包 `WarGame-mapdata.wgmap`（約 36 MB）太大，不塞進 HTML、也不能 email → 另外用隨身碟帶。使用者在 ☰ → 底圖 →「載入地圖資料包…」選檔**一次**，之後存在瀏覽器 IndexedDB、每次開啟自動還原（並切回上次選的衛星 / 道路底圖）。
+資料包 `WarGame-mapdata.wgmap` 太大，不塞進 HTML、也不能 email → 另外用隨身碟帶。使用者在 ☰ → 底圖 →「載入地圖資料包…」選檔**一次**，之後存在瀏覽器 IndexedDB、每次開啟自動還原（並切回上次選的衛星 / 道路底圖）。app 用 `Blob.slice` 按需讀，GB 級的資料包也不會整個讀進記憶體。
 
 ```bash
 npm run build:offline                       # 先：vite 會清空 dist-offline/
 node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-mapdata.wgmap（需網路，下載快取在 .cache/mapdata，可續傳）
-#   選項：--bbox w,s,e,n（預設 117.8,21.7,122.4,26.6 台澎金馬 + 福建沿岸）--zmax 12 --protomaps YYYYMMDD --cache DIR
+#   --bbox w,s,e,n     整體範圍（預設 117.8,21.7,122.4,26.6 台澎金馬 + 福建沿岸）
+#   --sat-zmax 12      EOX 衛星最大縮放（最多 14 ≈ 10 m/像素）
+#   --photo-zmax 15    NLSC 正射影像最大縮放（0 = 不收）
+#   --focus "w,s,e,n@z;…"   重點區域加收到 z 級（預設 17，最多 19），例：--focus "121.0,24.95,121.25,25.1@18"
+#   --no-detail-roads  不收細部道路  --protomaps YYYYMMDD  --cache DIR  --out FILE
 ```
+
+影像大小參考（台澎金馬陸地，NLSC JPEG 平均 ~25 KB/張）：
+
+| 正射影像最大縮放 | 解析度（北緯 24°） | 張數 | 約略大小 |
+|---|---|---|---|
+| z13 | ~17 m | 2 千 | 0.05 GB |
+| z14 | ~9 m | 7.7 千 | 0.2 GB |
+| **z15（預設）** | ~4 m | 3 萬 | 0.8 GB |
+| z16 | ~2 m | 12 萬 | 3 GB |
+| z17–18（用 `--focus` 指定區域） | 1 m–0.5 m | 依框大小，10×10 km 的 z18 ≈ 2.5 萬張 | |
 
 | 項目 | 內容 / 作法 |
 |---|---|
-| 衛星影像 | EOX Sentinel-2 cloudless **2016**（CC BY 4.0，可商用；2018+ 版為 CC BY-NC-SA 不可商用），z5–12 ≈ 38 m/像素。EOX 對無資料海域回 116 bytes PNG → 不收（該處透出離線海岸線底圖） |
-| 道路 | Protomaps 每日 build（© OpenStreetMap contributors, ODbL）z12 `roads`：國道 / 快速道路 / 省道 / 縣道（motorway–tertiary + links）+ 鐵路。線段**精確裁切**到 tile 邊界（Liang–Barsky），相鄰 tile 才接得起來成路網 |
-| 檔案格式 | magic `WGMAP\0\1\0` + uint32 表頭長度 + 表頭 JSON + 資料區（衛星 JPEG 逐張 offset/len、道路 gzip GeoJSON）。app 用 `Blob.slice` 按需讀（`file://` 不能 fetch 同資料夾檔案，只能 `<input type=file>`） |
+| 衛星影像（底層） | EOX Sentinel-2 cloudless **2016**（CC BY 4.0，可商用；2018+ 版為 CC BY-NC-SA 不可商用），z5–12 ≈ 38 m/像素，整個 bbox。EOX 對無資料海域回 116 bytes PNG → 不收（該處透出離線海岸線底圖）；z15+ EOX 回空白圖（Sentinel-2 原生 10 m） |
+| 正射影像（細） | 內政部國土測繪中心 NLSC `PHOTO2` WMTS（政府資料開放授權條款－第 1 版，須標示出處），z13 起，**只收台澎金馬陸地**（內建 Natural Earth 海岸線掃描線點陣化 ~200 m 格、外擴 1 格當遮罩）。NLSC 範圍外 / 海面回 ~1.7 KB 單色圖 → < 2.5 KB 不收。下載並行 4、帶通用 User-Agent，別調高 |
+| 影像接縫 | 某層沒有圖磚（海面、對岸、正射未涵蓋處）→ app 往上找 ≤ 8 層的祖先圖磚裁切放大（`mapPack.readSatTile`，祖先 ImageBitmap LRU 24 張），高縮放不會破洞 |
+| 道路 | Protomaps 每日 build（© OpenStreetMap contributors, ODbL）z12 `roads`：國道 / 快速道路 / 省道 / 縣道（motorway–tertiary + links）+ 鐵路 → 路徑規劃 + 中低縮放顯示。線段**精確裁切**到 tile 邊界（Liang–Barsky），相鄰 tile 才接得起來成路網 |
+| 細部道路 | 同上 z14：巷道 / 產業道路 / 服務道路 / 農路林道（residential / unclassified / road / living_street / alley / service / track；人行道、階梯、自行車道不收），只收台澎金馬陸地。按 **z12 方塊分塊**，區塊內座標量化到 16384 格（~0.6 m）+ 差分整數 + gzip（全台約 20 MB）。app 縮放 ≥ 12 才讀**畫面內**區塊（`src/map/detailRoadsLayer.ts`，LRU 80 塊）；服務道路 ≥ z14 才畫、農路林道畫虛線。**不進路徑規劃**（路網會暴增到千萬點） |
+| 檔案格式 | magic `WGMAP\0\1\0` + uint32 表頭長度 + 表頭 JSON + 資料區（衛星 / 正射 JPEG 逐張 offset/len、道路 gzip GeoJSON、細部道路 `detailRoads.chunks` 逐塊 offset/len）。表頭版本仍為 1（新欄位皆選填，舊版 app 讀新資料包只是看不到細部道路）。app 用 `Blob.slice` 按需讀（`file://` 不能 fetch 同資料夾檔案，只能 `<input type=file>`） |
 | 衛星底圖 | Mapbox `CustomSourceInterface` raster source（`loadTile` → `createImageBitmap`），style JSON 放不進去 → `applyStyleExtras()` 在 style.load 後加 |
-| 出處標示 | 地圖右下角 attribution 自動顯示 OSM / EOX，**不可移除**（授權條件） |
+| 出處標示 | 地圖右下角 attribution 自動顯示 OSM / EOX / NLSC，**不可移除**（授權條件） |
 | 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）。右鍵移動 / 規劃航線時：**地面單位**沿道路走最快路徑（需資料包；A* 依道路等級時速加權）；**水面艦 / 潛艦**直線碰到陸地就繞行（用內建海岸線，不需資料包）；空中維持直線。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
 | 程式位置 | 純函式 `src/wargame/routing/{roadGraph,seaRoute}.ts`（MCP server 也能用）；資料包 `src/map/mapPack.ts`；接線 `src/map/autoRoute.ts` 注入 `editorStore.setRouteAssist()`（`src/wargame` 不依賴 `src/map`） |
 
@@ -519,3 +536,15 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 **後勤單位總表**（頂部列「後勤」→「單位總表」；純函式 `sim/unitRoster.ts`）
 - 每個存活單位：彈藥（合計 + 各彈艙）、糧秣（剩餘 / 上限天）、油料 %、行程下一站（項次 / 地點 / 到達時間，逾時標紅）、目的地旗子；地面 / 海上 / 空中篩選；摘要列（有行程 / 逾時 / 已插旗 / 糧秣 ≤ 1 天 / 油料 ≤ 25% / 彈藥打光）。
 - 點列選取、右側按鈕開屬性對話框；CSV 匯出（`wargame-units-*.csv`，`formatUnitRosterCsv`）。原「飛彈彈藥」統計在同一面板的另一頁。
+
+### 8.9 繪圖：扇形 + 自訂圖層（尺規面板）
+
+頂部列「尺規」→ 繪圖模式（`src/map/drawTool.ts` 狀態 + 圖層、`src/components/RulerControl.tsx` 面板）。純標註，不影響模擬。
+
+| 項目 | 內容 |
+|---|---|
+| 扇形 | 點圓心 → 點起始方位（同時決定半徑）→ 順時針轉到結束方位再點；或面板輸入圓心（度分秒 / 十進位）、半徑（跟尺規海里 / 公里）、起訖真方位。存成 `pts = [圓心, 起始方位圓周點, 結束方位點]`，起訖相同 = 整圓。標籤：半徑 · 起→訖方位（張角）· 面積 |
+| 自訂圖層 | 圖形歸屬圖層（`DrawShape.layer`）；可新增 / 改名（雙擊或鉛筆）/ 顯示隱藏 / 刪除（連同圖形）；新圖形畫進「作用中圖層」（若被隱藏會自動打開）；圖形列可移到其他圖層；「復原 / 清除」只作用在作用中圖層 |
+| 匯入 / 匯出 | 每個圖層可匯出 GeoJSON（圓 / 扇形 / 矩形展開成多邊形，`properties.wg` 另存原始參數 → 再匯入完整還原；`stroke` / `fill` 顏色給其他 GIS 用）。匯入任何 GeoJSON 成新圖層：線 → 線段、面 → 多邊形（只取外環），點略過 |
+| 儲存 | localStorage `wg-draw-v2:<scenarioId>` = `{ layers, shapes, active }`；舊版 `wg-draw-v1`（純圖形陣列）第一次讀取時自動搬進預設圖層 |
+| 語言 | 圖形清單與地圖標籤跟介面語言（`langStore`）切換；預設圖層名稱存空字串、顯示時依語言給名 |

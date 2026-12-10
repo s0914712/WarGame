@@ -119,7 +119,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           </BarButton>
         )} />
         <BarButton accent="#f472b6" active={rulerActive}
-          title={lang === "en" ? "Ruler — measure distance / bearing, draw lines, rectangles, circles" : "尺規：量測距離與方位、畫線段 / 矩形 / 圓"}
+          title={lang === "en" ? "Ruler — measure distance / bearing, draw lines, rectangles, circles, polygons, sectors in your own layers" : "尺規：量測距離與方位、畫線段 / 矩形 / 圓 / 多邊形 / 扇形（自訂圖層）"}
           onClick={() => { if (rulerActive) { rulerStore.setActive(false); drawStore.setOpen(false); } else rulerStore.setActive(true); }}>
           <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler" : " 尺規")}
         </BarButton>

@@ -19,7 +19,7 @@ const getLang = (): "zh" | "en" => (langStore.get() === "en" ? "en" : "zh");
 
 export type RulerUnit = "nm" | "km";
 
-const KM_PER_NM = 1.852;
+export const KM_PER_NM = 1.852;
 const UNIT_KEY = "wg-ruler-unit";
 
 type Listener = () => void;
