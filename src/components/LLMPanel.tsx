@@ -319,7 +319,7 @@ function AdversaryTab() {
       const cmds = (turn.doc as { commands?: unknown[] }).commands ?? [];
       setTestView({
         assessment: turn.assessment,
-        orders: cmds.map((c, i) => ({ text: describeCommand(c), reason: turn.reasons[i] ?? "", status: "applied" as const })),
+        orders: cmds.map((c, i) => ({ text: describeCommand(c), textEn: describeCommand(c, true), reason: turn.reasons[i] ?? "", status: "applied" as const })),
         ms: Math.round(performance.now() - t0),
       });
       setTestResult(L("✓ 成功（以下為 AI 擬定、尚未執行的指令）", "✓ Success (below are the commands the AI drafted — not executed)"));
@@ -946,7 +946,7 @@ function SimpleAiTab({ onTakeover, onAdvanced }: { onTakeover: () => void; onAdv
       const cmds = (turn.doc as { commands?: unknown[] }).commands ?? [];
       setView({
         assessment: turn.assessment,
-        orders: cmds.map((c, i) => ({ text: describeCommand(c), reason: turn.reasons[i] ?? "", status: "applied" as const })),
+        orders: cmds.map((c, i) => ({ text: describeCommand(c), textEn: describeCommand(c, true), reason: turn.reasons[i] ?? "", status: "applied" as const })),
         ms: Math.round(performance.now() - t0),
       });
     } catch (e) {
