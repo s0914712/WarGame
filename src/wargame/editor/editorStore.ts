@@ -145,9 +145,12 @@ export const editorStore = {
     return unit;
   },
 
-  /** Plan Mode：刪除單位（可 Ctrl+Z 復原） */
+  /**
+   * 刪除單位（可 Ctrl+Z 復原）。Plan Mode 與一般推演都可以（單位右鍵選單 / 單位面板），
+   * 多人對戰不行（單位由房主狀態同步）。
+   */
   deleteUnit(unitId: UnitId): boolean {
-    if (mode !== "placeUnit") return false;
+    if (netStore.isMultiplayer()) return false;
     const u = scenarioStore.getState().units[unitId];
     if (!u) return false;
     scenarioStore.removeUnit(unitId);

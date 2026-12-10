@@ -11,6 +11,7 @@
  *
  * 草稿線畫在自己的 source（游標移動不觸發 store 通知，避免面板每幀重繪）。
  */
+import { consumeMapClick } from "./mapClickGuard";
 import type { Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
 import type { LngLat } from "../wargame/types";
 import { searchPlannerStore } from "../wargame/search/searchPlannerStore";
@@ -149,6 +150,9 @@ export function attachSearchAreaDraw(map: MapboxMap, getLang: () => "zh" | "en")
   const onClick = (e: MapMouseEvent) => {
     if (rulerStore.isActive()) return;
     const p: LngLat = [e.lngLat.lng, e.lngLat.lat];
+    // 繪製中的每一次點擊都歸這裡 —— 包括雙擊完成的第二下（之後 isPicking 已 false，
+    // 不標記的話兵推的 click handler 會把它當成一般點擊，Plan Mode 下會放出單位）
+    if (searchPlannerStore.isPicking()) consumeMapClick(e);
     if (!searchPlannerStore.isPicking()) {
       // 其他點地圖模式（LKP / 船舶位置）：觸控沒有 mousemove，在點擊處顯示座標
       showTip(p, e.point.x, e.point.y);

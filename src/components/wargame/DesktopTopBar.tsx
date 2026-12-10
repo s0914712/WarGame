@@ -1,7 +1,7 @@
 /**
  * 桌面頂部資訊列（一排到底）：
  *   [▶ T+ 速率] [雙方戰力]  ……  [場景▾] [視角▾] [FoW] [中/EN] [LLM] [☰]
- * ☰ 選單收納不常用功能：底圖、錄製/回放、Plan Mode、簡報、教學、快捷鍵、展示模式、主選單。
+ * ☰ 選單收納不常用功能：底圖、錄製/回放、Plan Mode（頂部列也有鈕）、簡報、教學、快捷鍵、展示模式、主選單。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
@@ -51,6 +51,7 @@ function getSearchOpen() { return searchPlannerStore.isOpen(); }
 function getRulerActive() { return rulerStore.isActive(); }
 function getDrawOpen() { return drawStore.isOpen(); }
 function getAssetOpen() { return assetPanelStore.isOpen(); }
+function getPlanMode() { return editorStore.getMode() === "placeUnit"; }
 
 export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat }: Props) {
   const lang = useLang();
@@ -67,13 +68,14 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   const assetOpen = useSyncExternalStore(assetPanelStore.subscribe, getAssetOpen, getAssetOpen);
   const ammoOpen = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.isOpen, ammoStatsStore.isOpen);
   const fireOpen = useSyncExternalStore(firePlanStore.subscribe, firePlanStore.isOpen, firePlanStore.isOpen);
+  const planMode = useSyncExternalStore(editorStore.subscribe, getPlanMode, getPlanMode);
   const width = useWindowWidth();
   // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
-  // 門檻依實測：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 1900 px，
-  // 不夠寬時場景名與視角選單會被擠成 0 寬（1600 px 時就消失了）
-  const iconOnly = width < 1900;
-  const tight = width < 1500;
-  const narrow = width < 1360;
+  // 門檻依實測（含 Plan / 火力鈕）：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 2060 px（英文最寬），
+  // 不夠寬時場景名與視角選單會被擠成 0 寬；1440 px 以下再縮按鈕內距與間距，1280 px 仍放得下
+  const iconOnly = width < 2060;
+  const tight = width < 1600;
+  const narrow = width < 1440;
 
   return (
     <>
@@ -85,7 +87,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
         boxShadow: "0 6px 20px rgba(0, 0, 0, 0.4)",
         color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
         // 窄螢幕縮小按鈕左右內距（BarButton 讀這個變數）—— 1280 px 時才放得下全部按鈕
-        ["--wg-bar-pad" as string]: narrow ? "7px" : "10px",
+        ["--wg-bar-pad" as string]: narrow ? "5px" : "10px",
       }}>
         <WargameClockHUD embedded hidePausedBadge={tight} />
         <Divider />
@@ -108,6 +110,15 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
         <BarButton title={lang === "zh" ? "Switch to English" : "切換為中文"} onClick={() => langStore.toggle()}>
           <Languages size={15} />{lang === "zh" ? " 中" : " EN"}
         </BarButton>
+        {net.role === "off" && (
+          <BarButton accent="#fb923c" active={planMode} testId="topbar-plan"
+            title={lang === "en"
+              ? (planMode ? "Exit Plan Mode" : "Plan Mode — place / delete units, roadblocks, unit CSV, scenario JSON")
+              : (planMode ? "退出 Plan Mode" : "Plan Mode：放置 / 刪除單位、道路阻絕、單位 CSV、場景 JSON")}
+            onClick={() => (planMode ? editorStore.exitPlaceMode() : editorStore.enterPlaceMode())}>
+            <ClipboardList size={15} />{!iconOnly && " Plan"}
+          </BarButton>
+        )}
         <BarButton accent="#facc15" active={searchOpen} testId="topbar-search"
           title={lang === "en" ? "Search planner (sweep time / POD / suggested UAV count and pattern)" : "搜索規劃器（掃區時間 / POD / 建議架數與搜索圖形）"}
           onClick={() => searchPlannerStore.setOpen(!searchOpen)}>

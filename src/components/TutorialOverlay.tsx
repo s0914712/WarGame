@@ -35,8 +35,8 @@ const STEPS: Step[] = [
   },
   {
     title: { zh: "場景 / 視角 / 選單", en: "Scenario / POV / Menu" },
-    body: { zh: "頂部列右側：切換場景、視角（POV）、FoW、語言、LLM。☰ 選單收納底圖、錄製 / 回放、Plan Mode、簡報與教學。",
-            en: "Right side of the top bar: scenario, POV, FoW, language, LLM. The ☰ menu holds base map, record/replay, Plan Mode, briefing and help." },
+    body: { zh: "頂部列右側：切換場景、視角（POV）、FoW、Plan Mode、語言、LLM。☰ 選單收納底圖、錄製 / 回放、簡報與教學。",
+            en: "Right side of the top bar: scenario, POV, FoW, Plan Mode, language, LLM. The ☰ menu holds base map, record/replay, briefing and help." },
     anchor: "top-right",
   },
   {
@@ -59,8 +59,8 @@ const STEPS: Step[] = [
   },
   {
     title: { zh: "Plan Mode 擺單位", en: "Plan Mode — Place Units" },
-    body: { zh: "☰ 選單 → Plan Mode：選陣營 + 單位種類 → 點地圖放單位；選中單位後可在控制台刪除。",
-            en: "☰ menu → Plan Mode: pick side + unit kind, click the map to place; delete a selected unit from the console." },
+    body: { zh: "頂部列 📋 Plan 鈕（或 ☰ 選單）→ Plan Mode：選陣營 + 單位種類 → 點地圖放單位；選中單位後可在控制台刪除，或右鍵單位 → 刪除單位。",
+            en: "Top-bar 📋 Plan button (or ☰ menu) → Plan Mode: pick side + unit kind, click the map to place; delete a selected unit from the console, or right-click it → Delete unit." },
     anchor: "left",
   },
   {

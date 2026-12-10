@@ -515,8 +515,11 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 ### 8.8 目的地旗子（旗子訂位）/ 全單位右鍵屬性 / 後勤單位總表
 
 **右鍵選單**（`src/components/wargame/UnitContextMenu.tsx`，`WargameApp` contextmenu）：所有可控制的己方單位（地面 / 海上 / 空中）右鍵都有：
-屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
-控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）。
+屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」、刪除單位（單機才有，確認後刪、Ctrl+Z 復原）。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
+控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）；控制台「刪除」鈕在一般推演也有（單機：己方單位；FoW 關或 Plan Mode：任何單位）。
+**Plan Mode 入口**：頂部列「Plan」鈕（開 / 關，多人隱藏）或 ☰ 選單；面板「退出」後再按一次即可打開。
+
+**地圖點擊防穿透**（`src/map/mapClickGuard.ts`）：同一次點擊依序送給所有 `map.on("click")`，搜索區繪製 / 繪圖工具先註冊。雙擊完成搜索區時，第二下點擊在工具內結束繪製後，兵推 handler 會以為沒人在用 → Plan Mode 下誤放一個單位。工具處理過的點擊以 `consumeMapClick(e)` 標記，`WargameApp` / `SearchPlannerApp` 的 handler 開頭先查 `isMapClickConsumed(e)`。
 
 **目的地旗子**（`src/wargame/editor/flagStore.ts`、圖層 `src/map/wargameFlagLayer.ts`、動作 `components/wargame/flagActions.ts`）
 - 有名稱的規劃標記：`{ label, lng, lat, sideId, forUnitId? }`。插下後跳出對話框改名（預設「<呼號> 目的地」）、可改指派單位或不指定。
