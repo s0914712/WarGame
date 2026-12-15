@@ -39,7 +39,7 @@ const SIDES: Side[] = [
     isPlayer: false, ownership: "scripted", isHostileTo: [] },
 ];
 
-function mkUnit(
+export function mkUnit(
   id: string, sideId: Unit["sideId"], kind: Unit["kind"],
   callsign: string, displayName: string,
   lng: number, lat: number,
@@ -253,8 +253,8 @@ const BLUE_UNITS: Unit[] = [
   // 布雷無人艇：開場 1 分鐘在桃園登陸航道上布雷（之後已無水雷；可再編輯彈藥補雷）
   mkUnit("BLUE-USVM-01", "blue", "usv_mine", "USV-MIN", "布雷無人艇 - 桃園", 120.70, 25.06),
   // 閩江級快速布雷艇：各載 32 枚、每次佈 16 枚（右鍵「於現地佈雷」）— 桃園 / 台中登陸航道待命
-  mkUnit("BLUE-ML-01", "blue", "minelayer", "ML-TY", "閩江級布雷艇 - 桃園", 121.02, 25.10),
-  mkUnit("BLUE-ML-02", "blue", "minelayer", "ML-TC", "閩江級布雷艇 - 台中", 120.45, 24.30),
+  mkUnit("BLUE-MLY-01", "blue", "minelayer", "ML-TY", "閩江級布雷艇 - 桃園", 121.02, 25.10),
+  mkUnit("BLUE-MLY-02", "blue", "minelayer", "ML-TC", "閩江級布雷艇 - 台中", 120.45, 24.30),
   // 誘餌雷達：分散敵反輻射飛彈
   mkUnit("BLUE-RDD-01", "blue", "radar_decoy", "DCY-LS", "誘餌雷達 - 樂山南", 121.36, 24.74),
   mkUnit("BLUE-RDD-02", "blue", "radar_decoy", "DCY-ML", "誘餌雷達 - 苗栗", 120.86, 24.44),
