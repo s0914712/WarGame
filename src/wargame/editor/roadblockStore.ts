@@ -12,6 +12,8 @@ import { editorStore } from "./editorStore";
 export interface Roadblock extends RoadBlock {
   id: string;
   label: string;
+  /** 由哪個單位造成（特戰爆破）；回合制計畫卡用來扣該單位爆破器材 */
+  byUnitId?: string;
 }
 
 /** 預設阻絕半徑（公尺）：足以涵蓋路口兩側頂點，又不會擋到平行的鄰近道路 */
@@ -49,8 +51,8 @@ export const roadblockStore = {
     notify();
   },
 
-  add(lng: number, lat: number, label?: string, radiusM = ROADBLOCK_RADIUS_M): Roadblock {
-    const b: Roadblock = { id: `rb-${Date.now().toString(36)}-${++seq}`, label: label?.trim() || nextLabel(), lng, lat, radiusM };
+  add(lng: number, lat: number, label?: string, radiusM = ROADBLOCK_RADIUS_M, byUnitId?: string): Roadblock {
+    const b: Roadblock = { id: `rb-${Date.now().toString(36)}-${++seq}`, label: label?.trim() || nextLabel(), lng, lat, radiusM, ...(byUnitId ? { byUnitId } : {}) };
     blocks = [...blocks, b];
     notify();
     for (const cb of addedListeners) cb([b]);

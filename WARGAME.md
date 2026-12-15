@@ -604,3 +604,20 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | U6 | 載運特戰 | 見 S4 |
 
 場景 H 時登島 2030 新增：藍方台中港自殺無人艇 ×4、海峽警戒艇、桃園假艦、布雷艇（T+1 分在桃園登陸航道布雷）、誘餌雷達 ×2；紅方自殺無人艇蜂群 ×4（衝淡水外海沱江艦）、假艦、偵察艇、福清誘餌雷達。
+
+### 8.13 回合制（檔案交換）— 玩家 vs 統裁
+
+頂部列 ⚔（交叉劍）按鈕開「回合制」面板。兩台電腦（或同一台輪流）只靠 JSON 檔交換，不需網路，離線單檔版也能用。
+
+| 角色 | 做什麼 |
+|---|---|
+| 玩家（預設藍方） | 匯入狀態檔 → 照常下令（右鍵移動 / 攻擊、行程表、ROE、雷達、火力分配…，時鐘鎖定不推進）→ 填指揮官意圖 → 匯出計畫卡 |
+| 統裁（兼一方，預設紅方） | 開局匯出第 1 回合狀態檔 → 規劃己方（可匯出己方計畫卡留存）→ 匯入玩家計畫卡 → 開始統裁 → 暫停 = 回合結束，自動下載下一回合狀態檔（可關）；可設回合長度（10–120 分自動暫停） |
+
+| 檔案 | 格式（`src/wargame/io/turnFiles.ts`，純函式） |
+|---|---|
+| 狀態檔 `wargame-T03-state-for-blue.json` | `wargame-turn-state-v1`：回合、`stateId`、完整 `SimulationState`（依玩家方戰爭迷霧過濾 `filterStateForSide`：未偵測敵方整個移除、看得到的敵方去掉航線 / 行程 / 接戰目標 / 載員；只留己方 + 盟軍的指令、雷區、聲標、補給車、事件）+ 道路阻絕 |
+| 計畫卡 `wargame-T03-blue-plan.json` | `wargame-plan-card-v1`：陣營、回合、`stateId`、本回合新下的指令（相對匯入時佇列）、改名、攻擊優序變更、新增道路阻絕（特戰爆破帶 `byUnitId`）、指揮官意圖 |
+| 完整存檔 `wargame-T03-umpire-full.json` | 同狀態檔但 `forSide: null`（不過濾），統裁自己備份 / 換電腦續推 |
+
+統裁套用計畫卡（`applyPlanCard`）：只收卡片陣營 + 盟軍（`controlledSides`：不敵對且有共同敵人，如國軍 + 美軍）的單位指令，其他陣營 / 陣亡單位拒收；早於統裁當下的指令改成立即執行、排程到未來的保留；特戰爆破阻絕扣該單位 `demoCharges`、Plan Mode 放的阻絕列警告；回合 / `stateId` / 場景不符只警告。屬性 / 彈藥沙盒調整不進計畫卡。時鐘鎖定：`wargameClock.setLocked`（`resume()` no-op，HUD 播放鍵變鎖頭）；回合制雙方陣營 AI 迴圈不代打。狀態在 `src/wargame/turn/turnStore.ts`，面板 `components/wargame/TurnPanel.tsx`。檔案沒有加密 —— 玩家不該手動打開統裁的完整存檔。

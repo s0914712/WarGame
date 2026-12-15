@@ -96,7 +96,7 @@ export function specialActions(unit: Unit, en: boolean): SpecialAction[] {
       onClick: () => {
         if (charges <= 0 || mp) return;
         const prevBlocks = roadblockStore.getBlocks();
-        roadblockStore.add(unit.position.lng, unit.position.lat, L(`${unit.callsign} 爆破`, `${unit.callsign} demo`));
+        roadblockStore.add(unit.position.lng, unit.position.lat, L(`${unit.callsign} 爆破`, `${unit.callsign} demo`), undefined, unit.id);
         scenarioStore.updateUnitExtension(unit.id, "demoCharges", charges - 1);
         undoStore.recordCustom(L("敵後道路阻絕", "Road demolition"), () => {
           roadblockStore.setAll(prevBlocks);

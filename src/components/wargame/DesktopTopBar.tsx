@@ -32,6 +32,8 @@ import { rulerStore } from "../../map/rulerTool";
 import { drawStore } from "../../map/drawTool";
 import { assetPanelStore } from "./AssetPanel";
 import { GrayzoneBarButton } from "./GrayzonePanel";
+import { turnPanelStore } from "./TurnPanel";
+import { turnStore } from "../../wargame/turn/turnStore";
 import { sideName } from "../../wargame/i18n/names";
 
 export const TOP_BAR_HEIGHT = 56;
@@ -69,6 +71,8 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   const ammoOpen = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.isOpen, ammoStatsStore.isOpen);
   const fireOpen = useSyncExternalStore(firePlanStore.subscribe, firePlanStore.isOpen, firePlanStore.isOpen);
   const planMode = useSyncExternalStore(editorStore.subscribe, getPlanMode, getPlanMode);
+  const turnOpen = useSyncExternalStore(turnPanelStore.subscribe, turnPanelStore.isOpen, turnPanelStore.isOpen);
+  const turnActive = useSyncExternalStore(turnStore.subscribe, turnStore.isActive, turnStore.isActive);
   const width = useWindowWidth();
   // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
   // 門檻依實測（含 Plan / 火力鈕）：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 2060 px（英文最寬），
@@ -117,6 +121,15 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
               : (planMode ? "退出 Plan Mode" : "Plan Mode：放置 / 刪除單位、道路阻絕、單位 CSV、場景 JSON")}
             onClick={() => (planMode ? editorStore.exitPlaceMode() : editorStore.enterPlaceMode())}>
             <ClipboardList size={15} />{!iconOnly && " Plan"}
+          </BarButton>
+        )}
+        {net.role === "off" && (
+          <BarButton accent="#a78bfa" active={turnOpen || turnActive} testId="topbar-turn"
+            title={lang === "en"
+              ? "Turn-based play — exchange plan cards / state files (player vs umpire)"
+              : "回合制：玩家 / 統裁 交換計畫卡與狀態檔（JSON）輪流推演"}
+            onClick={() => turnPanelStore.toggle()}>
+            <Swords size={15} />{!iconOnly && turnActive && (lang === "en" ? " Turn" : " 回合")}
           </BarButton>
         )}
         <BarButton accent="#facc15" active={searchOpen} testId="topbar-search"
