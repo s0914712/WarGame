@@ -64,6 +64,8 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   usv_recon: "sensor",
   usv_decoy: "surface_combatant",   // 冒充軍艦：在敵方眼中就是水面作戰艦（apparentKind 也會這樣算）
   usv_mine: "surface_combatant",
+  minelayer: "surface_combatant",
+  minesweeper: "surface_combatant",
   radar_decoy: "sensor",
 };
 

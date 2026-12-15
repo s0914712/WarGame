@@ -5,7 +5,7 @@
  * 依單位種類與狀態回傳可用項目；不適用的不列出。
  */
 import type { ReactNode } from "react";
-import { Radio, RadioTower, Truck, EyeOff, Eye, Construction, Ship, Anchor, Bomb } from "lucide-react";
+import { Radio, RadioTower, Truck, EyeOff, Eye, Construction, Ship, Anchor, Bomb, Gauge } from "lucide-react";
 import type { Command, Unit } from "../../wargame/types";
 import { UNIT_CATALOG } from "../../wargame/catalog/units";
 import { scenarioStore } from "../../wargame/scenarioStore";
@@ -18,6 +18,7 @@ import { roadblockStore } from "../../wargame/editor/roadblockStore";
 import { undoStore } from "../../wargame/editor/undoStore";
 import { exposurePct } from "../../wargame/sim/electronicWarfare";
 import { EMBARK_MAX_KM } from "../../wargame/sim/commands";
+import { SWEEP_FAST_KNOTS } from "../../wargame/sim/mines";
 import { haversineKm } from "../../wargame/sim/geo";
 
 export interface SpecialAction {
@@ -128,13 +129,28 @@ export function specialActions(unit: Unit, en: boolean): SpecialAction[] {
     });
   }
 
-  // ── 佈雷（U5）──
-  if (unit.kind === "usv_mine") {
+  // ── 佈雷（U5 布雷無人艇 / 布雷艦分批）──
+  if (cat.domain === "sea" && typeof unit.extensions.minesLoaded === "number") {
     const left = num(unit.extensions.minesLoaded, 0);
+    const batch = Math.min(left, cat.mineBatch ?? left);
     out.push({
       testId: "act-mines", icon: <Bomb size={15} />, disabled: left <= 0,
-      label: L(`於現地佈雷（剩 ${left} 枚）`, `Lay mines here (${left} left)`),
+      label: batch < left
+        ? L(`於現地佈雷 ${batch} 枚（艙內 ${left}）`, `Lay ${batch} mines here (${left} aboard)`)
+        : L(`於現地佈雷（剩 ${left} 枚）`, `Lay mines here (${left} left)`),
       onClick: () => { issue(unit, { kind: "lay_mines" }); done(); },
+    });
+  }
+
+  // ── 掃雷（反水雷艦）：降到掃雷航速 → 掃除效率全速（> 10 節減半）──
+  if (cat.mcm && unit.position.speedKnots > 0 && unit.core.speedKnots > SWEEP_FAST_KNOTS) {
+    const slow = unit.position.speedKnots <= SWEEP_FAST_KNOTS;
+    out.push({
+      testId: "act-sweep-speed", icon: <Gauge size={15} />,
+      label: slow
+        ? L(`恢復航速 ${unit.core.speedKnots} 節`, `Resume ${unit.core.speedKnots} kn`)
+        : L(`掃雷航速 8 節（掃除效率 ×2）`, `Sweep speed 8 kn (2× clearing rate)`),
+      onClick: () => { issue(unit, { kind: "set_speed", speedKnots: slow ? unit.core.speedKnots : 8 }); done(); },
     });
   }
   return out;

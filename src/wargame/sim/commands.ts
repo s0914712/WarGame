@@ -30,6 +30,11 @@ export const DISEMBARK_SEARCH_KM = 5;
 /** 布雷：每次佈設的雷區半徑（km）與最多水雷數 */
 export const MINE_FIELD_RADIUS_KM = 1.5;
 
+/** 雷區半徑隨水雷數放大（同密度）：12 枚 = 1.5 km，夾在 1–3 km（Plan Mode 地形雷區共用） */
+export function mineFieldRadiusKm(count: number): number {
+  return Math.min(3, Math.max(1, MINE_FIELD_RADIUS_KM * Math.sqrt(Math.max(1, count) / 12)));
+}
+
 export function applyDueCommands(state: SimulationState): CommandsResult {
   if (state.pendingCommands.length === 0) {
     return { units: state.units, pendingCommands: state.pendingCommands, sonobuoys: [], mines: [], events: [] };
@@ -64,13 +69,17 @@ export function applyDueCommands(state: SimulationState): CommandsResult {
         events.push(note(simSec, c.id, u, `${u.callsign} 無水雷可佈`, `${u.callsign} has no mines to lay`));
         continue;
       }
+      // 布雷艦分批佈設（catalog.mineBatch）；布雷無人艇一次佈完
+      const n = Math.min(left, UNIT_CATALOG[u.kind].mineBatch ?? left);
       newMines.push({
         id: `mine-${simSec.toFixed(0)}-${u.id}`, sideId: u.sideId,
-        position: [u.position.lng, u.position.lat], radiusKm: MINE_FIELD_RADIUS_KM,
-        count: left, laidAtSimSec: simSec,
+        position: [u.position.lng, u.position.lat], radiusKm: mineFieldRadiusKm(n),
+        count: n, laidAtSimSec: simSec,
       });
-      units = { ...units, [u.id]: { ...u, extensions: { ...u.extensions, minesLoaded: 0 } } };
-      events.push(note(simSec, c.id, u, `${u.callsign} 佈設水雷區（${left} 枚）`, `${u.callsign} laid a minefield (${left} mines)`));
+      units = { ...units, [u.id]: { ...u, extensions: { ...u.extensions, minesLoaded: left - n } } };
+      events.push(note(simSec, c.id, u,
+        `${u.callsign} 佈設水雷區（${n} 枚${left - n > 0 ? `，艙內剩 ${left - n}` : ""}）`,
+        `${u.callsign} laid a minefield (${n} mines${left - n > 0 ? `, ${left - n} left aboard` : ""})`));
       continue;
     }
     if (c.kind === "embark") {

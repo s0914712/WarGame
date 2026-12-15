@@ -109,6 +109,10 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
   usv_decoy: { dimension: "S", functionId: "N-----" },
   usv_mine: { dimension: "S", functionId: "N-----" },
 
+  // 布雷 / 掃雷艦 — Sea Surface, Combatant, Mine Warfare Vessel（2525C：CMML 布雷艦 / CMMS 掃雷艦）
+  minelayer: { dimension: "S", functionId: "CMML--" },
+  minesweeper: { dimension: "S", functionId: "CMMS--" },
+
   // 誘餌雷達 — 自己人看到的是 Ground Equipment, Sensor, Radar（敵方看到的是 spoofKind 的符號）
   radar_decoy: { dimension: "G", functionId: "ESR---" },
 };
@@ -130,7 +134,7 @@ const ALL_KINDS: UnitKind[] = [
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
   "frigate", "ammo_depot", "logistics_depot", "sof",
-  "usv", "usv_recon", "usv_decoy", "usv_mine", "radar_decoy",
+  "usv", "usv_recon", "usv_decoy", "usv_mine", "minelayer", "minesweeper", "radar_decoy",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

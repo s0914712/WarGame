@@ -36,6 +36,8 @@ export interface LlmStateExport {
   units: LlmUnitView[];
   /** 己方已佈放的聲標屏幕（反潛）；無則省略 */
   sonobuoys?: Array<{ lng: number; lat: number; mdrKm: number; side: SideId }>;
+  /** 看得到的海上雷區：己方 / 友軍佈的 + 已偵知的敵方雷區（掃雷艦 / 觸雷）；無則省略 */
+  minefields?: Array<{ lng: number; lat: number; radiusKm: number; mines: number; side: SideId; enemy: boolean }>;
 }
 
 export interface LlmUnitView {

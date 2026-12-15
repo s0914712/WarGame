@@ -67,6 +67,9 @@ function roleOf(kind: UnitKind): Role {
     case "usv_recon":        return "static";
     case "usv_decoy":        return "escort";
     case "usv_mine":         return "static";
+    // 布雷 / 掃雷艦：照場景航線（掃雷艦開在登陸艦隊前方），不主動接戰
+    case "minelayer":        return "static";
+    case "minesweeper":      return "static";
     case "radar_decoy":      return "static";
   }
 }

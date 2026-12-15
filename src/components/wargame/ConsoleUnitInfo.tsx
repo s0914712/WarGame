@@ -23,6 +23,7 @@ import { SUB_MAX_DEPTH_M } from "../../wargame/sim/sonar";
 import { loadoutOf, weaponCanHit } from "../../wargame/catalog/weapons";
 import { sideName } from "../../wargame/i18n/names";
 import { haversineKm, bearingDeg } from "../../wargame/sim/geo";
+import { SWEEP_FAST_KNOTS } from "../../wargame/sim/mines";
 import type { SideId, Unit, WeaponMagazine } from "../../wargame/types";
 import { t, useLang, langStore } from "../../wargame/i18n/lang";
 import {
@@ -483,7 +484,22 @@ function SpecialChips({ unit }: { unit: Unit }) {
     const c = unit.cargo ?? [];
     chips.push(<Chip key="cg" k={en ? "Embarked" : "載運"} v={`${c.length}/${cat.carryCapacity}${c.length ? " · " + c.map((x) => x.callsign).join(", ") : ""}`} />);
   }
-  if (typeof unit.extensions.minesLoaded === "number") chips.push(<Chip key="mn" k={en ? "Mines" : "水雷"} v={`${unit.extensions.minesLoaded}`} />);
+  if (typeof unit.extensions.minesLoaded === "number") {
+    const batch = cat.mineBatch && cat.mineBatch < unit.extensions.minesLoaded ? (en ? ` · ${cat.mineBatch} per lay` : ` · 每次 ${cat.mineBatch}`) : "";
+    chips.push(<Chip key="mn" k={en ? "Mines" : "水雷"} v={`${unit.extensions.minesLoaded}${batch}`} />);
+  }
+  if (cat.mcm) {
+    const st = scenarioStore.getState();
+    const sides = st.scenario.sides;
+    const known = (st.mines ?? []).filter((m) => m.count > 0 && m.revealedTo?.[unit.sideId] && m.sideId !== unit.sideId
+      && (sides.find((x) => x.id === unit.sideId)?.isHostileTo.includes(m.sideId) ?? false));
+    const inside = known.find((m) => haversineKm(m.position, [unit.position.lng, unit.position.lat]) <= m.radiusKm);
+    chips.push(<Chip key="mcm" k={en ? "Mine countermeasures" : "反水雷"}
+      v={inside
+        ? (en ? `sweeping · ${inside.count} left${unit.position.speedKnots > SWEEP_FAST_KNOTS ? " (slow down for 2×)" : ""}` : `掃雷中 · 剩 ${inside.count} 枚${unit.position.speedKnots > SWEEP_FAST_KNOTS ? "（減速可加倍）" : ""}`)
+        : (en ? `${known.length} enemy field(s) found` : `已偵知敵雷區 ${known.length} 片`)}
+      color={inside ? "#fbbf24" : "#e2e8f0"} />);
+  }
   return <>{chips}</>;
 }
 

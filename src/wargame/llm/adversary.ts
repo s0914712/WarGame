@@ -274,7 +274,7 @@ const RULES_ZH = `# 你的角色
     { "kind": "set_radar", "unitId": "...", "on": false, "reason": "雷達關機躲電偵 / 反輻射飛彈" },
     { "kind": "relocate", "unitId": "...", "waypoints": [[lng, lat]], "reason": "雷達 / 防空陣地轉換" },
     { "kind": "set_hide", "unitId": "...", "on": true, "reason": "特戰潛伏" },
-    { "kind": "lay_mines", "unitId": "...", "reason": "布雷無人艇布雷" },
+    { "kind": "lay_mines", "unitId": "...", "reason": "布雷無人艇 / 布雷艦布雷" },
     { "kind": "embark", "unitId": "...", "carrierId": "...", "reason": "特戰登艇" },
     { "kind": "disembark", "unitId": "...", "reason": "載具放下特戰" }
   ]

@@ -174,6 +174,9 @@ export const SCHEMA_DOC = `# 兵棋 LLM 控制協定 v1
   \`embark\` 登上 3 km 內載具、載具用 \`disembark\` 放到最近陸地。
 - **無人艇**：usv 自殺艇（貼近撞擊，近迫武器只能在 2 km 內攔截）、usv_recon 偵察警戒、
   usv_decoy 假艦、usv_mine 布雷（\`lay_mines\` 在當前位置布雷區，敵艦通過會觸雷）。
+- **布雷 / 掃雷**：minelayer 布雷艦載 32 枚、每次 \`lay_mines\` 佈 16 枚（可佈兩片）。
+  minesweeper 掃雷艦接近敵方雷區（邊緣 2 km 內）即偵知、在雷區內約每分鐘掃除 1 枚（航速 > 10 節減半，
+  可先 \`set_speed\` 8 節），自身觸雷機率只有一般艦的 1/5。登陸艦隊前方先派掃雷艦開道。
 
 5. **只能命令己方**（side === "blue" 且 isPlayer === true 的陣營）；命令對方單位會被允許但沒意義
 6. **JSON 必須合法**：尤其 \`version\` 欄位必須完全相同

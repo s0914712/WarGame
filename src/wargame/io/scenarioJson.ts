@@ -2,14 +2,15 @@
  * 場景 JSON 匯出 / 匯入 — 純函式（零 browser 依賴）。
  *
  * 匯出（Plan Mode「匯出場景 JSON」）：Scenario 原欄位 + 目前所有單位（含彈艙 / AST·FLST 庫存 / 行程表 / 改名）
- *   + roadblocks（道路阻絕，選填欄位）。
+ *   + roadblocks（道路阻絕，選填欄位）+ mines（海上雷區，選填；匯入後放進 Scenario.mines，開局生效）。
  * 匯入（「匯入場景 JSON」）：寬鬆檢查並補預設值 —— 手寫或舊版檔缺欄位也能載入：
  *   - 缺 sides → 用空白場景的陣營；缺 camera → 以單位範圍中心；缺時間 / 勝負條件 → 預設值
  *   - 單位缺 core / extensions / 彈艙 → 依類型預設；未知類型 / 未知陣營 / 座標壞掉 → 略過並列出
  *   - 重複 id → 改新 id；偵測狀態（detectedBy / 計時）一律清空（匯出當下的接觸不該帶進新局）
  *   - 回放檔（wargame-replay-v1）→ 明確告知用「回放 → 載入」
  */
-import type { LngLat, Scenario, SideId, SimulationState, Unit, UnitId } from "../types";
+import type { LngLat, MineField, Scenario, SideId, SimulationState, Unit, UnitId } from "../types";
+import { mineFieldRadiusKm } from "../sim/commands";
 import { UNIT_CATALOG } from "../catalog/units";
 import { createUnit } from "../editor/unitFactory";
 import { EMPTY_SCENARIO } from "../scenarios/empty";
@@ -30,6 +31,10 @@ export function formatScenarioJson(state: SimulationState, roadblocks: readonly 
   const exported = {
     ...state.scenario,
     units: Object.values(state.units).filter((u) => u.hpCurrent > 0),
+    // 海上雷區：匯出「目前」雷區（含 Plan Mode 新放的、扣掉已觸發 / 掃除的），偵知狀態不帶
+    ...(state.mines?.length
+      ? { mines: state.mines.filter((m) => m.count > 0).map(({ revealedTo: _r, ...m }) => { void _r; return { ...m, laidAtSimSec: 0 }; }) }
+      : { mines: undefined }),
     ...(roadblocks.length
       ? { roadblocks: roadblocks.map((b) => ({ lng: b.lng, lat: b.lat, ...(b.label ? { label: b.label } : {}), ...(b.radiusM ? { radiusM: b.radiusM } : {}) })) }
       : {}),
@@ -128,6 +133,25 @@ export function parseScenarioJson(text: string, en = false): ScenarioJsonImport 
     camera,
     victoryConditions: Array.isArray(raw.victoryConditions) ? (raw.victoryConditions as Scenario["victoryConditions"]) : [],
   };
+  // 海上雷區（選填）：座標 / 陣營 / 枚數驗證，半徑缺 → 依枚數推算
+  delete scenario.mines;
+  if (Array.isArray(raw.mines)) {
+    const mines: MineField[] = [];
+    raw.mines.forEach((m, i) => {
+      if (!isObj(m) || !Array.isArray(m.position) || !fin(m.position[0]) || !fin(m.position[1])) { warnings.push(L(`第 ${i + 1} 片雷區座標無效，略過`, `Minefield #${i + 1}: invalid position, skipped`)); return; }
+      if (typeof m.sideId !== "string" || !sideIds.has(m.sideId)) { warnings.push(L(`第 ${i + 1} 片雷區陣營未知，略過`, `Minefield #${i + 1}: unknown side, skipped`)); return; }
+      const count = fin(m.count) ? Math.max(1, Math.round(m.count)) : 12;
+      mines.push({
+        id: typeof m.id === "string" && m.id ? m.id : `mf-import-${i + 1}`,
+        sideId: m.sideId as SideId,
+        position: [m.position[0], m.position[1]],
+        radiusKm: fin(m.radiusKm) && m.radiusKm > 0 ? m.radiusKm : mineFieldRadiusKm(count),
+        count, laidAtSimSec: 0, preset: true,
+        ...(typeof m.label === "string" && m.label ? { label: m.label } : {}),
+      });
+    });
+    if (mines.length) scenario.mines = mines;
+  }
   delete (scenario as { roadblocks?: unknown }).roadblocks;
   delete (scenario as { flags?: unknown }).flags;
 

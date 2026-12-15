@@ -219,6 +219,26 @@ export const scenarioStore = {
     notify();
   },
 
+  /** Plan Mode「海上雷區」地形：加入一片預置雷區（立即生效，匯出場景 JSON 時一併帶出） */
+  addMineField(field: import("./types").MineField): void {
+    state = { ...state, mines: [...(state.mines ?? []), field] };
+    notify();
+  },
+
+  /** Plan Mode：移除雷區（id） */
+  removeMineField(id: string): void {
+    const cur = state.mines ?? [];
+    if (!cur.some((m) => m.id === id)) return;
+    state = { ...state, mines: cur.filter((m) => m.id !== id) };
+    notify();
+  },
+
+  /** Plan Mode：整組設定雷區（清除 / 復原用） */
+  setMineFields(list: import("./types").MineField[]): void {
+    state = { ...state, mines: list };
+    notify();
+  },
+
   /** Plan Mode：刪除單位 */
   removeUnit(unitId: UnitId): void {
     if (!state.units[unitId]) return;

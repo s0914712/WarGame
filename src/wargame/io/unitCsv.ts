@@ -185,6 +185,8 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   usv_recon: "usv_recon", 警戒無人艇: "usv_recon", 偵察無人艇: "usv_recon",
   usv_decoy: "usv_decoy", 誘餌無人艇: "usv_decoy", 假艦: "usv_decoy",
   usv_mine: "usv_mine", 布雷無人艇: "usv_mine",
+  minelayer: "minelayer", 布雷艦: "minelayer", 布雷艇: "minelayer", 閩江級: "minelayer",
+  minesweeper: "minesweeper", 掃雷艦: "minesweeper", 獵雷艦: "minesweeper", 掃雷艇: "minesweeper", mcm: "minesweeper",
   radar_decoy: "radar_decoy", 誘餌雷達: "radar_decoy", 假雷達: "radar_decoy",
   sof: "sof", 特戰: "sof", 特戰小組: "sof", 特種部隊: "sof", 特戰部隊: "sof", 蛙兵: "sof", 海龍蛙兵: "sof", 特指部: "sof", 特戰旅: "sof",
 };

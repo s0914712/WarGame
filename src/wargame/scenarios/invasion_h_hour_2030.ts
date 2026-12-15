@@ -19,6 +19,7 @@
  *
  * 預期時長：60+ 分鐘。建議速率 30×。
  */
+import { mineFieldRadiusKm } from "../sim/commands";
 import type { Scenario, Side, Unit } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
 import { SIDE_COLORS } from "../symbology/sideColors";
@@ -251,6 +252,9 @@ const BLUE_UNITS: Unit[] = [
   mkUnit("BLUE-USVD-01", "blue", "usv_decoy", "USV-DCY", "假艦無人艇 - 桃園", 120.85, 25.20),
   // 布雷無人艇：開場 1 分鐘在桃園登陸航道上布雷（之後已無水雷；可再編輯彈藥補雷）
   mkUnit("BLUE-USVM-01", "blue", "usv_mine", "USV-MIN", "布雷無人艇 - 桃園", 120.70, 25.06),
+  // 閩江級快速布雷艇：各載 32 枚、每次佈 16 枚（右鍵「於現地佈雷」）— 桃園 / 台中登陸航道待命
+  mkUnit("BLUE-ML-01", "blue", "minelayer", "ML-TY", "閩江級布雷艇 - 桃園", 121.02, 25.10),
+  mkUnit("BLUE-ML-02", "blue", "minelayer", "ML-TC", "閩江級布雷艇 - 台中", 120.45, 24.30),
   // 誘餌雷達：分散敵反輻射飛彈
   mkUnit("BLUE-RDD-01", "blue", "radar_decoy", "DCY-LS", "誘餌雷達 - 樂山南", 121.36, 24.74),
   mkUnit("BLUE-RDD-02", "blue", "radar_decoy", "DCY-ML", "誘餌雷達 - 苗栗", 120.86, 24.44),
@@ -624,6 +628,17 @@ const RED_UNITS: Unit[] = [
   mkUnit("RED-USVR-01", "red", "usv_recon", "USV-RR", "偵察無人艇", 119.95, 24.85),
   // 誘餌雷達（平潭）
   mkUnit("RED-RDD-01", "red", "radar_decoy", "DCY-FQ", "誘餌雷達 - 福清", 119.43, 25.67),
+  // 082II 型獵雷艦：編在各兩棲艦群最前方（14 節，比登陸艦慢，會被逐漸追上）；
+  // 接近敵方雷區（邊緣 2 km）即偵知，在雷區內約每分鐘掃除 1 枚（航速 > 10 節減半 → 右鍵「掃雷航速 8 節」）
+  mkUnit("RED-MCM-A", "red", "minesweeper", "MCM-A", "082II 獵雷艦 A（桃園航道）", 120.12, 25.44, {
+    speedKnots: 14, waypoints: [[120.36, 25.285], [120.70, 25.06], [120.85, 25.00]],
+  }),
+  mkUnit("RED-MCM-B", "red", "minesweeper", "MCM-B", "082II 獵雷艦 B（台中航道）", 119.02, 24.58, {
+    speedKnots: 14, waypoints: [[119.30, 24.30], [120.10, 24.24], [120.38, 24.215], [120.36, 24.155]],
+  }),
+  mkUnit("RED-MCM-C", "red", "minesweeper", "MCM-C", "082II 獵雷艦 C（台南航道）", 117.95, 23.55, {
+    speedKnots: 14, waypoints: [[119.30, 23.13], [120.02, 23.11], [120.08, 23.10]],
+  }),
 ];
 
 const NEUTRAL_UNITS: Unit[] = [
@@ -645,6 +660,13 @@ export const INVASION_H_HOUR_2030: Scenario = {
   units: [...BLUE_UNITS, ...US_UNITS, ...RED_UNITS, ...NEUTRAL_UNITS],
   pendingCommands: [
     { id: "init-mines-ty", unitId: "BLUE-USVM-01", simAtSec: 60, kind: "lay_mines" },
+  ],
+  // 開戰前預置的海上雷區（Plan Mode「海上雷區」地形）：桃園外海 A 群航道、台中港南北、台南外海
+  mines: [
+    { id: "mf-preset-ty", sideId: "blue", label: "桃園外海雷區", position: [120.36, 25.28], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-tcn", sideId: "blue", label: "台中港北雷區", position: [120.38, 24.215], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-tcs", sideId: "blue", label: "台中港南雷區", position: [120.36, 24.155], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-tn", sideId: "blue", label: "台南外海雷區", position: [120.02, 23.11], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
   ],
   camera: {
     center: [120.30, 24.20],

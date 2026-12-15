@@ -59,6 +59,7 @@ import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargame
 import { attachWargameFlagLayer, FLAG_HIT_LAYERS } from "./map/wargameFlagLayer";
 import { flagStore } from "./wargame/editor/flagStore";
 import { roadblockStore } from "./wargame/editor/roadblockStore";
+import { minefieldStore } from "./wargame/editor/minefieldStore";
 import { nearestRoadNode } from "./wargame/routing/roadGraph";
 import { RouteNoticeBanner } from "./components/wargame/RouteNoticeBanner";
 import { applySearchHandoff, SEARCH_HANDOFF_PARAM, takeSearchHandoff, tracksBounds } from "./wargame/search/searchLaunch";
@@ -394,6 +395,11 @@ export default function WargameApp() {
           // A 鍵攻擊選標：點到有效敵方 → 接戰；點空白 / 非敵方 → 取消
           const targetId = unitAtPoint(map, e.point);
           if (!targetId || !editorStore.pickAttackTarget(targetId)) editorStore.cancel();
+          return;
+        }
+        if (mode === "placeUnit" && minefieldStore.isPlacing()) {
+          // 海上雷區地形：點既有雷區 → 移除；海上空白處 → 放一片（陸地不放）
+          minefieldStore.clickAt(e.lngLat.lng, e.lngLat.lat);
           return;
         }
         if (mode === "placeUnit" && roadblockStore.isPlacing()) {

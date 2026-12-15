@@ -1045,6 +1045,49 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     defaultExtensions: { stealth: 0.5, minesLoaded: 12 },
   },
 
+  // 布雷艦（閩江級快速布雷艇 / 918 型）：載雷 32 枚、每次 lay_mines 佈 16 枚（mineBatch）→ 半徑 ~1.7 km 雷區，
+  // 可在登陸航道上連續佈兩片。航速慢、無武器，靠近岸防空傘下作業。
+  minelayer: {
+    kind: "minelayer",
+    displayName: "布雷艦",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    radarEmitter: true, radarOffDetectionKm: 8, mineBatch: 16,
+    defaultCore: { rangeKm: 0, speedKnots: 14, movementRangeKm: 3000, detectionRangeKm: 24, hpMax: 40 },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 10,   step: 1,   unit: "km" },
+      speedKnots:       { min: 0,   max: 25,   step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 200, max: 6000, step: 100, unit: "km" },
+      detectionRangeKm: { min: 5,   max: 60,   step: 1,   unit: "km" },
+      hpMax:            { min: 10,  max: 120,  step: 5,   unit: "點" },
+    },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
+    defaultExtensions: { minesLoaded: 32 },
+  },
+
+  // 掃雷 / 獵雷艦（082II / 永靖級）：接近敵方雷區（半徑 + 2 km）即偵知 → 雷區在己方地圖顯示；
+  // 進入雷區後約每分鐘掃除 1 枚（航速 > 10 節減半），消磁 + 遙控獵雷具 → 自身觸雷機率 × 0.2（sim/mines.ts）。
+  minesweeper: {
+    kind: "minesweeper",
+    displayName: "掃雷艦",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    radarEmitter: true, radarOffDetectionKm: 6, mcm: true,
+    defaultCore: { rangeKm: 0, speedKnots: 14, movementRangeKm: 2500, detectionRangeKm: 18, hpMax: 35 },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 10,   step: 1,   unit: "km" },
+      speedKnots:       { min: 0,   max: 25,   step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 200, max: 6000, step: 100, unit: "km" },
+      detectionRangeKm: { min: 5,   max: 60,   step: 1,   unit: "km" },
+      hpMax:            { min: 10,  max: 120,  step: 5,   unit: "點" },
+    },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
+  },
+
   // 誘餌雷達：拖車式假雷達訊號源（訊號特徵仿機動雷達車 92.6 km）— 不能真的偵測，
   // 在敵方 ESM / 雷達上看起來是機動雷達車，吸引反輻射飛彈；近距目視才識破。
   radar_decoy: {
@@ -1121,5 +1164,7 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   usv_recon: "Picket USV",
   usv_decoy: "Decoy USV",
   usv_mine: "Minelaying USV",
+  minelayer: "Minelayer",
+  minesweeper: "Minesweeper",
   radar_decoy: "Decoy Radar",
 };

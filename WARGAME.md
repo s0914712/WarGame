@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 31 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 33 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 特戰小組 / 自殺無人艇 / 偵察警戒無人艇 / 假艦無人艇 / 布雷無人艇 / 誘餌雷達）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 特戰小組 / 自殺無人艇 / 偵察警戒無人艇 / 假艦無人艇 / 布雷無人艇 / 布雷艦 / 掃雷艦 / 誘餌雷達）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 31 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `sof` / `usv` / `usv_recon` / `usv_decoy` / `usv_mine` / `radar_decoy` |
+| `UnitKind` | 33 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `sof` / `usv` / `usv_recon` / `usv_decoy` / `usv_mine` / `minelayer` / `minesweeper` / `radar_decoy` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -59,7 +59,7 @@
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
 ### `src/wargame/catalog/units.ts` — 單位目錄
-`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 31 種：
+`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 33 種：
 - `domain` / `iconShape` / `defaultAltitudeM`
 - `defaultCore` — 場景未指定就用這套
 - `defaultExtensions` — 放置 / 載入場景時預填的 extension（如 UAV 的 `endurance` 滯空時數、`commandRadiusKm` 作戰半徑）
@@ -103,7 +103,7 @@
 ### `src/wargame/symbology/` — NATO 符號
 | 檔 | 用途 |
 |---|---|
-| `sidc.ts` | 31 種 × 5 陣營 SIDC，iconNameOf() 對應 |
+| `sidc.ts` | 33 種 × 5 陣營 SIDC，iconNameOf() 對應 |
 | `loadSymbols.ts` | 啟動時用 milsymbol 產 SVG → Mapbox `addImage` |
 
 ### `src/wargame/search/` — 無人機搜索規劃（IAMSAR）
@@ -600,10 +600,22 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | U2 | 蜂群 | Plan Mode 海上單位面板「蜂群 1 / 4 / 8」一次放 N 艘環形編隊；飽和近迫武器 |
 | U3 | 警戒哨 `usv_recon` | 雷達 40 km + ESM + BDA，可載 1 組特戰 |
 | U4 | 假艦 `usv_decoy` | 冒充水面艦（訊號 150 km）吸引反艦飛彈 |
-| U5 | 布雷 `usv_mine` | 右鍵「布雷」在當前位置布 1.5 km 雷區（`minesLoaded` 12）；敵方水面艦（不含無人艇 / 潛艦）> 0.5 kn 通過，每 km 觸雷機率 min(0.5, 枚數 × 3%)，傷害 40% hpMax（`sim/mines.ts`，圖層 `map/wargameMineLayer.ts` 只畫己方雷區） |
+| U5 | 布雷 `usv_mine` | 右鍵「布雷」在當前位置布 1.5 km 雷區（`minesLoaded` 12）；敵方水面艦（不含無人艇 / 潛艦）> 0.5 kn 通過，每 km 觸雷機率 min(0.5, 枚數 × 3%)，傷害 40% hpMax（`sim/mines.ts`，圖層 `map/wargameMineLayer.ts` 畫己方雷區 + 已偵知的敵方雷區）。雷區半徑隨枚數放大 `mineFieldRadiusKm(n)` = 1.5 km × √(n/12)，夾 1–3 km |
 | U6 | 載運特戰 | 見 S4 |
 
 場景 H 時登島 2030 新增：藍方台中港自殺無人艇 ×4、海峽警戒艇、桃園假艦、布雷艇（T+1 分在桃園登陸航道布雷）、誘餌雷達 ×2；紅方自殺無人艇蜂群 ×4（衝淡水外海沱江艦）、假艦、偵察艇、福清誘餌雷達。
+
+#### 布雷 / 掃雷 / 海上雷區地形
+
+| 項目 | 內容 |
+|---|---|
+| 布雷艦 `minelayer`（國軍閩江級 / 解放軍 918 型） | 14 節、載雷 32（`minesLoaded`）、每次 `lay_mines` 佈 `catalog.mineBatch` = 16 枚（半徑 ~1.7 km）→ 一艘可佈兩片；右鍵「於現地佈雷 16 枚（艙內 N）」 |
+| 掃雷艦 `minesweeper`（解放軍 082II / 國軍永靖級，`catalog.mcm`） | 距敵方雷區邊緣 `MCM_DETECT_KM` 2 km 內 → 偵知（`MineField.revealedTo[side]`，己方地圖以粗線「敵雷區 ×N」顯示）；在雷區內每 60 秒掃除 1 枚（航速 > 10 節減半，右鍵「掃雷航速 8 節」）、掃清發事件；自身觸雷機率 × 0.2（消磁 + 遙控獵雷具）。控制台「反水雷」晶片顯示掃雷中 / 已偵知片數 |
+| 觸雷曝光 | 艦艇觸雷 → 該雷區對受害方曝光（之後在其地圖與回合狀態檔中可見） |
+| 海上雷區地形（Plan Mode「海上雷區（地形）」） | 選佈雷陣營 + 水雷數（8 / 16 / 24 / 32）→ 點海面放置預置雷區（陸地不放）、點既有雷區移除、「清除」移除全部預置雷區；放置中地圖顯示所有陣營的雷區。存在 `SimulationState.mines`（`preset: true`），匯出場景 JSON 帶 `mines`，匯入後成為 `Scenario.mines`，開局由 `buildInitialState` 複製。狀態 `editor/minefieldStore.ts`、面板 `components/wargame/MinefieldControls.tsx` |
+| 回合制 / LLM | 狀態檔只留己方 / 盟軍雷區 + 已偵知的敵方雷區（`scenario.mines` 預置清單只留己方）；LLM 狀態匯出 `minefields`（同可見規則，`mineFieldVisibleTo`） |
+
+場景 H 時登島 2030：藍方閩江級布雷艇 ×2（桃園 / 台中待命）+ 預置雷區 4 片（桃園外海 A 群航道、台中港北 / 南、台南外海，各 24 枚）；紅方 082II 獵雷艦 ×3 編在三個兩棲艦群最前方。
 
 ### 8.13 回合制（檔案交換）— 玩家 vs 統裁
 
@@ -616,7 +628,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 | 檔案 | 格式（`src/wargame/io/turnFiles.ts`，純函式） |
 |---|---|
-| 狀態檔 `wargame-T03-state-for-blue.json` | `wargame-turn-state-v1`：回合、`stateId`、完整 `SimulationState`（依玩家方戰爭迷霧過濾 `filterStateForSide`：未偵測敵方整個移除、看得到的敵方去掉航線 / 行程 / 接戰目標 / 載員；只留己方 + 盟軍的指令、雷區、聲標、補給車、事件）+ 道路阻絕 |
+| 狀態檔 `wargame-T03-state-for-blue.json` | `wargame-turn-state-v1`：回合、`stateId`、完整 `SimulationState`（依玩家方戰爭迷霧過濾 `filterStateForSide`：未偵測敵方整個移除、看得到的敵方去掉航線 / 行程 / 接戰目標 / 載員；只留己方 + 盟軍的指令、雷區（+ 已偵知的敵方雷區）、聲標、補給車、事件）+ 道路阻絕 |
 | 計畫卡 `wargame-T03-blue-plan.json` | `wargame-plan-card-v1`：陣營、回合、`stateId`、本回合新下的指令（相對匯入時佇列）、改名、攻擊優序變更、新增道路阻絕（特戰爆破帶 `byUnitId`）、指揮官意圖 |
 | 完整存檔 `wargame-T03-umpire-full.json` | 同狀態檔但 `forSide: null`（不過濾），統裁自己備份 / 換電腦續推 |
 

@@ -58,6 +58,8 @@ export type UnitKind =
   | "usv_recon"        // 警戒無人艇：長航時前沿感測 / 電子偵察 / 載運 1 組特戰
   | "usv_decoy"        // 誘餌無人艇：雷達反射器，在敵方雷達上像一艘軍艦（spoofKind）
   | "usv_mine"         // 布雷無人艇：在登陸航道佈設水雷區（state.mines）
+  | "minelayer"        // 布雷艦（閩江級快速布雷艇 / 918 型）：載雷多、分批佈設大型雷區
+  | "minesweeper"      // 掃雷 / 獵雷艦（082II / 永靖級）：偵知並掃除雷區（catalog.mcm）
   | "radar_decoy";     // 誘餌雷達：假雷達訊號源，吸引反輻射飛彈（spoofKind = mobile_radar）
 export type Domain = "land" | "air" | "sea" | "subsurface";
 
@@ -112,6 +114,10 @@ export interface UnitCatalogEntry {
   carryCapacity?: number;
   /** 戰損評估感測器：看得到敵方目標的確切損傷（特戰 / 無人機 / 警戒無人艇） */
   bdaSensor?: boolean;
+  /** 每次 lay_mines 佈設的水雷數（布雷艦分批佈設）；省略 = 一次佈完 */
+  mineBatch?: number;
+  /** 反水雷（掃雷 / 獵雷）：靠近可偵知敵方雷區、在雷區內逐枚掃除，自身觸雷機率大減（sim/mines.ts） */
+  mcm?: boolean;
 }
 
 export interface UnitConstraints {
@@ -576,6 +582,8 @@ export interface Scenario {
    * 研究頁場景設 false → 預先計算的研究結果不受影響。
    */
   ewModel?: boolean;
+  /** 預置海上雷區（Plan Mode「海上雷區」地形 / 場景作者佈設）；開局複製到 state.mines */
+  mines?: MineField[];
 }
 
 /**
@@ -702,9 +710,15 @@ export interface MineField {
   sideId: SideId;
   position: LngLat;
   radiusKm: number;
-  /** 剩餘水雷數（每次觸雷 −1，歸零移除） */
+  /** 剩餘水雷數（每次觸雷 / 掃除 −1，歸零移除） */
   count: number;
   laidAtSimSec: number;
+  /** 已被哪些敵方陣營偵知（掃雷艦接近 / 己艦觸雷）→ 該方地圖畫出、回合狀態檔保留 */
+  revealedTo?: Partial<Record<SideId, boolean>>;
+  /** 雷區名稱（Plan Mode 地形雷區） */
+  label?: string;
+  /** 場景預置（Plan Mode「海上雷區」地形）而非開戰後由單位佈設 */
+  preset?: boolean;
 }
 
 // ── simulation state ─────────────────────────────────────

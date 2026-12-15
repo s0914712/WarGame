@@ -95,7 +95,7 @@ function redactHostile(u: Unit): Unit {
 
 /**
  * 依 sideId 戰爭迷霧過濾狀態：沒偵測到（hidden）的敵方單位整個移除；
- * 看得到的敵方去掉意圖資訊；只留本方 / 盟軍的指令、雷區、聲標、補給車、TMA / 交會計時；
+ * 看得到的敵方去掉意圖資訊；只留本方 / 盟軍的指令、雷區（+ 已偵知的敵方雷區）、聲標、補給車、TMA / 交會計時；
  * 事件只留本方 / 盟軍是攻擊方，或本方 / 盟軍被打（非偵測類）的。
  */
 export function filterStateForSide(state: SimulationState, sideId: SideId): SimulationState {
@@ -119,6 +119,7 @@ export function filterStateForSide(state: SimulationState, sideId: SideId): Simu
       ...state.scenario,
       units: state.scenario.units.filter((u) => !hostile(u.sideId)),
       pendingCommands: state.scenario.pendingCommands.filter((c) => ownUnit(c.unitId)),
+      ...(state.scenario.mines ? { mines: state.scenario.mines.filter((m) => mine.has(m.sideId)) } : {}),
     },
     units,
     pendingCommands: state.pendingCommands.filter((c) => ownUnit(c.unitId)),
@@ -126,7 +127,8 @@ export function filterStateForSide(state: SimulationState, sideId: SideId): Simu
     eventsAll: state.eventsAll.filter(keepEvent),
     missiles: state.missiles.filter((m) => ownUnit(m.attackerId) || ownUnit(m.targetId)),
     sonobuoys: state.sonobuoys.filter((b) => mine.has(b.sideId)),
-    ...(state.mines ? { mines: state.mines.filter((m) => mine.has(m.sideId)) } : {}),
+    // 雷區：己方 / 友軍佈的 + 已被己方偵知的敵方雷區（掃雷艦 / 觸雷）
+    ...(state.mines ? { mines: state.mines.filter((m) => mine.has(m.sideId) || [...mine].some((s) => m.revealedTo?.[s])) } : {}),
     ...(state.convoys ? { convoys: state.convoys.filter((c) => mine.has(c.sideId)) } : {}),
     ...(state.passiveContacts ? { passiveContacts: state.passiveContacts.filter((p) => p.observerSideId === sideId) } : {}),
     tmaTracks: tma,

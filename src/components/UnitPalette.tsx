@@ -8,7 +8,7 @@
  * - [💾 Export]：當前場景下載為 JSON
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower } from "lucide-react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower, Grip, ScanSearch } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore, SWARM_SIZES } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -18,6 +18,8 @@ import { netStore } from "../wargame/net/netStore";
 import { roadblockStore } from "../wargame/editor/roadblockStore";
 import { flagStore } from "../wargame/editor/flagStore";
 import { RoadblockControls } from "./wargame/RoadblockControls";
+import { MinefieldControls } from "./wargame/MinefieldControls";
+import { minefieldStore } from "../wargame/editor/minefieldStore";
 import { UnitCsvPanel } from "./wargame/UnitCsvPanel";
 import { parseScenarioJson } from "../wargame/io/scenarioJson";
 import { wargameClock } from "../wargame/clock";
@@ -98,6 +100,8 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
   { kind: "usv_recon",        Icon: Eye,          cat: "sea" },
   { kind: "usv_decoy",        Icon: Copy,         cat: "sea" },
   { kind: "usv_mine",         Icon: CircleDot,    cat: "sea" },
+  { kind: "minelayer",        Icon: Grip,         cat: "sea" },
+  { kind: "minesweeper",      Icon: ScanSearch,   cat: "sea" },
   // 地面單位
   { kind: "missile_launcher", Icon: Rocket,       cat: "ground" },
   { kind: "mlrs",             Icon: Flame,        cat: "ground" },
@@ -149,7 +153,9 @@ export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean 
 function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded?: boolean; hideLauncher?: boolean } = {}) {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const en = useLang() === "en";
-  const rbPlacing = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.isPlacing);
+  const rbPlacing0 = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.isPlacing);
+  const mfPlacing = useSyncExternalStore(minefieldStore.subscribe, minefieldStore.isPlacing);
+  const rbPlacing = rbPlacing0 || mfPlacing;
   const s = getSnapshot();
   const isPlanning = s.mode === "placeUnit";
   const sides = scenarioStore.getState().scenario.sides;
@@ -161,7 +167,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     setCat(c);
     try { localStorage.setItem(CAT_KEY, c); } catch { /* ignore */ }
     // 換分頁 → 改放該分頁第一種（否則點地圖仍放上一分頁的單位，按鈕卻看不到選中）
-    if (catOf(s.placingKind) !== c && !roadblockStore.isPlacing()) {
+    if (catOf(s.placingKind) !== c && !roadblockStore.isPlacing() && !minefieldStore.isPlacing()) {
       const first = KIND_OPTIONS.find((o) => o.cat === c && isKindAllowed(s.placingSide, o.kind));
       if (first) editorStore.setPlacingKind(first.kind);
     }
@@ -226,8 +232,8 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     setJsonMsg({
       ok: true,
       text: en
-        ? `Loaded "${scenarioName(parsed.scenario, true)}": ${parsed.scenario.units.length} units${parsed.roadblocks.length ? `, ${parsed.roadblocks.length} roadblocks` : ""}${parsed.flags.length ? `, ${parsed.flags.length} destination flags` : ""}`
-        : `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}`,
+        ? `Loaded "${scenarioName(parsed.scenario, true)}": ${parsed.scenario.units.length} units${parsed.roadblocks.length ? `, ${parsed.roadblocks.length} roadblocks` : ""}${parsed.flags.length ? `, ${parsed.flags.length} destination flags` : ""}${parsed.scenario.mines?.length ? `, ${parsed.scenario.mines.length} minefields` : ""}`
+        : `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}${parsed.scenario.mines?.length ? `、${parsed.scenario.mines.length} 片海上雷區` : ""}`,
       warnings: parsed.warnings,
     });
   };
@@ -348,7 +354,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                 <button
                   key={kind}
                   data-testid={`palette-kind-${kind}`}
-                  onClick={() => { roadblockStore.setPlacing(false); editorStore.setPlacingKind(kind); }}
+                  onClick={() => { roadblockStore.setPlacing(false); minefieldStore.setPlacing(false); editorStore.setPlacingKind(kind); }}
                   className="wg-btn"
                   style={{
                     padding: "10px 8px",
@@ -392,6 +398,12 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
         <div>
           <div style={labelStyle}>{en ? "Roadblocks" : "道路阻絕"}</div>
           <div style={{ marginTop: 6 }}><RoadblockControls /></div>
+        </div>
+
+        {/* 海上雷區（地形） */}
+        <div>
+          <div style={labelStyle}>{en ? "Sea minefields (terrain)" : "海上雷區（地形）"}</div>
+          <div style={{ marginTop: 6 }}><MinefieldControls /></div>
         </div>
 
         {/* 單位 CSV 匯入 / 匯出 */}

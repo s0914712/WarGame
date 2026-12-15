@@ -8,7 +8,7 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 31 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 33 種單位 / 戰鬥模擬 / LLM 介接
 - **`?mode=search`**：獨立無人機搜索規劃器 — IAMSAR 掃掠寬度 / POD / 蒙地卡羅 / 六大圖形（中英雙語）
 - **`?mode=study`**：戰術分支研究 — 外島兵力部署（A 本島 / B 外島 / C 外島遭先制打擊）蒙地卡羅 + 機率樹（中英雙語）
 
@@ -127,7 +127,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **戰術分支研究頁 `?mode=study`**：外島（東引 / 澎湖）vs 本島部署 18 天弓 + 18 雄風的蒙地卡羅機率樹，分支 C = 外島部署 + 解放軍登陸前由內陸彈道飛彈先打外島（含打擊強度敏感度）（`src/StudyApp.tsx`、`src/wargame/study/*` 純函式）。預先計算結果由 `npx tsx scripts/study/outer-islands.ts run|aggregate` 產生 `outerIslandsResults.generated.ts`（**改共用場景參數要三分支全部重跑**）；`?study=A|B|C&seed=N`（C 加 `&phase=pre` 看先制打擊）在兵推中開啟某局。見 `WARGAME.md` §8.7。
 - **火力分配（武器—目標配對）**：頂部「火力」→ 依資產攻擊優序自動排「誰打誰」、下拉切換目標 / 射手、核准後下 engage 並畫接戰線。引擎 `src/wargame/sim/weaponTarget.ts`（純函式）、狀態 `src/wargame/editor/firePlanStore.ts`、圖層 `src/map/wargameFireLayer.ts`。見 `WARGAME.md` §8.10。
 - **特戰小組 SOF**：kind `sof`（雙方），低可視（任何感測器 ≤ 3 km 才看得到）、近距破襲 `sof_raid`（`direct` 剖面防空攔不到）+ 肩射防空 `manpads`；只有 `antiPersonnel` 武器打得到 sof（`weapons.ts` `weaponCanHit`，combat / 火力分配共用）。見 `WARGAME.md` §8.11。
-- **電子戰 / 無人艇 / 特戰進階**：雷達開關機 + ESM 測向、反輻射飛彈 `arm`、陣地轉換、誘餌雷達 / 假艦（`sim/deception.ts` `apparentKind`）、射控品質；SOF 潛伏 / 爆破 / 登載；USV 自殺 / 蜂群 / 警戒 / 布雷（`sim/mines.ts`）；戰損評估 BDA。引擎 `sim/electronicWarfare.ts`，開關 `scenario.ewModel`（研究頁設 false）。見 `WARGAME.md` §8.12。
+- **電子戰 / 無人艇 / 特戰進階**：雷達開關機 + ESM 測向、反輻射飛彈 `arm`、陣地轉換、誘餌雷達 / 假艦（`sim/deception.ts` `apparentKind`）、射控品質；SOF 潛伏 / 爆破 / 登載；USV 自殺 / 蜂群 / 警戒 / 布雷（`sim/mines.ts`）；布雷艦 `minelayer`（分批 `mineBatch`）/ 掃雷艦 `minesweeper`（`catalog.mcm` 偵知 + 掃除）/ Plan Mode「海上雷區（地形）」預置雷區（`Scenario.mines`、`editor/minefieldStore.ts`）；戰損評估 BDA。引擎 `sim/electronicWarfare.ts`，開關 `scenario.ewModel`（研究頁設 false）。見 `WARGAME.md` §8.12。
 - **回合制（檔案交換）**：頂部 ⚔ 面板；玩家匯入狀態檔 → 規劃（時鐘鎖定 `wargameClock.setLocked`）→ 匯出計畫卡；統裁（兼一方）匯入計畫卡 → 開始統裁 → 暫停自動匯出下一回合狀態檔（依玩家方迷霧過濾）。純函式 `src/wargame/io/turnFiles.ts`、狀態 `src/wargame/turn/turnStore.ts`。見 `WARGAME.md` §8.13。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 

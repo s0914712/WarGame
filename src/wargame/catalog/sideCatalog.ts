@@ -40,6 +40,8 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     usv_recon:        "警戒無人艇",
     usv_decoy:        "誘餌無人艇",
     usv_mine:         "布雷無人艇",
+    minelayer:        "918 型布雷艦",
+    minesweeper:      "082II 型獵雷艦",
     radar_decoy:      "誘餌雷達",
   },
   blue: {
@@ -71,6 +73,8 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     usv_recon:        "警戒無人艇",
     usv_decoy:        "誘餌無人艇",
     usv_mine:         "布雷無人艇",
+    minelayer:        "閩江級快速布雷艇",
+    minesweeper:      "永靖級獵雷艦",
     radar_decoy:      "誘餌雷達",
   },
 };
@@ -103,6 +107,8 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     usv_recon:        "Picket USV",
     usv_decoy:        "Decoy USV",
     usv_mine:         "Minelaying USV",
+    minelayer:        "Type 918 minelayer",
+    minesweeper:      "Type 082II minehunter",
     radar_decoy:      "Decoy radar",
   },
   blue: {
@@ -134,6 +140,8 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     usv_recon:        "Picket USV",
     usv_decoy:        "Decoy USV",
     usv_mine:         "Minelaying USV",
+    minelayer:        "Min Jiang-class fast minelayer",
+    minesweeper:      "Yung Jin-class minehunter",
     radar_decoy:      "Decoy radar",
   },
 };

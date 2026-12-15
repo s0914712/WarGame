@@ -32,6 +32,8 @@ export function buildInitialState(scenario: Scenario, opts: { rngSeed?: number }
     explosions: [],
     wreckages: [],
     sonobuoys: [],
+    // 預置海上雷區（Plan Mode 地形 / 場景作者佈設）
+    ...(scenario.mines?.length ? { mines: scenario.mines.map((m) => ({ ...m, preset: true })) } : {}),
     holdProgress: {},
     outcome: null,
     ...(opts.rngSeed != null ? { rngSeed: opts.rngSeed } : {}),
