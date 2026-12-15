@@ -410,6 +410,8 @@ export function buildPrestrikeScenario(opts: StudyScenarioOpts & { prestrikeScal
     pendingCommands: prestrikeFirePlan(tels, islands),
     camera: { center: [119.3, 24.7], zoom: 6.7, pitch: 0, bearing: 0 },
     victoryConditions: [{ kind: "time_limit", label: "先制打擊階段結束（接著進入登陸作戰）", labelEn: "Pre-landing strike ends (the landing follows)" }],
+    // 預先計算的研究結果在電子戰模型之前產生 → 關閉（ESM 測向 / 射控品質）以維持結果可重現
+    ewModel: false,
   };
 }
 
@@ -443,6 +445,8 @@ export function buildOuterIslandScenario(branch: StudyBranch, opts: StudyScenari
       ? { center: [120.35, 24.95], zoom: 7.2, pitch: 20, bearing: 0 }
       : { center: [120.55, 24.85], zoom: 7.6, pitch: 20, bearing: 0 },
     victoryConditions: studyVictoryConditions(),
+    // 預先計算的研究結果在電子戰模型之前產生 → 關閉（ESM 測向 / 射控品質）以維持結果可重現
+    ewModel: false,
   };
 }
 

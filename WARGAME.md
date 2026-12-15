@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 26 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 31 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 特戰小組）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 特戰小組 / 自殺無人艇 / 偵察警戒無人艇 / 假艦無人艇 / 布雷無人艇 / 誘餌雷達）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 26 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `sof` |
+| `UnitKind` | 31 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `sof` / `usv` / `usv_recon` / `usv_decoy` / `usv_mine` / `radar_decoy` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -59,7 +59,7 @@
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
 ### `src/wargame/catalog/units.ts` — 單位目錄
-`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 25 種：
+`UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry>` 一個物件管全 31 種：
 - `domain` / `iconShape` / `defaultAltitudeM`
 - `defaultCore` — 場景未指定就用這套
 - `defaultExtensions` — 放置 / 載入場景時預填的 extension（如 UAV 的 `endurance` 滯空時數、`commandRadiusKm` 作戰半徑）
@@ -103,7 +103,7 @@
 ### `src/wargame/symbology/` — NATO 符號
 | 檔 | 用途 |
 |---|---|
-| `sidc.ts` | 25 種 × 5 陣營 = 125 SIDC，iconNameOf() 對應 |
+| `sidc.ts` | 31 種 × 5 陣營 SIDC，iconNameOf() 對應 |
 | `loadSymbols.ts` | 啟動時用 milsymbol 產 SVG → Mapbox `addImage` |
 
 ### `src/wargame/search/` — 無人機搜索規劃（IAMSAR）
@@ -580,3 +580,27 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 攻擊優序 | 新類別 `ground_forces`「地面部隊」（資產頁攻擊優序表可調） |
 | 場景 | H 時登島作戰 2030：藍方 3 組（桃園灘岸 / 台中港 / 澎湖）、紅方 2 組（滲透接近樂山雷達、新竹 HIMARS） |
 | CSV 類型別名 | `sof` / 特戰 / 特戰小組 / 特種部隊 / 蛙兵 / 海龍蛙兵 / 特指部 / 特戰旅 |
+
+### 8.12 電子戰 / 特戰進階 / 無人艇（雷達車、SOF、USV 特殊功能）
+
+所有右鍵選單動作都在「右鍵己方單位」選單的分隔線下（`components/wargame/specialActions.tsx`）；LLM / MCP 指令同名（`set_radar` / `relocate` / `set_hide` / `lay_mines` / `embark` / `disembark`）。開關 `scenario.ewModel`（省略 = 開；研究頁三分支設 `false`，預先計算結果不變）。
+
+| 代號 | 功能 | 規則（檔案） |
+|---|---|---|
+| R1 | 雷達開關機 + 電子偵察（ESM） | 開機中的雷達（catalog `radarEmitter`）會被具 `esm` 的敵方單位（預警機 / 反潛機 / 戰機 / 水面艦 / 無人機 / 偵察無人艇）在 **訊號距離 × 1.5** 內測得**方位**（`bearing`）；連續開機 `emitSec` ≥ 600 s → 單站即可定位（`acoustic`）。關機 → 偵測距離降到 `radarOffDetectionKm`（艦 25 / 預警機 40 / 陸上 0），暴露值以 0.5/s 衰減（`sim/electronicWarfare.ts`、`sim/detection.ts`）。ESM 視線忽略低於兩端地面的地形（簡化地形的海岸是斷崖） |
+| R2 | 反輻射飛彈 `arm` | 120 km、Pk 0.7，只能打開機中的雷達；只有方位（bearing）的接觸也能發射；飛行中目標關機 → Pk × 0.3（`weaponCanHit` + `combat.ts`）。場景：紅方 J-16 SEAD ×2、藍方 F-16V CAP-1 掛載 |
+| R3 | 陣地轉換 | 右鍵「陣地轉換」→ 點新位置：關機移動，到達後架設 `deploymentTimeSec`（預設 300 s）再自動開機 |
+| R4 | 誘餌雷達 `radar_decoy` | 陸上，發射與機動雷達相同訊號（`spoofKind`）；敵方未在 6 km 內目視前看到的是「機動雷達」（`sim/deception.ts` `apparentKind`，符號 / 主控台 / 火力分配 / LLM 都用它） |
+| R5 | 射控品質 | 目標只有 ESM / 聲學定位（非雷達目視）→ 飛彈 Pk × 0.7；記憶接觸 × 0.8（反輻射、自殺、魚雷、直射不打折） |
+| S2 | 開火暴露 / 潛伏 | SOF 開火後 10 分鐘任何感測器 8 km 內可見；右鍵「潛伏」→ 停止、≤1.5 km 才看得到、不主動開火 |
+| S3 | 敵後阻絕 + 破壞補給 | 右鍵「爆破道路」在單位位置放道路阻絕（耗 `demoCharges`，預設 2）；`sof_raid` 命中 AST / FLST → 庫存再砍 50% |
+| S4 | 投送 / 回收 | SOF 右鍵「登上 XX」（3 km 內有 `carryCapacity` 的潛艦 / 快艇 / 偵察無人艇 / 反潛直升機 / 登陸艦）；載具右鍵「放下特戰」→ 5 km 內最近陸地。載具被擊沉，搭載者一起陣亡 |
+| S5 | 戰損評估（BDA） | 敵方 HP 只有在己方 `bdaSensor`（特戰 / 銳鳶 / 銳穫 / 無人機 / 偵察無人艇）看著時才顯示；否則符號不畫血條、主控台顯示「無戰損評估」 |
+| U1 | 自殺無人艇 `usv` | 42 kn、炸藥 `usv_charge`（剖面 `surface_run`，只有近迫武器能在 2 km 內攔，Pk × 0.7、冷卻 8 s） |
+| U2 | 蜂群 | Plan Mode 海上單位面板「蜂群 1 / 4 / 8」一次放 N 艘環形編隊；飽和近迫武器 |
+| U3 | 警戒哨 `usv_recon` | 雷達 40 km + ESM + BDA，可載 1 組特戰 |
+| U4 | 假艦 `usv_decoy` | 冒充水面艦（訊號 150 km）吸引反艦飛彈 |
+| U5 | 布雷 `usv_mine` | 右鍵「布雷」在當前位置布 1.5 km 雷區（`minesLoaded` 12）；敵方水面艦（不含無人艇 / 潛艦）> 0.5 kn 通過，每 km 觸雷機率 min(0.5, 枚數 × 3%)，傷害 40% hpMax（`sim/mines.ts`，圖層 `map/wargameMineLayer.ts` 只畫己方雷區） |
+| U6 | 載運特戰 | 見 S4 |
+
+場景 H 時登島 2030 新增：藍方台中港自殺無人艇 ×4、海峽警戒艇、桃園假艦、布雷艇（T+1 分在桃園登陸航道布雷）、誘餌雷達 ×2；紅方自殺無人艇蜂群 ×4（衝淡水外海沱江艦）、假艦、偵察艇、福清誘餌雷達。

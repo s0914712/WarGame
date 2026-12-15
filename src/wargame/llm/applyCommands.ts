@@ -279,6 +279,70 @@ function applyOne(
       return { index, status: "applied", commandId: id };
     }
 
+    // ── 電子戰 / 特戰 / 無人艇（引擎 commands.ts 會再檢查單位能力，無效指令只產生提示事件）──
+    case "set_radar":
+    case "set_hide": {
+      if (typeof cmd.on !== "boolean") {
+        return { index, status: "rejected", reason: "'on' must be a boolean" };
+      }
+      if (cmd.kind === "set_radar" && !UNIT_CATALOG[unit.kind].radarEmitter) {
+        return { index, status: "rejected", reason: `Unit "${cmd.unitId}" has no radar to switch` };
+      }
+      if (cmd.kind === "set_hide" && unit.kind !== "sof") {
+        return { index, status: "rejected", reason: `Only SOF units can hide; "${cmd.unitId}" is ${unit.kind}` };
+      }
+      const id = makeCmdId();
+      enqueue({ id, unitId: cmd.unitId, simAtSec: execSimSec, kind: cmd.kind, on: cmd.on });
+      return { index, status: "applied", commandId: id };
+    }
+    case "relocate": {
+      if (!UNIT_CATALOG[unit.kind].radarEmitter) {
+        return { index, status: "rejected", reason: `Unit "${cmd.unitId}" has no radar site to relocate` };
+      }
+      if (!Array.isArray(cmd.waypoints) || cmd.waypoints.length === 0 ||
+          cmd.waypoints.some((wp) => !Array.isArray(wp) || wp.length !== 2 || typeof wp[0] !== "number" || typeof wp[1] !== "number")) {
+        return { index, status: "rejected", reason: "'waypoints' must be a non-empty array of [lng, lat]" };
+      }
+      const v = validatePlan(unit, cmd.waypoints, { currentSimSec });
+      if (!v.ok) {
+        return { index, status: "rejected", reason: v.issues.find((x) => x.severity === "error")?.message ?? "Validation failed", issues: v.issues };
+      }
+      const id = makeCmdId();
+      enqueue({ id, unitId: cmd.unitId, simAtSec: execSimSec, kind: "relocate", waypoints: cmd.waypoints });
+      return { index, status: "applied", commandId: id };
+    }
+    case "lay_mines": {
+      if (!unit.extensions.minesLoaded) {
+        return { index, status: "rejected", reason: `Unit "${cmd.unitId}" carries no mines` };
+      }
+      const id = makeCmdId();
+      enqueue({ id, unitId: cmd.unitId, simAtSec: execSimSec, kind: "lay_mines" });
+      return { index, status: "applied", commandId: id };
+    }
+    case "embark": {
+      if (unit.kind !== "sof") {
+        return { index, status: "rejected", reason: "Only SOF units can embark" };
+      }
+      const carrier = typeof cmd.carrierId === "string" ? state.units[cmd.carrierId] : undefined;
+      if (!carrier) {
+        return { index, status: "rejected", reason: `Unknown carrierId "${String(cmd.carrierId)}"` };
+      }
+      if (!UNIT_CATALOG[carrier.kind].carryCapacity) {
+        return { index, status: "rejected", reason: `"${cmd.carrierId}" cannot carry troops` };
+      }
+      const id = makeCmdId();
+      enqueue({ id, unitId: cmd.unitId, simAtSec: execSimSec, kind: "embark", carrierId: cmd.carrierId });
+      return { index, status: "applied", commandId: id };
+    }
+    case "disembark": {
+      if (!unit.cargo?.length) {
+        return { index, status: "rejected", reason: `Unit "${cmd.unitId}" has nobody embarked` };
+      }
+      const id = makeCmdId();
+      enqueue({ id, unitId: cmd.unitId, simAtSec: execSimSec, kind: "disembark" });
+      return { index, status: "applied", commandId: id };
+    }
+
     // ── update_attributes（直接寫，不走指令佇列）──
     case "update_attributes": {
       if (forbidAttributeEdits) {

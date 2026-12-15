@@ -20,6 +20,7 @@ export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
   pop_up: 700,
   ballistic: 3200,
   direct: 300,
+  surface_run: 42,
 };
 
 export const WEAPONS: Record<string, WeaponSpec> = {
@@ -115,10 +116,23 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     targetDomains: ["air"], profile: "cruise", speedKnots: 1300, damageFrac: 0.6, cooldownSec: 20,
     maxTargetAltM: 3800,
   },
+  // 自殺無人艇爆裝（~250 kg）：載台即彈體（oneWay，飛行速度 = 艇速），撞擊吃水線；
+  // surface_run 剖面 → 只有近迫武器 2 km 內攔得到
+  usv_charge: {
+    id: "usv_charge", name: "無人艇爆裝", nameEn: "USV explosive charge", rangeKm: "core", pKill: 0.75,
+    targetDomains: ["sea"], profile: "surface_run", damageFrac: 0.45, oneWay: true,
+  },
+  // 反輻射飛彈（AGM-88 HARM / 鷹擊-91）：只打開機中的雷達；只得方位也能發射（循訊號歸向）；
+  // 目標中途關機 → 命中率 × 0.3（combat.ts）
+  arm: {
+    id: "arm", name: "反輻射飛彈", nameEn: "Anti-radiation missile", rangeKm: 120, pKill: 0.7,
+    targetDomains: ["land", "sea"], profile: "cruise", speedKnots: 1700, damageFrac: 0.5,
+    antiRadiation: true,
+  },
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {
     id: "ciws", name: "方陣近迫", nameEn: "Phalanx CIWS", rangeKm: 5, pKill: 0.5,
-    targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up"],
+    targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up", "surface_run"],
     cooldownSec: 3, speedKnots: 1500,
   },
 };
@@ -189,15 +203,24 @@ export function initUnitWeapons(unit: Unit, catalogLoadout?: { weaponId: string;
  *   - maxTargetAltM：空中目標高於此高度打不到（肩射防空）
  * combat / 火力分配 / UI 共用，規則只寫在這裡。
  */
-export function weaponCanHit(spec: WeaponSpec, target: Pick<Unit, "kind" | "position">): boolean {
+export function weaponCanHit(spec: WeaponSpec, target: Pick<Unit, "kind" | "position" | "radarOff" | "relocate" | "hpCurrent">): boolean {
   const cat = UNIT_CATALOG[target.kind];
   if (!spec.targetDomains.includes(cat.domain)) return false;
   if (target.kind === "sof" && !spec.antiPersonnel) return false;
+  if (spec.antiRadiation && !isEmitting(target)) return false;
   if (spec.maxTargetAltM != null && cat.domain === "air") {
     const alt = target.position.altMeters > 0 ? target.position.altMeters : cat.defaultAltitudeM;
     if (alt > spec.maxTargetAltM) return false;
   }
   return true;
+}
+
+/**
+ * 雷達是否正在發射電磁波（可被 ESM 測向 / 反輻射飛彈鎖定）：
+ * catalog.radarEmitter、未關機、不在陣地轉換中、存活。
+ */
+export function isEmitting(u: Pick<Unit, "kind" | "radarOff" | "relocate" | "hpCurrent">): boolean {
+  return UNIT_CATALOG[u.kind].radarEmitter === true && !u.radarOff && !u.relocate && u.hpCurrent > 0;
 }
 
 /** 合成主武器的 spec（fallback 用） */

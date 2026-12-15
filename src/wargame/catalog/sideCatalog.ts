@@ -36,6 +36,11 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     ammo_depot:       "AST 彈藥補給點",
     logistics_depot:  "FLST 後勤整補點",
     sof:              "特戰旅 特戰分隊",
+    usv:              "自殺無人艇（爆裝 USV）",
+    usv_recon:        "警戒無人艇",
+    usv_decoy:        "誘餌無人艇",
+    usv_mine:         "布雷無人艇",
+    radar_decoy:      "誘餌雷達",
   },
   blue: {
     missile_launcher: "雄風三型 / 魚叉岸置系統",
@@ -62,6 +67,11 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     ammo_depot:       "AST 彈藥補給點",
     logistics_depot:  "FLST 後勤整補點",
     sof:              "海龍蛙兵 / 特指部",
+    usv:              "自殺無人艇（奮進魟魚類）",
+    usv_recon:        "警戒無人艇",
+    usv_decoy:        "誘餌無人艇",
+    usv_mine:         "布雷無人艇",
+    radar_decoy:      "誘餌雷達",
   },
 };
 
@@ -89,6 +99,11 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     ammo_depot:       "AST ammo point",
     logistics_depot:  "FLST logistics point",
     sof:              "PLA SOF brigade team",
+    usv:              "Explosive USV",
+    usv_recon:        "Picket USV",
+    usv_decoy:        "Decoy USV",
+    usv_mine:         "Minelaying USV",
+    radar_decoy:      "Decoy radar",
   },
   blue: {
     missile_launcher: "Hsiung Feng III / Harpoon CDS",
@@ -115,6 +130,11 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     ammo_depot:       "AST ammo point",
     logistics_depot:  "FLST logistics point",
     sof:              "Amphibious Recon (Frogmen) / ASOC",
+    usv:              "Explosive USV (Endeavor Manta class)",
+    usv_recon:        "Picket USV",
+    usv_decoy:        "Decoy USV",
+    usv_mine:         "Minelaying USV",
+    radar_decoy:      "Decoy radar",
   },
 };
 

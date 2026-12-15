@@ -12,6 +12,14 @@ import type { EngagementEvent, Missile, Unit, UnitId } from "../types";
 import { haversineKm } from "./geo";
 import { loadoutOf, consumeAmmo } from "../catalog/weapons";
 
+/**
+ * 自殺無人艇（surface_run）：近迫武器要壓低砲口對水面目標 —— 只在 2 km 內接戰、
+ * 每次轉火間隔至少 8 秒、命中率 × 0.7 → 6–8 艘蜂群可飽和單艦近迫防禦。
+ */
+export const SURFACE_RUN_ENGAGE_KM = 2;
+export const SURFACE_RUN_COOLDOWN_SEC = 8;
+export const SURFACE_RUN_PK_MULT = 0.7;
+
 export interface InterceptPlan {
   interceptors: Missile[];
   /** 已扣彈的守方單位 */
@@ -53,6 +61,10 @@ export function planInterceptors(
           [t.position.lng, t.position.lat],
         );
         if (dist > lw.rangeKm) continue;
+        if (t.profile === "surface_run") {
+          if (dist > SURFACE_RUN_ENGAGE_KM) continue;
+          if (lw.mag.lastFireSimSec != null && simSec - lw.mag.lastFireSimSec < SURFACE_RUN_COOLDOWN_SEC) continue;
+        }
         if (!best || dist < best.dist) best = { threat: t, dist };
       }
       if (!best) continue;
@@ -70,7 +82,7 @@ export function planInterceptors(
         distanceTravelledKm: 0,
         role: "interceptor",
         interceptTargetMissileId: t.id,
-        interceptPKill: lw.spec.pKill,
+        interceptPKill: lw.spec.pKill * (t.profile === "surface_run" ? SURFACE_RUN_PK_MULT : 1),
       });
       d = consumeAmmo(d, lw.mag.weaponId, simSec);   // 扣此武器彈艙
       working[d0.id] = d;
@@ -80,8 +92,10 @@ export function planInterceptors(
         kind: "intercept",
         attackerId: d.id,
         position: [d.position.lng, d.position.lat],
-        message: `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
-        messageEn: `${d.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} to intercept an incoming missile`,
+        message: t.profile === "surface_run" ? `${d.callsign} ${lw.spec.name}射擊來襲無人艇` : `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
+        messageEn: t.profile === "surface_run"
+          ? `${d.callsign} ${lw.spec.nameEn ?? lw.spec.name} engaging an incoming USV`
+          : `${d.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} to intercept an incoming missile`,
       });
     }
   }

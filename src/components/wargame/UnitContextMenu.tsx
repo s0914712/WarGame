@@ -18,6 +18,7 @@ import { flagOrderableUnit, orderToFlag, startMoveFlag, startPlantFlag } from ".
 import { formatSimClock } from "../../wargame/sim/schedule";
 import { editorStore } from "../../wargame/editor/editorStore";
 import { netStore } from "../../wargame/net/netStore";
+import { specialActions } from "./specialActions";
 
 export function UnitContextMenu() {
   const menu = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.getMenu);
@@ -56,7 +57,8 @@ export function UnitContextMenu() {
   const flag = menu?.flagId ? flagStore.get(menu.flagId) : undefined;
   const unitFlags = unit ? flagStore.forUnit(unit.id) : [];
   const canDelete = !!unit && !netStore.isMultiplayer();
-  const rows = unit ? 4 + unitFlags.length + (canDelete ? 1 : 0) : 5;
+  const special = unit ? specialActions(unit, en) : [];
+  const rows = unit ? 4 + unitFlags.length + special.length + (canDelete ? 1 : 0) : 5;
   const x = menu ? Math.min(menu.x, window.innerWidth - 290) : 0;
   const y = menu ? Math.min(menu.y, window.innerHeight - 48 - rows * 38) : 0;
   const movable = !!unit && unit.core.speedKnots > 0;
@@ -90,6 +92,11 @@ export function UnitContextMenu() {
           <MenuItem testId="menu-rename" icon={<Pencil size={15} />}
             label={en ? "Rename…" : "重新命名…"}
             onClick={() => unitMenuStore.openDialog("rename", unit.id)} />
+          {special.length > 0 && <div style={{ height: 1, margin: "4px 6px", background: "rgba(148,163,184,0.2)" }} />}
+          {special.map((a) => (
+            <MenuItem key={a.testId + a.label} testId={a.testId} icon={a.icon} label={a.label} onClick={a.onClick} disabled={a.disabled} />
+          ))}
+          {special.length > 0 && <div style={{ height: 1, margin: "4px 6px", background: "rgba(148,163,184,0.2)" }} />}
           {movable && (
             <MenuItem testId="menu-plant-flag" icon={<Flag size={15} />}
               label={en ? "Plant destination flag…" : "插旗（目的地）…"}
@@ -157,12 +164,12 @@ export function UnitContextMenu() {
   );
 }
 
-function MenuItem({ icon, label, onClick, testId, danger = false }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string; danger?: boolean }) {
+function MenuItem({ icon, label, onClick, testId, danger = false, disabled = false }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string; danger?: boolean; disabled?: boolean }) {
   return (
-    <button role="menuitem" data-testid={testId} className="wg-btn" onClick={onClick} style={{
+    <button role="menuitem" data-testid={testId} className="wg-btn" onClick={onClick} disabled={disabled} style={{
       display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
-      padding: "8px 10px", fontSize: 15, background: "transparent", color: danger ? "#fca5a5" : "#e2e8f0",
-      border: "none", borderRadius: 6, cursor: "pointer", fontFamily: "inherit",
+      padding: "8px 10px", fontSize: 15, background: "transparent", color: disabled ? "#64748b" : danger ? "#fca5a5" : "#e2e8f0",
+      border: "none", borderRadius: 6, cursor: disabled ? "default" : "pointer", fontFamily: "inherit",
     }}
       onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(59,130,246,0.2)"; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
@@ -197,6 +204,12 @@ export function UnitScheduleActions({ unit }: { unit: import("../../wargame/type
         onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
         <Pencil size={13} /> {en ? "Rename" : "重新命名"}
       </button>
+      {specialActions(unit, en).map((a) => (
+        <button key={a.testId + a.label} type="button" className="wg-btn" data-testid={`panel-${a.testId}`} style={{ ...btn, opacity: a.disabled ? 0.5 : 1 }}
+          disabled={a.disabled} onClick={a.onClick}>
+          {a.icon} {a.label}
+        </button>
+      ))}
       {next && (
         <span style={{ fontSize: 13, color: "#94a3b8" }}>
           {en ? "Next" : "下一站"} #{next.seq}{next.name ? ` ${next.name}` : ""} · {formatSimClock(next.arriveSimSec)}

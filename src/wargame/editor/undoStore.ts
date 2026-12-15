@@ -39,7 +39,7 @@ function effectiveUnit(unitId: string): Unit | undefined {
   let u = s.units[unitId];
   if (!u) return undefined;
   for (const c of s.pendingCommands) {
-    if (c.unitId === unitId && c.kind !== "deploy_sonobuoys") u = applyOne(u, c);
+    if (c.unitId === unitId) u = applyOne(u, c);
   }
   return u;
 }
@@ -71,7 +71,16 @@ function inverseOf(cmd: Command): Command[] | null {
       return [{ ...base, id: id("towed"), kind: "set_towed_array", on: u.towedArrayDeployed !== false }];
     case "set_depth":
       return [{ ...base, id: id("depth"), kind: "set_depth", depthM: u.targetDepthM ?? Math.max(0, -u.position.altMeters) }];
+    case "set_radar":
+      return [{ ...base, id: id("radar"), kind: "set_radar", on: !u.radarOff }];
+    case "set_hide":
+      return [{ ...base, id: id("hide"), kind: "set_hide", on: !!u.hiding }];
+    // state 級 / 不可逆動作（布雷、登載、下卸、陣地轉換）→ 不提供復原
     case "deploy_sonobuoys":
+    case "relocate":
+    case "lay_mines":
+    case "embark":
+    case "disembark":
       return null;
   }
 }

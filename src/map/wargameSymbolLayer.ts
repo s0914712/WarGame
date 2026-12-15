@@ -9,6 +9,8 @@
  * 點擊：caller 用 map.queryRenderedFeatures(point, { layers: [LAYER_ID] })
  *      取 feature.properties.unitId
  */
+import { UNIT_CATALOG } from "../wargame/catalog/units";
+import { apparentKind } from "../wargame/sim/deception";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
@@ -67,7 +69,11 @@ function buildFeatureCollection(): GeoJSON.FeatureCollection<GeoJSON.Point, Feat
     let bearingOnly = false;
     let acousticMark = false;
     let unknownDet = false;
+    let noBda = false;
+    const hostile = !!activeSide && hostileToActive.includes(u.sideId);
     if (activeSide && hostileToActive.includes(u.sideId)) {
+      // 戰損評估（S5）：沒有特戰 / 無人機 / 警戒無人艇看著 → 看不到敵方確切損傷
+      noBda = !u.bdaBy?.[activeSide];
       const det = u.detectedBy[activeSide];
       visible = det && det !== "hidden" ? 1 : 0;
       // 漸進偵測：unknown 階段只看到匿名接觸，尚未識別身份 / HP
@@ -87,7 +93,13 @@ function buildFeatureCollection(): GeoJSON.FeatureCollection<GeoJSON.Point, Feat
     // 匿名接觸 = 漸進偵測未識別 OR 聲學定位（只有 mark、沒身份）
     const anonymous = unknownDet || acousticMark;
     const en = langStore.get() === "en";
-    const anonLabel = acousticMark ? (en ? "Sonar contact" : "聲納接觸") : (en ? "Unknown contact" : "未識別接觸");
+    // 聲學 / ESM 定位的匿名接觸：水中 / 海面 = 聲納、陸上 / 空中 = 電子偵察（雷達訊號交會）
+    const water = UNIT_CATALOG[u.kind].domain === "subsurface" || (UNIT_CATALOG[u.kind].domain === "sea" && !UNIT_CATALOG[u.kind].radarEmitter);
+    const anonLabel = acousticMark
+      ? (water ? (en ? "Sonar contact" : "聲納接觸") : (en ? "ESM contact" : "電子接觸"))
+      : (en ? "Unknown contact" : "未識別接觸");
+    // 誘餌：未識破的觀察方看到冒充的種類
+    const shownKind = hostile ? apparentKind(u, activeSide) : u.kind;
     const hpFrac = u.hpCurrent / u.core.hpMax;
 
     // 紀錄片模式：有作者軌跡的單位 → sampleTrack 內插覆寫座標（平滑運鏡，與引擎脫鉤）；
@@ -106,15 +118,15 @@ function buildFeatureCollection(): GeoJSON.FeatureCollection<GeoJSON.Point, Feat
       type: "Feature",
       properties: {
         unitId: u.id,
-        icon: (cinemaOn && flagIconNameOf(u.sideId)) || iconNameOf(u.kind, u.sideId),
+        icon: (cinemaOn && flagIconNameOf(u.sideId)) || iconNameOf(shownKind, u.sideId),
         // 匿名接觸：不洩漏真實 callsign / HP
         callsign: anonymous ? anonLabel : u.callsign,
         selected: u.id === selectedId,
         visible,
         unknownContact: anonymous ? 1 : 0,
-        hpBar: anonymous ? "" : hpBarText(hpFrac),
+        hpBar: anonymous || noBda ? "" : hpBarText(hpFrac),
         hpColor: hpColorOf(hpFrac),
-        hpText: anonymous ? "" : `${u.hpCurrent}/${u.core.hpMax}`,
+        hpText: anonymous || noBda ? "" : `${u.hpCurrent}/${u.core.hpMax}`,
       },
       geometry: { type: "Point", coordinates: [lng, lat] },
     });

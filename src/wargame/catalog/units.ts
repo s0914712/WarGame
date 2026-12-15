@@ -44,6 +44,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   drone: {
     kind: "drone",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    esm: true, bdaSensor: true,
     displayName: "無人機",
     domain: "air",
     defaultAltitudeM: 6000,
@@ -83,6 +85,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   ship_surface: {
     kind: "ship_surface",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true, radarOffDetectionKm: 25, esm: true,
     displayName: "船艦",
     domain: "sea",
     defaultAltitudeM: 0,
@@ -129,6 +133,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   submarine: {
     kind: "submarine",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    carryCapacity: 1,
     displayName: "潛艦",
     domain: "subsurface",
     defaultAltitudeM: -100,            // 潛航深度（負值水下）
@@ -173,6 +179,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   fighter: {
     kind: "fighter",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    esm: true,
     displayName: "戰機",
     domain: "air",
     defaultAltitudeM: 10000,
@@ -209,6 +217,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   radar_station: {
     kind: "radar_station",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true,
     displayName: "雷達站",
     domain: "land",
     defaultAltitudeM: 1500,            // 高山雷達（樂山 2620m / 大漢山 1688m）
@@ -238,6 +248,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   sam_coastal: {
     kind: "sam_coastal",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true,
     displayName: "海岸 SAM 車",
     domain: "land",
     defaultAltitudeM: 0,
@@ -268,6 +280,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   mobile_radar: {
     kind: "mobile_radar",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true,
     displayName: "機動雷達車",
     domain: "land",
     defaultAltitudeM: 0,
@@ -297,6 +311,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   sam_patriot: {
     kind: "sam_patriot",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true,
     displayName: "愛國者 SAM 車",
     domain: "land",
     defaultAltitudeM: 0,
@@ -397,6 +413,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   asw_helo: {
     kind: "asw_helo",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    carryCapacity: 1,
     displayName: "反潛直升機",
     domain: "air",
     defaultAltitudeM: 30,             // 懸停吊放聲納時低空，換能器入水
@@ -435,6 +453,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   uav_ruiyuan: {
     kind: "uav_ruiyuan",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    esm: true, bdaSensor: true,
     displayName: "銳鳶 UAV",
     domain: "air",
     defaultAltitudeM: 3000,
@@ -470,6 +490,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
 
   uav_ruihuo: {
     kind: "uav_ruihuo",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    bdaSensor: true,
     displayName: "銳穫 UAV",
     domain: "air",
     defaultAltitudeM: 2500,
@@ -566,6 +588,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 船體大、防護弱；只有自衛火砲 + 近迫點防禦，無反艦飛彈。
   landing_ship: {
     kind: "landing_ship",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    carryCapacity: 4,
     displayName: "登陸艦",
     domain: "sea",
     defaultAltitudeM: 0,
@@ -609,6 +633,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 無武裝；高空 → 雷達地平線遠，是雙方的高價值目標。
   aew: {
     kind: "aew",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true, radarOffDetectionKm: 40, esm: true,
     displayName: "預警機",
     domain: "air",
     defaultAltitudeM: 9000,
@@ -640,6 +666,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 彈艙 Mk-46/54 輕型魚雷（~10 km）+ 翼下 AGM-84 魚叉（~120 km）。可佈放聲標（sonobuoy）。
   mpa: {
     kind: "mpa",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    esm: true,
     displayName: "反潛巡邏機",
     domain: "air",
     defaultAltitudeM: 1500,
@@ -680,6 +708,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 公開性能：巡航 ~420 kn、作戰半徑 ~3,500 km；翼下最多 6 枚 鷹擊-12（~400 km）或 長劍-20 對陸巡弋飛彈。
   bomber: {
     kind: "bomber",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    esm: true,
     displayName: "轟炸機",
     domain: "air",
     defaultAltitudeM: 10000,
@@ -711,6 +741,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 預設依光華六號（雄二 ×4、~150 km、33 kn）；沱江 / 022 由場景單位覆寫掛載。
   missile_boat: {
     kind: "missile_boat",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true, radarOffDetectionKm: 20, esm: true, carryCapacity: 1,
     displayName: "飛彈快艇",
     domain: "sea",
     defaultAltitudeM: 0,
@@ -782,6 +814,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 730 型近迫 ×2、Yu-7 輕型魚雷 ×6；艦艏聲納 + 拖曳 / 變深聲納（反潛為主力任務之一）。
   frigate: {
     kind: "frigate",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    radarEmitter: true, radarOffDetectionKm: 25, esm: true,
     displayName: "護衛艦",
     domain: "sea",
     defaultAltitudeM: 0,
@@ -894,6 +928,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   // 只有火箭 / 火砲 / 自殺無人機 / 破襲等 antiPersonnel 武器打得到（見 weapons.ts weaponCanHit）。
   sof: {
     kind: "sof",
+    // 電子戰 / 載運 / 戰損評估（見 types.ts UnitCatalogEntry）
+    bdaSensor: true,
     displayName: "特戰小組",
     domain: "land",
     defaultAltitudeM: 0,
@@ -921,7 +957,113 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       { weaponId: "sof_raid", ammoMax: 4, rangeKm: "core" },
       { weaponId: "manpads", ammoMax: 2 },
     ],
-    defaultExtensions: { stealth: 0.85, crewSize: 12, provisionDays: 5 },
+    defaultExtensions: { stealth: 0.85, crewSize: 12, provisionDays: 5, demoCharges: 2 },
+  },
+  // ════ 無人艇（USV）════
+  // 自殺無人艇：參考烏克蘭 Magura V5、中科院「奮進魟魚」等公開資料 — 長 ~5–6 m、40+ kn、爆裝 ~200–300 kg。
+  // 低矮小目標（stealth 0.6 + 低海拔 → 雷達地平線很近）；進入 core 射程（20 km）即衝刺撞擊（oneWay）。
+  // 衝刺剖面 surface_run：只有近迫武器在 2 km 內攔得到，且每 8 秒才能轉火一次 → 蜂群可飽和。
+  usv: {
+    kind: "usv",
+    displayName: "自殺無人艇",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    defaultCore: { rangeKm: 20, speedKnots: 42, movementRangeKm: 800, detectionRangeKm: 15, hpMax: 6 },
+    uiRanges: {
+      rangeKm:          { min: 2,   max: 60,   step: 1,  unit: "km" },
+      speedKnots:       { min: 0,   max: 60,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 100, max: 2000, step: 50, unit: "km" },
+      detectionRangeKm: { min: 0,   max: 40,   step: 1,  unit: "km" },
+      hpMax:            { min: 2,   max: 30,   step: 1,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 14400 },
+    defaultAmmoMax: 1,
+    defaultLoadout: [{ weaponId: "usv_charge", ammoMax: 1, rangeKm: "core" }],
+    defaultExtensions: { stealth: 0.6 },
+  },
+
+  // 警戒無人艇：長航時（數天）海峽前哨 — 小型雷達 + 光電 + ESM，看到的目標分享給己方；可載 1 組特戰滲透。
+  usv_recon: {
+    kind: "usv_recon",
+    displayName: "警戒無人艇",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    radarEmitter: true, radarOffDetectionKm: 15, esm: true, bdaSensor: true, carryCapacity: 1,
+    defaultCore: { rangeKm: 0, speedKnots: 30, movementRangeKm: 3000, detectionRangeKm: 40, hpMax: 8 },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 10,   step: 1,   unit: "km" },
+      speedKnots:       { min: 0,   max: 45,   step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 200, max: 6000, step: 100, unit: "km" },
+      detectionRangeKm: { min: 5,   max: 80,   step: 1,   unit: "km" },
+      hpMax:            { min: 2,   max: 30,   step: 1,   unit: "點" },
+    },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
+    defaultExtensions: { stealth: 0.5 },
+  },
+
+  // 誘餌無人艇：角反射器 + 模擬艦載雷達訊號 → 敵方雷達 / ESM 看起來是一艘軍艦（spoofKind），
+  // 近距（SPOOF_REVEAL_KM）目視才識破。用來吸引反艦 / 反輻射飛彈。
+  usv_decoy: {
+    kind: "usv_decoy",
+    displayName: "誘餌無人艇",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    radarEmitter: true, emitterSignatureKm: 150, spoofKind: "ship_surface",
+    defaultCore: { rangeKm: 0, speedKnots: 30, movementRangeKm: 1500, detectionRangeKm: 0, hpMax: 5 },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 10,   step: 1,  unit: "km" },
+      speedKnots:       { min: 0,   max: 45,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 100, max: 4000, step: 50, unit: "km" },
+      detectionRangeKm: { min: 0,   max: 20,   step: 1,  unit: "km" },
+      hpMax:            { min: 2,   max: 30,   step: 1,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
+  },
+
+  // 布雷無人艇：在登陸航道 / 港口外佈設水雷區（lay_mines）— 敵方水面艦經過有機率觸雷（sim/mines.ts）。
+  usv_mine: {
+    kind: "usv_mine",
+    displayName: "布雷無人艇",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    defaultCore: { rangeKm: 0, speedKnots: 25, movementRangeKm: 1500, detectionRangeKm: 10, hpMax: 8 },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 10,   step: 1,  unit: "km" },
+      speedKnots:       { min: 0,   max: 40,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 100, max: 4000, step: 50, unit: "km" },
+      detectionRangeKm: { min: 0,   max: 30,   step: 1,  unit: "km" },
+      hpMax:            { min: 2,   max: 30,   step: 1,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
+    defaultExtensions: { stealth: 0.5, minesLoaded: 12 },
+  },
+
+  // 誘餌雷達：拖車式假雷達訊號源（訊號特徵仿機動雷達車 92.6 km）— 不能真的偵測，
+  // 在敵方 ESM / 雷達上看起來是機動雷達車，吸引反輻射飛彈；近距目視才識破。
+  radar_decoy: {
+    kind: "radar_decoy",
+    displayName: "誘餌雷達",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    radarEmitter: true, emitterSignatureKm: 92.6, spoofKind: "mobile_radar",
+    defaultCore: { rangeKm: 0, speedKnots: 30, movementRangeKm: 500, detectionRangeKm: 0, hpMax: 10 },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 10,   step: 1,  unit: "km" },
+      speedKnots:       { min: 0,   max: 60,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 50,  max: 1500, step: 50, unit: "km" },
+      detectionRangeKm: { min: 0,   max: 10,   step: 1,  unit: "km" },
+      hpMax:            { min: 2,   max: 60,   step: 1,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["sea", "subsurface"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
   },
 };
 
@@ -975,4 +1117,9 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   ammo_depot: "AST Ammo Supply Point",
   logistics_depot: "FLST Logistics Point",
   sof: "Special Forces Team",
+  usv: "Explosive USV",
+  usv_recon: "Picket USV",
+  usv_decoy: "Decoy USV",
+  usv_mine: "Minelaying USV",
+  radar_decoy: "Decoy Radar",
 };

@@ -68,6 +68,7 @@ import { wargameClock as handoffClock } from "./wargame/clock";
 import { STUDY_PARAM } from "./wargame/study/outerIslands";
 import { studyScenarioFromQuery } from "./wargame/study/studyRunner";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
+import { attachWargameMineLayer } from "./map/wargameMineLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
@@ -290,6 +291,7 @@ export default function WargameApp() {
       attachWargameConvoyLayer(map),     // FLST 補給車 + 後勤點範圍
       attachWargameScheduleLayer(map),   // 地面單位行程表站點（項次 / 地點 / 到達時間）
       attachWargameSonobuoyLayer(map),
+      attachWargameMineLayer(map),
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）
       attachWargameBearingLayer(map),

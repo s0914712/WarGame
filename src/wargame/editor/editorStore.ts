@@ -53,6 +53,9 @@ let sonobuoyMdrKm = DEFAULT_MDR_KM;
 // Plan Mode：當前選中要放置的單位種類 + 陣營
 let placingKind: UnitKind = "ship_surface";
 let placingSide: SideId = "blue";
+// 自殺無人艇蜂群：一次放置幾艘（U2）
+let swarmSize = 1;
+export const SWARM_SIZES = [1, 4, 8] as const;
 
 const listeners = new Set<Listener>();
 
@@ -139,10 +142,46 @@ export const editorStore = {
   /** 點地圖放單位（Plan Mode 內） */
   placeUnitAt(lng: number, lat: number): Unit | null {
     if (mode !== "placeUnit") return null;
+    if (placingKind === "usv" && swarmSize > 1) {
+      // 蜂群：以點擊處為中心排成環形（間距 ~400 m），呼號 -1..-N
+      const tag = Math.random().toString(36).slice(2, 5).toUpperCase();
+      const cosLat = Math.cos((lat * Math.PI) / 180);
+      const units: Unit[] = [];
+      for (let i = 0; i < swarmSize; i++) {
+        const a = (i / swarmSize) * 2 * Math.PI;
+        const r = 0.4;
+        const u = createUnit(placingSide, placingKind,
+          lng + (Math.sin(a) * r) / (111.32 * cosLat), lat + (Math.cos(a) * r) / 111.32,
+          `USV-${tag}-${i + 1}`);
+        units.push(u);
+      }
+      scenarioStore.addUnits(units);
+      const ids = units.map((u) => u.id);
+      undoStore.recordCustom("放置蜂群", () => scenarioStore.removeUnits(ids));
+      return units[0]!;
+    }
     const unit = createUnit(placingSide, placingKind, lng, lat);
     scenarioStore.addUnit(unit);
     undoStore.recordAddUnit(unit.id);
     return unit;
+  },
+
+  getSwarmSize(): number { return swarmSize; },
+  setSwarmSize(n: number): void {
+    if (n === swarmSize) return;
+    swarmSize = n;
+    notify();
+  },
+
+  /**
+   * 陣地轉換（R3）：雷達關機 → 沿道路（有地圖資料包時）前往新陣地 → 架設後自動開機。
+   */
+  relocateTo(unitId: UnitId, lng: number, lat: number): boolean {
+    const unit = scenarioStore.getState().units[unitId];
+    if (!unit || !netStore.canControlSide(unit.sideId) || unit.core.speedKnots <= 0) return false;
+    const waypoints = expandLeg(unit, [unit.position.lng, unit.position.lat], [lng, lat]);
+    submitCommand({ id: makeCmdId(), unitId, simAtSec: wargameClock.getSimTime(), kind: "relocate", waypoints });
+    return true;
   },
 
   /**

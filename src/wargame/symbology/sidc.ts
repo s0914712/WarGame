@@ -102,6 +102,15 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // 特戰小組 — Ground Unit, Special Operations Forces (SOF)
   sof: { dimension: "F", functionId: "G-----" },
+
+  // 無人艇 — Sea Surface, Unmanned Surface Vehicle（2525C：S-S-P-N------ 無人水面載具）
+  usv: { dimension: "S", functionId: "N-----" },
+  usv_recon: { dimension: "S", functionId: "N-----" },
+  usv_decoy: { dimension: "S", functionId: "N-----" },
+  usv_mine: { dimension: "S", functionId: "N-----" },
+
+  // 誘餌雷達 — 自己人看到的是 Ground Equipment, Sensor, Radar（敵方看到的是 spoofKind 的符號）
+  radar_decoy: { dimension: "G", functionId: "ESR---" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -121,6 +130,7 @@ const ALL_KINDS: UnitKind[] = [
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
   "frigate", "ammo_depot", "logistics_depot", "sof",
+  "usv", "usv_recon", "usv_decoy", "usv_mine", "radar_decoy",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

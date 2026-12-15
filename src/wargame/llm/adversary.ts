@@ -12,6 +12,7 @@
  *   - 要求輸出 assessment（局勢 / 威脅 / 機會 / 意圖）+ 每條指令 reason
  *   - 記憶：上回合意圖、被拒原因回灌，讓 LLM 自我修正
  */
+import { apparentKind } from "../sim/deception";
 import { scenarioStore } from "../scenarioStore";
 import { UNIT_CATALOG } from "../catalog/units";
 import { loadoutOf, weaponCanHit } from "../catalog/weapons";
@@ -151,8 +152,8 @@ export function buildAdversaryBrief(sideId: SideId) {
     return {
       id: c.id,
       det: d,
-      kind: known ? c.kind : "unknown",
-      ...(known ? { name: UNIT_CATALOG[c.kind].displayName, hp: `${Math.round((c.hpCurrent / c.core.hpMax) * 100)}%`, ...(reach > 0 ? { rangeKm: Math.round(reach) } : {}) } : {}),
+      kind: known ? apparentKind(c, sideId) : "unknown",
+      ...(known ? { name: UNIT_CATALOG[apparentKind(c, sideId)].displayName, hp: c.bdaBy?.[sideId] ? `${Math.round((c.hpCurrent / c.core.hpMax) * 100)}%` : "unknown", ...(reach > 0 ? { rangeKm: Math.round(reach) } : {}) } : {}),
       pos: [r3(p[0]), r3(p[1])],
       kn: Math.round(c.position.speedKnots),
       hdg: Math.round(c.position.headingDeg),
@@ -269,7 +270,13 @@ const RULES_ZH = `# 你的角色
     { "kind": "set_active_sonar", "unitId": "...", "on": true, "reason": "..." },
     { "kind": "set_depth", "unitId": "...", "depthM": 120, "reason": "..." },
     { "kind": "set_towed_array", "unitId": "...", "on": true, "reason": "..." },
-    { "kind": "deploy_sonobuoys", "unitId": "...", "cornerA": [lng, lat], "cornerB": [lng, lat], "count": 16, "reason": "..." }
+    { "kind": "deploy_sonobuoys", "unitId": "...", "cornerA": [lng, lat], "cornerB": [lng, lat], "count": 16, "reason": "..." },
+    { "kind": "set_radar", "unitId": "...", "on": false, "reason": "雷達關機躲電偵 / 反輻射飛彈" },
+    { "kind": "relocate", "unitId": "...", "waypoints": [[lng, lat]], "reason": "雷達 / 防空陣地轉換" },
+    { "kind": "set_hide", "unitId": "...", "on": true, "reason": "特戰潛伏" },
+    { "kind": "lay_mines", "unitId": "...", "reason": "布雷無人艇布雷" },
+    { "kind": "embark", "unitId": "...", "carrierId": "...", "reason": "特戰登艇" },
+    { "kind": "disembark", "unitId": "...", "reason": "載具放下特戰" }
   ]
 }
 - 每回合 3–10 條指令，只命令 ownUnits 中的單位。已在執行合理任務（movingTo / engaging）的單位不必重複下令。
@@ -352,6 +359,12 @@ export function describeCommand(c: unknown, en = false): string {
     case "set_towed_array": return `${x.unitId} ${en ? "towed array" : "拖曳陣列"} ${onOff(x.on)}`;
     case "set_depth": return `${x.unitId} ${en ? "depth" : "深度"} ${x.depthM}m`;
     case "deploy_sonobuoys": return `${x.unitId} ${en ? "sonobuoys" : "佈聲標"} ×${x.count}`;
+    case "set_radar": return `${x.unitId} ${en ? "radar" : "雷達"} ${onOff(x.on)}`;
+    case "relocate": return `${x.unitId} ${en ? "relocate" : "陣地轉換"}`;
+    case "set_hide": return `${x.unitId} ${en ? "hide" : "潛伏"} ${onOff(x.on)}`;
+    case "lay_mines": return `${x.unitId} ${en ? "lay mines" : "布雷"}`;
+    case "embark": return `${x.unitId} ${en ? "embark on" : "登上"} ${x.carrierId}`;
+    case "disembark": return `${x.unitId} ${en ? "disembark" : "放下特戰"}`;
     default: return `${x.unitId ?? "?"} ${String(x.kind)}`;
   }
 }

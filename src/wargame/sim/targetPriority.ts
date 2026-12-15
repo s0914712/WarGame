@@ -60,6 +60,11 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   ammo_depot: "base_logistics",
   logistics_depot: "base_logistics",
   sof: "ground_forces",
+  usv: "surface_combatant",
+  usv_recon: "sensor",
+  usv_decoy: "surface_combatant",   // 冒充軍艦：在敵方眼中就是水面作戰艦（apparentKind 也會這樣算）
+  usv_mine: "surface_combatant",
+  radar_decoy: "sensor",
 };
 
 /** 各類別包含的單位種類（UI 說明用） */

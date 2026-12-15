@@ -243,5 +243,10 @@ function domainOf(kind: Unit["kind"]): Domain {
     case "ammo_depot": return "land";
     case "logistics_depot": return "land";
     case "sof": return "land";
+    case "usv": return "sea";
+    case "usv_recon": return "sea";
+    case "usv_decoy": return "sea";
+    case "usv_mine": return "sea";
+    case "radar_decoy": return "land";
   }
 }

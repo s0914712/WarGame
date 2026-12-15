@@ -181,6 +181,11 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   火箭: "mlrs", 火箭砲: "mlrs", 多管火箭: "mlrs", 火箭炮: "mlrs",
   ast: "ammo_depot", 彈藥補給點: "ammo_depot", 彈藥點: "ammo_depot", 彈藥庫: "ammo_depot",
   flst: "logistics_depot", 後勤整補點: "logistics_depot", 整補點: "logistics_depot", 後勤點: "logistics_depot",
+  usv: "usv", 無人艇: "usv", 自殺無人艇: "usv", 爆裝無人艇: "usv",
+  usv_recon: "usv_recon", 警戒無人艇: "usv_recon", 偵察無人艇: "usv_recon",
+  usv_decoy: "usv_decoy", 誘餌無人艇: "usv_decoy", 假艦: "usv_decoy",
+  usv_mine: "usv_mine", 布雷無人艇: "usv_mine",
+  radar_decoy: "radar_decoy", 誘餌雷達: "radar_decoy", 假雷達: "radar_decoy",
   sof: "sof", 特戰: "sof", 特戰小組: "sof", 特種部隊: "sof", 特戰部隊: "sof", 蛙兵: "sof", 海龍蛙兵: "sof", 特指部: "sof", 特戰旅: "sof",
 };
 /** 該陣營沒有此類型時的替代類型 */

@@ -152,6 +152,7 @@ const BLUE_UNITS: Unit[] = [
   // ── 4 戰機（CAP，會自動 RTB） ──
   mkUnit("BLUE-FT-01", "blue", "fighter", "F16V-N1", "F-16V CAP-1", 121.20, 25.05, {
     speedKnots: 500,
+    loadout: [{ weaponId: "aam", ammoMax: 4 }, { weaponId: "arm", ammoMax: 2 }],
     waypoints: [[121.00, 25.20], [120.70, 25.20], [120.70, 25.00], [121.00, 25.00], [121.20, 25.05]],
   }),
   mkUnit("BLUE-FT-02", "blue", "fighter", "F16V-C1", "F-16V CAP-2", 120.60, 24.30, {
@@ -237,6 +238,22 @@ const BLUE_UNITS: Unit[] = [
   mkUnit("BLUE-SOF-TY", "blue", "sof", "蛙兵-桃", "海龍蛙兵 - 桃園灘岸", 121.07, 25.02),
   mkUnit("BLUE-SOF-TC", "blue", "sof", "特指-中", "特指部 - 台中港", 120.53, 24.22),
   mkUnit("BLUE-SOF-PH", "blue", "sof", "蛙兵-澎", "海龍蛙兵 - 澎湖", 119.58, 23.57),
+
+  // ── 無人艇 / 誘餌（電子戰與不對稱作戰）──
+  // 台中港外自殺無人艇蜂群（待命，敵艦進入 20 km 自動衝撞）
+  mkUnit("BLUE-USV-01", "blue", "usv", "USV-TC-1", "自殺無人艇 - 台中 1", 120.40, 24.28),
+  mkUnit("BLUE-USV-02", "blue", "usv", "USV-TC-2", "自殺無人艇 - 台中 2", 120.42, 24.30),
+  mkUnit("BLUE-USV-03", "blue", "usv", "USV-TC-3", "自殺無人艇 - 台中 3", 120.40, 24.32),
+  mkUnit("BLUE-USV-04", "blue", "usv", "USV-TC-4", "自殺無人艇 - 台中 4", 120.38, 24.30),
+  // 海峽中線前的警戒無人艇（被動電偵 + 雷達哨）
+  mkUnit("BLUE-USVR-01", "blue", "usv_recon", "USV-PKT", "警戒無人艇 - 海峽", 120.05, 24.65),
+  // 假艦誘餌：在桃園外海冒充水面艦，吸引反艦飛彈
+  mkUnit("BLUE-USVD-01", "blue", "usv_decoy", "USV-DCY", "假艦無人艇 - 桃園", 120.85, 25.20),
+  // 布雷無人艇：開場 1 分鐘在桃園登陸航道上布雷（之後已無水雷；可再編輯彈藥補雷）
+  mkUnit("BLUE-USVM-01", "blue", "usv_mine", "USV-MIN", "布雷無人艇 - 桃園", 120.70, 25.06),
+  // 誘餌雷達：分散敵反輻射飛彈
+  mkUnit("BLUE-RDD-01", "blue", "radar_decoy", "DCY-LS", "誘餌雷達 - 樂山南", 121.36, 24.74),
+  mkUnit("BLUE-RDD-02", "blue", "radar_decoy", "DCY-ML", "誘餌雷達 - 苗栗", 120.86, 24.44),
 ];
 
 // ════════════════════════════════════════════════
@@ -434,11 +451,13 @@ const RED_UNITS: Unit[] = [
   // 殲-16 SEAD / 對地攻擊
   mkUnit("RED-J16-01", "red", "fighter", "J16-N1", "殲-16 SEAD - 北", 119.48, 25.64, {
     speedKnots: 600,
+    loadout: [{ weaponId: "aam", ammoMax: 2 }, { weaponId: "arm", ammoMax: 4 }],
     coreOverride: { rangeKm: 150, hpMax: 75 },
     waypoints: [[119.90, 25.20], [120.50, 25.05]],
   }),
   mkUnit("RED-J16-02", "red", "fighter", "J16-C1", "殲-16 SEAD - 中", 118.80, 25.03, {
     speedKnots: 600,
+    loadout: [{ weaponId: "aam", ammoMax: 2 }, { weaponId: "arm", ammoMax: 4 }],
     coreOverride: { rangeKm: 150, hpMax: 75 },
     waypoints: [[119.40, 24.20], [120.50, 24.20]],
   }),
@@ -593,6 +612,18 @@ const RED_UNITS: Unit[] = [
   mkUnit("RED-SOF-02", "red", "sof", "特戰-02", "特戰分隊 - 新竹", 121.12, 24.72, {
     speedKnots: 6, waypoints: [[121.01, 24.80]],
   }),
+
+  // 自殺無人艇蜂群：自平潭出發，衝向淡水外海的沱江艦
+  mkUnit("RED-USV-01", "red", "usv", "USV-R1", "自殺無人艇 1", 120.05, 25.36, { speedKnots: 40, waypoints: [[121.20, 25.28]] }),
+  mkUnit("RED-USV-02", "red", "usv", "USV-R2", "自殺無人艇 2", 120.07, 25.34, { speedKnots: 40, waypoints: [[121.22, 25.26]] }),
+  mkUnit("RED-USV-03", "red", "usv", "USV-R3", "自殺無人艇 3", 120.05, 25.32, { speedKnots: 40, waypoints: [[121.20, 25.24]] }),
+  mkUnit("RED-USV-04", "red", "usv", "USV-R4", "自殺無人艇 4", 120.03, 25.34, { speedKnots: 40, waypoints: [[121.18, 25.26]] }),
+  // 假艦無人艇：伴隨 A 群前出，冒充水面艦吸引雄風
+  mkUnit("RED-USVD-01", "red", "usv_decoy", "USV-RD", "假艦無人艇", 120.10, 25.45, { speedKnots: 18, waypoints: [[120.80, 25.05]] }),
+  // 偵察無人艇：海峽中線前方警戒
+  mkUnit("RED-USVR-01", "red", "usv_recon", "USV-RR", "偵察無人艇", 119.95, 24.85),
+  // 誘餌雷達（平潭）
+  mkUnit("RED-RDD-01", "red", "radar_decoy", "DCY-FQ", "誘餌雷達 - 福清", 119.43, 25.67),
 ];
 
 const NEUTRAL_UNITS: Unit[] = [
@@ -612,7 +643,9 @@ export const INVASION_H_HOUR_2030: Scenario = {
   durationSec: 5400,    // 90 分鐘
   sides: SIDES,
   units: [...BLUE_UNITS, ...US_UNITS, ...RED_UNITS, ...NEUTRAL_UNITS],
-  pendingCommands: [],
+  pendingCommands: [
+    { id: "init-mines-ty", unitId: "BLUE-USVM-01", simAtSec: 60, kind: "lay_mines" },
+  ],
   camera: {
     center: [120.30, 24.20],
     zoom: 6.8,

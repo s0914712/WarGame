@@ -71,6 +71,12 @@ export const SCHEMA_DOC = `# 兵棋 LLM 控制協定 v1
     { "kind": "set_depth", "unitId": "BLUE-SS-01", "depthM": 120 },
     { "kind": "deploy_sonobuoys", "unitId": "BLUE-P8-01", "cornerA": [122.9, 22.4], "cornerB": [123.3, 22.7], "count": 16 },
     { "kind": "set_towed_array", "unitId": "BLUE-FFG-01", "on": true },
+    { "kind": "set_radar", "unitId": "BLUE-RDR-01", "on": false },
+    { "kind": "relocate", "unitId": "BLUE-RDR-01", "waypoints": [[121.30, 24.90]] },
+    { "kind": "set_hide", "unitId": "BLUE-SOF-TY", "on": true },
+    { "kind": "lay_mines", "unitId": "BLUE-USVM-01" },
+    { "kind": "embark", "unitId": "BLUE-SOF-TY", "carrierId": "BLUE-PG-01" },
+    { "kind": "disembark", "unitId": "BLUE-PG-01" },
     { "kind": "update_attributes", "unitId": "BLUE-SH-01",
       "core": { "rangeKm": 200, "speedKnots": 28 }
     }
@@ -156,6 +162,19 @@ export const SCHEMA_DOC = `# 兵棋 LLM 控制協定 v1
   - **同層獵殺**：欲被動獵殺另一艘層下潛艦，自己也下潛到層下（不跨層）聽得更清楚。
   - **潛望鏡深度（≤25m）**：可升桅用雷達，但**會暴露於敵方雷達 / 反潛機**（高風險）。
   - 深度漸變（~3 m/s），下令後需時間到位。
+## 電子戰 / 特戰 / 無人艇
+- **雷達開關機（\`set_radar\`）**：開機中的雷達會被敵方電子偵察（ESM，約 1.5 倍雷達距離）測得**方位**；
+  連續開機 >10 分鐘會被交叉定位。關機 = 只剩短距感測，但不被 ESM / 反輻射飛彈（ARM）鎖定。
+  ARM 只能打開機中的雷達，飛行途中目標關機則命中率大減。
+- **陣地轉換（\`relocate\`）**：雷達車 / 防空關機移動，到達後架設 ~5 分鐘自動開機（打了就跑）。
+- **誘餌**：誘餌雷達 / 假艦無人艇發射與真目標相同的訊號，敵方在 6 km 內目視才識破。
+- **射控品質**：只有 ESM / 聲學定位（非目視、非雷達追蹤）的目標，飛彈命中率打折。
+- **特戰（sof）**：\`set_hide on:true\` 停止並潛伏；開火後 10 分鐘內暴露（8 km 可見）。
+  特戰 / 無人機 / 偵察無人艇看見的敵方才有戰損評估（BDA），否則 hp 顯示為未知。
+  \`embark\` 登上 3 km 內載具、載具用 \`disembark\` 放到最近陸地。
+- **無人艇**：usv 自殺艇（貼近撞擊，近迫武器只能在 2 km 內攔截）、usv_recon 偵察警戒、
+  usv_decoy 假艦、usv_mine 布雷（\`lay_mines\` 在當前位置布雷區，敵艦通過會觸雷）。
+
 5. **只能命令己方**（side === "blue" 且 isPlayer === true 的陣營）；命令對方單位會被允許但沒意義
 6. **JSON 必須合法**：尤其 \`version\` 欄位必須完全相同
 

@@ -76,6 +76,12 @@ export type LlmCommand =
   | LlmSetDepthCommand
   | LlmSetTowedArrayCommand
   | LlmDeploySonobuoysCommand
+  | LlmSetRadarCommand
+  | LlmRelocateCommand
+  | LlmSetHideCommand
+  | LlmLayMinesCommand
+  | LlmEmbarkCommand
+  | LlmDisembarkCommand
   | LlmUpdateAttributesCommand;
 
 export interface LlmSetWaypointsCommand {
@@ -153,6 +159,52 @@ export interface LlmDeploySonobuoysCommand {
   count: number;
   mdrKm?: number;
   lifetimeSec?: number;
+  executeAtSimSec?: number;
+}
+
+/** 雷達開 / 關機（雷達站 / 雷達車 / 防空 / 水面艦 / 預警機）。關機 = 不被電子偵察與反輻射飛彈鎖定，但自己也看不遠 */
+export interface LlmSetRadarCommand {
+  kind: "set_radar";
+  unitId: string;
+  on: boolean;
+  executeAtSimSec?: number;
+}
+
+/** 陣地轉換（雷達車 / 防空 / 誘餌雷達）：關機移動到新位置，到達後架設數分鐘再自動開機 */
+export interface LlmRelocateCommand {
+  kind: "relocate";
+  unitId: string;
+  waypoints: [number, number][];
+  executeAtSimSec?: number;
+}
+
+/** 特戰潛伏：on=true 停止移動並隱蔽（敵方 ≤1.5 km 才看得到、不主動開火） */
+export interface LlmSetHideCommand {
+  kind: "set_hide";
+  unitId: string;
+  on: boolean;
+  executeAtSimSec?: number;
+}
+
+/** 布雷無人艇在目前位置布設雷區（一次用完全部水雷） */
+export interface LlmLayMinesCommand {
+  kind: "lay_mines";
+  unitId: string;
+  executeAtSimSec?: number;
+}
+
+/** 特戰登上 3 km 內的載具（潛艦 / 飛彈快艇 / 偵察無人艇 / 反潛直升機 / 登陸艦） */
+export interface LlmEmbarkCommand {
+  kind: "embark";
+  unitId: string;
+  carrierId: string;
+  executeAtSimSec?: number;
+}
+
+/** 載具把搭載的特戰放到最近的陸地（5 km 內） */
+export interface LlmDisembarkCommand {
+  kind: "disembark";
+  unitId: string;
   executeAtSimSec?: number;
 }
 

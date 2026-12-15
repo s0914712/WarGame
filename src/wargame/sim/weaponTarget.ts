@@ -13,6 +13,7 @@
  * 一個射手同時只能鎖定一個目標（Unit.engagingTargetId 只有一個），所以配對以射手為唯一鍵。
  * 純函式、零 browser 依賴（離線 / headless / MCP 共用）。
  */
+import { apparentKind } from "./deception";
 import type { SideId, SimulationState, Unit, UnitId, UnitKind } from "../types";
 import { loadoutOf, weaponCanHit } from "../catalog/weapons";
 import { haversineKm } from "./geo";
@@ -168,9 +169,11 @@ export function buildWtaContext(state: SimulationState, sideId: SideId): WtaCont
       nearest = Math.min(nearest, o.distKm);
       if (o.inRange) inRange++;
     }
+    // 誘餌未識破 → 依冒充種類排序 / 顯示（U4 / R4 才有欺敵效果）
+    const k = apparentKind(t, sideId);
     return {
-      id: t.id, callsign: t.callsign, kind: t.kind, category: CATEGORY_OF[t.kind],
-      weight: weightOf(profile, t.kind), nearestKm: nearest, inRangeShooters: inRange,
+      id: t.id, callsign: t.callsign, kind: k, category: CATEGORY_OF[k],
+      weight: weightOf(profile, k), nearestKm: nearest, inRangeShooters: inRange,
     };
   });
   targets.sort((a, b) => b.weight - a.weight || a.nearestKm - b.nearestKm || a.callsign.localeCompare(b.callsign));
