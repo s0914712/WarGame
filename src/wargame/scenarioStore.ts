@@ -63,7 +63,7 @@ export const scenarioStore = {
     return state.units[selectedUnitId] ?? null;
   },
 
-  /** opts.rngSeed：戰鬥擲骰鹽（戰術分支研究在兵推中開啟某種子時用） */
+  /** opts.rngSeed：戰鬥擲骰鹽（省略 = 固定種子；headless 蒙地卡羅 / 測試可指定） */
   loadScenario(scenario: Scenario, opts?: { rngSeed?: number }): void {
     state = buildInitialState(scenario, opts);
     selectedUnitId = null;

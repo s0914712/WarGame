@@ -1,5 +1,5 @@
 /**
- * 場景 → 初始 SimulationState（純函式；scenarioStore.loadScenario 與 headless 研究 / 測試共用）。
+ * 場景 → 初始 SimulationState（純函式；scenarioStore.loadScenario 與 headless 模擬 / 測試共用）。
  *
  * 每個單位：catalog defaultExtensions 補進（場景值優先）→ 資產表單位覆寫 → 初始化彈艙。
  */

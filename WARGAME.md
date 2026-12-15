@@ -481,37 +481,6 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **彈藥編輯**（`components/wargame/AmmoEditor.tsx`）：底部控制台武器清單「編輯彈藥」→ 屬性彈出層；行動版在單位面板。每個彈艙「目前彈量 / 容量」直接輸入（容量加大時新空位直接裝滿）、卸下彈種、全部補滿；國軍飛彈車可加掛雄二 / 雄三。`scenarioStore.updateUnitWeapons` 同步 aggregate `ammoCurrent / ammoMax`；一次連續輸入記一筆 Ctrl+Z。多人連線不開放（同屬性 slider）。
 - **後勤彈藥統計表**（頂部列「彈藥」、行動版設定 → 行程表 / 彈藥）：`sim/ammoStats.ts` 純函式 `computeAmmoStats(state, sideId)`。總表依彈種（雄二 / 雄三 / 其他）列 發射車數、車上彈量 / 容量、AST 庫存、可用合計、已發射、隨車損失（被擊毀車上未發射的彈）；分頁「各發射車」（含裝填中 @AST）/「各 AST 補給點」；點列選取單位；匯出 CSV（`formatAmmoStatsCsv`）。戰爭迷霧 + 觀點陣營時鎖定己方。
 
-### 8.7 戰術分支研究頁（`?mode=study`）— 外島兵力部署
-
-網址 `?mode=study`（首頁主選單已不列入口）。問題：18 套天弓 + 18 輛雄風飛彈車放外島（東引 / 澎湖）還是集中本島，對解放軍登陸終局的影響；以及外島部署時，解放軍若登陸前先由內陸以彈道飛彈打擊外島（分支 C），效益還剩多少。用同一套 `src/wargame/*` 純函式引擎跑蒙地卡羅，以機率樹呈現。
-
-- **場景產生器** `src/wargame/study/outerIslands.ts`：`buildOuterIslandScenario(branch, { seed, reinforce, islandDamage })`。三分支國軍總兵力相同，只差增援位置。
-  - **A**：增援放在林口 / 台中 AST 周邊 3 km 內，可再裝填。
-  - **B**：東引 6 + 6、澎湖 12 + 12，外島無 AST。
-  - **C**：部署同 B，但登陸前有「先制打擊階段」`buildPrestrikeScenario({ seed, reinforce, prestrikeScale })`：只有外島守軍 + 火箭軍 2 個短程彈道飛彈旅（福建內陸古田 / 永春，各 6 輛 `mlrs` 發射車 × 4 枚 `srbm`、射程 600 km）+ 空警-500 目標指示。發射車以 `engage` 指令預擬火力分配（每車先打不同目標，古田 → 東引、永春 → 澎湖），之後由引擎自動改打。`studyRunner.runPrestrike` 跑到彈用罄（約 10 分鐘），被擊毀的外島單位從登陸場景移除、受損的帶剩餘 hp（`islandDamage`），再跑與 B 完全相同的登陸作戰（同種子 → 紅方編隊與擲骰對齊）。發射車不參與登陸階段，以單獨衡量「先打外島」的效果。`prestrikeScale` 2 / 4 = 發射車加倍（96 / 192 枚），做強度敏感度。
-  - **紅方**：北路（觀音 / 林口）、中路（大甲 / 伸港）各 8 登陸艦 + 6 054A + 2 052D，以行程表（`Unit.schedule`）在 H 時同步抵達並停在灘頭；另有空警-500、轟-6K、PHL-16。
-  - 艦艇近迫武器半徑 1 km（與資產表 052D 一致，只在本場景生效，不改全域 catalog）。
-  - 雙方都設定攻擊優序：國軍「反登陸」，紅方打飛彈車 / 防空 / 雷達。
-  - 種子同時決定紅方編隊抖動與戰鬥擲骰（`SimulationState.rngSeed` 加進 combat 的 `seedFromStrings`；未設定 = 舊行為，重播不變）。
-- **單局追蹤** `study/studyRunner.ts`：`TrialTracker`（可分段 `advance`）/ `runTrial` / `runPrestrike`（C 在 `TrialTracker` 建構時先跑，約 1 秒）。先制打擊擊毀的單位也算進初始兵力與損失，另記在 `TrialResult.prestrike`（倍率 / 彈數 / 命中 / 各區擊毀）。
-  - 每 30 秒取樣灘頭：≥ 2 艘登陸艦在 6 km 內連續 10 分鐘 = 建立灘頭。四處各自判定，不靠 `checkVictory`，因為它分出勝負後就停止計時。
-  - 另記錄航渡損失、雙方損失（依區域）、雄風發射 / 命中（依發射區域）、攔截數等。
-- **彙整** `study/studyTree.ts`：
-  - 樹的節點：國軍部署決策 → A，或「外島部署」→ 解放軍行動（B 直接登陸 / C 先打外島）→ 中盤（第一艘登陸艦抵達灘頭時的登陸艦損失 < 25% / 25–50% / ≥ 50%）→ 終局。
-  - 終局依灘頭數分級：4 全面 / 3 主要 / 1–2 有限 / 0 拒止。
-  - 提供 Wilson 95% CI、同種子配對比較（`pairedBeachDelta(trials, from, to)`）、先制打擊強度曲線（`sensitivityCurve`：B = 0 枚、C 各倍率，只取共同種子，A 為參考線）。
-- **批次** `scripts/study/outer-islands.ts`：
-  - 執行：`npx tsx scripts/study/outer-islands.ts run --n 50 --jobs 4 --out <dir> [--branches A,B,C]`。單局約 1 分鐘，可中斷續跑。
-  - 敏感度：`... run --branches C --scale 2,4 --n 20`（發射車 ×2 / ×4）。
-  - 彙整：`... aggregate --in <dir>` 產生 `src/wargame/study/outerIslandsResults.generated.ts`（`OUTER_ISLANDS_TRIALS` 三分支配對、`OUTER_ISLANDS_SENSITIVITY` 倍率 ≠ 1 的 C），研究頁預設顯示這份結果。run 目錄沒有的局會沿用現有結果檔，所以只加跑某分支不必全部重跑。
-  - 改了共用場景參數就要三分支全部重跑再 aggregate。終局分級改了只需重新 aggregate。
-- **頁面** `src/StudyApp.tsx` + `components/study/StudyTree.tsx`：
-  - SVG 機率樹：線寬 = 分支內機率、線上 = 條件機率；滑過看細節，點擊列出該節點的種子。
-  - 終局比例條、主要發現（由資料即時產生）、先制打擊強度敏感度圖（平均灘頭 / ≥ 3 灘頭機率 vs 彈數，含 95% CI 與表格）、指標表（平均 ± 標準差、B − A、C − B）、單局列表。
-  - 「在瀏覽器重跑」：A / B / C 分段執行不卡畫面，可改增援數量做敏感度測試。
-  - 每個分支 / 種子都能「在兵推中開啟」：`?study=A|B|C&seed=N`，由 `WargameApp` 讀取（`studyRunner.studyScenarioFromQuery`）並跳過主選單載入。C 會先在瀏覽器跑完先制打擊再載入外島已受損的登陸作戰；`&phase=pre` 改為觀看先制打擊階段本身。即時步進的擲骰時序和批次不同，細節可能有差異。
-- `sim/initState.ts`：`buildInitialState(scenario, { rngSeed })` 純函式，從 `scenarioStore.loadScenario` 抽出，headless 研究 / 測試共用。
-
 ### 8.8 目的地旗子（旗子訂位）/ 全單位右鍵屬性 / 後勤單位總表
 
 **右鍵選單**（`src/components/wargame/UnitContextMenu.tsx`，`WargameApp` contextmenu）：所有可控制的己方單位（地面 / 海上 / 空中）右鍵都有：
@@ -533,7 +502,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 **糧秣天數**（`sim/depotLogistics.ts`：`provisionDaysOf` / `provisionDaysLeft`）
 - 攜行上限 = `extensions.provisionDays`（新增的 ExtensionKey），省略 → 地面 3 天、海上 / 水下 30 天；空中單位與 AST / FLST 不計。
-- 剩餘 = `sustain.food`（0–1）× 上限。所有地面 / 海上單位每 60 sim 秒結算一次（每天扣 1 天份）；FLST 服務對象照舊逐 tick 計並由補給車補回。見底只顯示警示，不影響戰鬥（研究頁結果不變，已驗證 A/B/C 各一局逐位相同）。
+- 剩餘 = `sustain.food`（0–1）× 上限。所有地面 / 海上單位每 60 sim 秒結算一次（每天扣 1 天份）；FLST 服務對象照舊逐 tick 計並由補給車補回。見底只顯示警示，不影響戰鬥。
 - 屬性對話框把剩餘天數設得比上限大 → 上限一起拉高（例：外島預囤 30 天）。
 
 **後勤單位總表**（頂部列「後勤」→「單位總表」；純函式 `sim/unitRoster.ts`）
@@ -573,7 +542,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 數值（`catalog/units.ts`） | 速度 8 kn（徒步 + 輕型車輛）、航程 200 km、觀測 15 km、HP 15、糧秣 5 天；`extensions.stealth` 0.85 |
 | 武器（`catalog/weapons.ts`） | `sof_raid` 近距破襲（反裝甲飛彈 + 爆裂物）×4：只打地面、射程 = core（預設 4 km）、Pk 0.7、傷害 50% hpMax、冷卻 30 s、剖面 `direct`（不是飛彈航跡，任何防空都攔不到）；`manpads` 肩射防空 ×2：射程 5 km、Pk 0.4、只打 3,800 m 以下的空中目標（`maxTargetAltM`） |
 | 低可視（`sim/detection.ts`） | 任何感測器對 sof 的有效範圍 = min(偵測距離 × (1 − stealth), `SOF_MAX_DETECT_KM` 3 km) —— 長程雷達 / 預警機也只能近距發現；小組進到 4 km 破襲射程時對方通常還沒看到 |
-| 地形視線 | 有 sof 參與的觀測（sof 看別人、別人看 sof）兩端都加地表海拔（`groundElevM`）；其他單位仍沿用海平面基準，既有場景 / 研究結果不變 |
+| 地形視線 | 有 sof 參與的觀測（sof 看別人、別人看 sof）兩端都加地表海拔（`groundElevM`）；其他單位仍沿用海平面基準，既有場景結果不變 |
 | 偵察指引 | sof 看到的目標進入己方共享接觸（`detectedBy[side]`）→ 飛彈車 / HIMARS / 無人機可以接戰，不需額外指令 |
 | 誰打得到 sof（`weaponCanHit`） | 只有 `antiPersonnel` 武器：導引火箭、火砲、自殺無人機、近距破襲；雄風 / 巡弋 / 彈道飛彈不會浪費在小組上（combat、火力分配、主控台、LLM 簡報共用同一規則） |
 | 移動 | 走完最後一個航點會停下就位（其他單位仍保持慣性前進） |
@@ -583,7 +552,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.12 電子戰 / 特戰進階 / 無人艇（雷達車、SOF、USV 特殊功能）
 
-所有右鍵選單動作都在「右鍵己方單位」選單的分隔線下（`components/wargame/specialActions.tsx`）；LLM / MCP 指令同名（`set_radar` / `relocate` / `set_hide` / `lay_mines` / `embark` / `disembark`）。開關 `scenario.ewModel`（省略 = 開；研究頁三分支設 `false`，預先計算結果不變）。
+所有右鍵選單動作都在「右鍵己方單位」選單的分隔線下（`components/wargame/specialActions.tsx`）；LLM / MCP 指令同名（`set_radar` / `relocate` / `set_hide` / `lay_mines` / `embark` / `disembark`）。開關 `scenario.ewModel`（省略 = 開；設 `false` 關閉）。
 
 | 代號 | 功能 | 規則（檔案） |
 |---|---|---|

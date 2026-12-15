@@ -579,7 +579,7 @@ export interface Scenario {
   /**
    * 電子戰模型（R1 / R5）。省略 = 啟用：開機雷達會被敵方 ESM 測向 / 交會定位、長時間開機可被單站定位，
    * 開火命中率依射控品質打折（只有 ESM / 聲學定位 ×0.7、記憶接觸 ×0.8）。
-   * 研究頁場景設 false → 預先計算的研究結果不受影響。
+   * 設 false = 關閉（舊行為：不測向、射控不打折）。
    */
   ewModel?: boolean;
   /** 預置海上雷區（Plan Mode「海上雷區」地形 / 場景作者佈設）；開局複製到 state.mines */
@@ -759,7 +759,7 @@ export interface SimulationState {
   /** 水雷區（U5）；省略 = 無 */
   mines?: MineField[];
   /**
-   * 隨機種子鹽（蒙地卡羅研究用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
+   * 隨機種子鹽（蒙地卡羅用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
    */
   rngSeed?: number;
   outcome: { winner: SideId | null; reason: string; reasonEn?: string; conditionLabel?: string; conditionLabelEn?: string } | null;
