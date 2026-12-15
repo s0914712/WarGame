@@ -58,16 +58,19 @@ export function attachWargameMineLayer(map: MapboxMap): () => void {
   });
   let lastMines: unknown = null;
   let lastSide: string | null | undefined;
+  let lastLang = langStore.get();
   const refresh = () => {
     const m = scenarioStore.getState().mines;
     const s = viewStore.getActiveSideId();
-    if (m === lastMines && s === lastSide) return;
-    lastMines = m; lastSide = s;
+    const lang = langStore.get();
+    if (m === lastMines && s === lastSide && lang === lastLang) return;
+    lastMines = m; lastSide = s; lastLang = lang;
     const b = build();
     (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(b.area);
     (map.getSource(SRC_LBL) as mapboxgl.GeoJSONSource | undefined)?.setData(b.lbl);
   };
   const u1 = scenarioStore.subscribe(refresh);
   const u2 = viewStore.subscribe(refresh);
-  return () => { u1(); u2(); clean(); };
+  const u3 = langStore.subscribe(refresh);
+  return () => { u1(); u2(); u3(); clean(); };
 }

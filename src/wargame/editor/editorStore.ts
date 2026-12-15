@@ -20,6 +20,7 @@ import { DEFAULT_MDR_KM } from "../sim/sonobuoyField";
 import { submitCommand } from "../net/commandBus";
 import { netStore } from "../net/netStore";
 import { undoStore } from "./undoStore";
+import { langStore } from "../i18n/lang";
 import { createUnit } from "./unitFactory";
 
 /** 規劃時暫停時鐘 — 多人模式不可本地暫停（會跟 host 不同步），改為邊跑邊規劃 */
@@ -157,7 +158,7 @@ export const editorStore = {
       }
       scenarioStore.addUnits(units);
       const ids = units.map((u) => u.id);
-      undoStore.recordCustom("放置蜂群", () => scenarioStore.removeUnits(ids));
+      undoStore.recordCustom(langStore.get() === "en" ? "Place swarm" : "放置蜂群", () => scenarioStore.removeUnits(ids));
       return units[0]!;
     }
     const unit = createUnit(placingSide, placingKind, lng, lat);

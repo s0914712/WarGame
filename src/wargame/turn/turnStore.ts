@@ -14,6 +14,7 @@ import { viewStore } from "../viewStore";
 import { uiStore } from "../uiStore";
 import { roadblockStore } from "../editor/roadblockStore";
 import { sideName } from "../i18n/names";
+import { langStore } from "../i18n/lang";
 import { step } from "../sim/engine";
 import {
   applyPlanCard, buildPlanCard, buildTurnStateFile, controlledSides, parsePlanCard, parseTurnStateFile,
@@ -246,7 +247,7 @@ export const turnStore = {
     if (session.role === "umpire" && f.forSide !== null) {
       warn.push("這是過濾後的玩家狀態檔，不是完整存檔 — 匯入會失去看不到的敵方單位");
       warnEn.push("This is a filtered player file, not a full save — undetected units would be lost");
-      if (!confirm(warn.join("\n"))) return;
+      if (!confirm((langStore.get() === "en" ? warnEn : warn).join("\n"))) return;
     }
     if (f.state.scenario.id !== scenarioStore.getState().scenario.id) uiStore.setSuppressBriefingOnce();
     wargameClock.setLocked(true);
