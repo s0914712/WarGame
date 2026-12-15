@@ -64,13 +64,13 @@ function groundElevM(u: Unit): number {
  */
 function esmOccluded(a: [number, number], aAltM: number, b: [number, number], bAltM: number, ignoreBelowM: number): boolean {
   const probe = getTerrainProbe();
+  if (probe.segmentMayHaveRelief && !probe.segmentMayHaveRelief(a, b)) return false;
   const N = 24;
   for (let i = 1; i < N; i++) {
     const f = i / N;
     const lng = a[0] + (b[0] - a[0]) * f;
     const lat = a[1] + (b[1] - a[1]) * f;
-    if (!probe.isLand(lng, lat)) continue;
-    const terrain = probe.elevationAt(lng, lat);
+    const terrain = probe.elevationAt(lng, lat);   // 水域 = 0 ≤ ignoreBelowM（≥ 0）→ 照樣略過
     if (terrain <= ignoreBelowM) continue;
     if (terrain > aAltM + (bAltM - aAltM) * f) return true;
   }

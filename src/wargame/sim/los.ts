@@ -32,12 +32,13 @@ export function isTerrainOccluded(
   b: LngLat, bAltM: number,
 ): boolean {
   const probe = getTerrainProbe();
+  // 整段沒有地形起伏（海上 / 空中 / 平原）→ 不可能被地形擋（偵測每 tick 對每組感測器—目標呼叫，這步省掉大部分取樣）
+  if (probe.segmentMayHaveRelief && !probe.segmentMayHaveRelief(a, b)) return false;
   for (let i = 1; i < LOS_SAMPLES; i++) {
     const frac = i / LOS_SAMPLES;
     const lng = a[0] + (b[0] - a[0]) * frac;
     const lat = a[1] + (b[1] - a[1]) * frac;
-    if (!probe.isLand(lng, lat)) continue;
-    const terrainM = probe.elevationAt(lng, lat);
+    const terrainM = probe.elevationAt(lng, lat);   // 水域 = 0（TerrainProbe 約定），不必先問 isLand
     if (terrainM <= 0) continue;
     const losAltM = aAltM + (bAltM - aAltM) * frac;
     if (terrainM > losAltM) return true;   // 山高於視線 → 擋住

@@ -89,7 +89,7 @@
 | `combat.ts` | `runCombat(state, ruleSet, dt)` — auto-engage / 開火 / 飛彈推進 / 命中 / 擊毀 |
 | `targetPriority.ts` | 攻擊優序：9 類目標 × 0–5 分 + 優序 / 距離權衡（`Side.targetPriority`）；auto-engage 依 `targetScore()` 選目標，未設定 = 打最近（原行為）。UI：頂部列「資產」 |
 | `rules/v1.ts` | `COMBAT_RULES_V1` — CombatRuleSet 預設實作（pluggable） |
-| `terrain.ts` | `TerrainProbe` 介面 + 台灣陸地多邊形預設 |
+| `terrain.ts` | `TerrainProbe` 介面 + 台灣陸地多邊形預設；選配 `segmentMayHaveRelief(a, b)`：回 false 保證整段海拔 0，`los.ts` / ESM 遮蔽據此跳過逐點取樣（結果不變，~300 單位場景偵測快約 2 倍） |
 | `validate.ts` | `validatePlan(unit, waypoints, opts)` — 燃料 / 時間 / domain 違規 |
 | `geo.ts` | Haversine 距離 / bearing / advanceTowardKm / knots→km/s |
 | `rng.ts` | deterministic LCG（重播用） |
@@ -190,7 +190,7 @@
 | 檔 | 用途 |
 |---|---|
 | `useWargameClock.ts` | RAF 驅動 `wargameClock.tickFromWall` + 同步寫 `timeStore` + UI snapshot |
-| `useSimLoop.ts` | 監聽 sim-time 變化 → 呼叫 `engine.step()` |
+| `useSimLoop.ts` | 監聽 sim-time 變化 → 呼叫 `engine.step()`；每幀計算預算 40 ms，跑不動時時鐘退回到 engine 實際時間（自動降速，避免大場景高倍速越積越多卡死） |
 
 ### 頂層
 | 檔 | 用途 |
