@@ -9,6 +9,7 @@ import { NORTH_COAST_2030 } from "./north_coast_2030";
 import { BASHI_BLOCKADE_2030 } from "./bashi_blockade_2030";
 import { AMMO_TEST_2030 } from "./ammo_test_2030";
 import { INVASION_H_HOUR_2030 } from "./invasion_h_hour_2030";
+import { INVASION_H_HOUR_SECTORS_2030 } from "./invasion_h_hour_sectors_2030";
 import { IRAN_HORMUZ_2030 } from "./iran_hormuz_2030";
 import { KINMEN_823_1958 } from "./kinmen_823_1958";
 import { ASW_ESCORT_2031 } from "./asw_escort_2031";
@@ -68,6 +69,12 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
     shortDescription: "三線兩棲登陸 + 彈道飛彈壓制 · ~120 單位 · 90 分鐘",
     shortDescriptionEn: "Three-pronged amphibious landing + ballistic missile strikes · ~120 units · 90 min",
     tags: ["高難度", "登島", "ROC", "USN", "PLA", "全要素"],
+  },
+  {
+    scenario: INVASION_H_HOUR_SECTORS_2030,
+    shortDescription: "北 / 中 / 南分區編組 · 雄風車 19、雷達車 10、無人機 21、自殺無人艇 40、自殺無人機 33 vs 登陸艦 24、054A 28、052D 13 · 90 分鐘",
+    shortDescriptionEn: "North / central / south sectors · 19 HF-3 launchers, 10 radars, 21 UAVs, 40 USVs, 33 attack drones vs 24 landing ships, 28 054A, 13 052D · 90 min",
+    tags: ["高難度", "登島", "岸防", "ROC", "USN", "PLA"],
   },
   {
     scenario: IRAN_HORMUZ_2030,
