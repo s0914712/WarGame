@@ -14,8 +14,7 @@
  * 純函式、零 browser 依賴（離線 / headless / MCP 共用）。
  */
 import type { SideId, SimulationState, Unit, UnitId, UnitKind } from "../types";
-import { UNIT_CATALOG } from "../catalog/units";
-import { loadoutOf } from "../catalog/weapons";
+import { loadoutOf, weaponCanHit } from "../catalog/weapons";
 import { haversineKm } from "./geo";
 import { detectionRank, MIN_ENGAGE_STATE } from "./detection";
 import { isPeriscopeDepth } from "./sonar";
@@ -106,13 +105,12 @@ function isHostile(state: SimulationState, a: SideId, b: SideId): boolean {
  */
 export function evaluatePair(shooter: Unit, target: Unit): WtaOption | null {
   if (shooter.hpCurrent <= 0 || target.hpCurrent <= 0) return null;
-  const domain = UNIT_CATALOG[target.kind].domain;
   const dist = haversineKm([shooter.position.lng, shooter.position.lat], [target.position.lng, target.position.lat]);
   const submergedSub = shooter.kind === "submarine" && !isPeriscopeDepth(shooter);
   let best: WtaOption | null = null;
   for (const lw of loadoutOf(shooter)) {
     if (lw.spec.targetDomains.length === 0) continue;
-    if (!lw.spec.targetDomains.includes(domain)) continue;
+    if (!weaponCanHit(lw.spec, target)) continue;
     if (submergedSub && lw.mag.weaponId !== "torpedo") continue;
     if (lw.mag.ammoCurrent <= 0) continue;
     const opt: WtaOption = {

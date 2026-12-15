@@ -52,7 +52,8 @@ export type UnitKind =
   | "mlrs"             // 多管火箭 / 戰術彈道飛彈車（HIMARS / 雷霆-2000 / PHL-16）
   | "frigate"          // 護衛艦 / 巡防艦（解放軍 054A 江凱 II）
   | "ammo_depot"       // AST 彈藥補給點：固定點，範圍內地面飛彈單位補飛彈（扣庫存 stockMissiles）
-  | "logistics_depot"; // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
+  | "logistics_depot" // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
+  | "sof";             // 特戰小組（海龍蛙兵 / 特指部 / 解放軍特戰旅）：低可視偵察 + 近距破襲 + 肩射防空
 export type Domain = "land" | "air" | "sea" | "subsurface";
 
 export interface UnitCatalogEntry {
@@ -166,6 +167,13 @@ export interface WeaponSpec {
   damageFrac?: number;
   /** 一次性攻擊（自殺無人機）：發射即載台本身撲向目標 — 載台從戰場移除、飛行速度 = 載台最大速度 */
   oneWay?: boolean;
+  /**
+   * 可有效攻擊特戰小組（kind "sof"）等小型徒步目標。未設 → 不打 sof
+   * （雄風 / 巡弋 / 彈道飛彈不會浪費在幾個人的小組上；火箭、火砲、自殺無人機、近距破襲可以）。
+   */
+  antiPersonnel?: boolean;
+  /** 只能打這個高度（公尺）以下的空中目標（肩射防空 ~3800 m）；省略 = 不限 */
+  maxTargetAltM?: number;
 }
 
 /** 武器彈艙（runtime，per unit）。每種武器獨立計彈。 */
@@ -528,7 +536,8 @@ export interface AcousticEnvironment {
  *   - ballistic：彈道，只有長程 SAM（愛國者）攔得到
  *   - pop_up   ：末端拉高俯衝
  */
-export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up";
+/** direct = 地面近距直射 / 爆破（特戰破襲）：不是飛彈剖面，任何防空武器都攔不到 */
+export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct";
 /** 飛彈角色：attack = 攻擊彈打單位；interceptor = 攔截彈打來襲飛彈 */
 export type MissileRole = "attack" | "interceptor";
 

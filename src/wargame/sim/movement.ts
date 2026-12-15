@@ -5,6 +5,7 @@
  *   - 有 waypoint：朝第一個 waypoint 前進，到達 → 移除該 waypoint
  *   - 達到 movementRangeKm → speed 強制為 0、不再消耗 waypoint（料盡）
  *   - 沒 waypoint：保持當前速度與航向（巡航/慣性）
+ *   - 例外：特戰小組（sof）走完最後一個航點 → 停下就位（潛伏 / 等待破襲時機，不慣性走過頭）
  *
  * 純函式：傳入 Unit + dt → 回傳新 Unit。不副作用。
  */
@@ -70,9 +71,13 @@ export function advanceUnit(unit: Unit, dtSec: number): Unit {
 
   // 一步就到 → 落在航點上並消耗
   if (toTarget <= stepKm) {
+    const holdAtObjective = unit.kind === "sof" && unit.waypoints.length === 1;
     return {
       ...unit,
-      position: { ...unit.position, lng: target[0], lat: target[1] },
+      position: {
+        ...unit.position, lng: target[0], lat: target[1],
+        ...(holdAtObjective ? { speedKnots: 0 } : {}),
+      },
       waypoints: unit.waypoints.slice(1),
       distanceTravelledKm: unit.distanceTravelledKm + toTarget,
     };

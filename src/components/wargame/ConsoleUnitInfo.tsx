@@ -20,7 +20,7 @@ import { netStore } from "../../wargame/net/netStore";
 import { validatePlan } from "../../wargame/sim/validate";
 import { planSonobuoyField } from "../../wargame/sim/sonobuoyField";
 import { SUB_MAX_DEPTH_M } from "../../wargame/sim/sonar";
-import { loadoutOf } from "../../wargame/catalog/weapons";
+import { loadoutOf, weaponCanHit } from "../../wargame/catalog/weapons";
 import { sideName } from "../../wargame/i18n/names";
 import { haversineKm, bearingDeg } from "../../wargame/sim/geo";
 import type { SideId, Unit, WeaponMagazine } from "../../wargame/types";
@@ -78,7 +78,6 @@ function contactGeometry(target: Unit, pov: SideId): ContactGeometry | null {
   const state = target.detectedBy[pov] ?? "hidden";
   if (state === "hidden" || target.contactQuality?.[pov] === "bearing") return null;
   const tPos: [number, number] = [target.position.lng, target.position.lat];
-  const tDomain = UNIT_CATALOG[target.kind].domain;
   let nearest: ContactGeometry["nearest"] = null;
   let inRange = 0;
   for (const u of Object.values(scenarioStore.getState().units)) {
@@ -86,7 +85,7 @@ function contactGeometry(target: Unit, pov: SideId): ContactGeometry | null {
     const uPos: [number, number] = [u.position.lng, u.position.lat];
     const d = haversineKm(uPos, tPos);
     if (!nearest || d < nearest.distKm) nearest = { callsign: u.callsign, distKm: d, bearing: bearingDeg(uPos, tPos) };
-    if (loadoutOf(u).some((w) => w.mag.ammoCurrent > 0 && w.rangeKm >= d && w.spec.targetDomains.includes(tDomain))) inRange++;
+    if (loadoutOf(u).some((w) => w.mag.ammoCurrent > 0 && w.rangeKm >= d && weaponCanHit(w.spec, target))) inRange++;
   }
   return { nearest, inRange };
 }

@@ -24,7 +24,7 @@ import { detectionRank, MIN_ENGAGE_STATE } from "./detection";
 import { isPeriscopeDepth } from "./sonar";
 import { planInterceptors } from "./airDefense";
 import { UNIT_CATALOG } from "../catalog/units";
-import { loadoutOf, consumeAmmo, specOf, PROFILE_SPEED_KNOTS, type LoadedWeapon } from "../catalog/weapons";
+import { loadoutOf, consumeAmmo, specOf, weaponCanHit, PROFILE_SPEED_KNOTS, type LoadedWeapon } from "../catalog/weapons";
 
 /** 英文戰報用：來襲 / 落空武器名（未知 → "missile"） */
 function threatNameEn(weaponId: string | undefined): string {
@@ -53,7 +53,6 @@ function isShootingAtSide(
  * 多個可用時取 pKill 最高（同分取射程遠者）。null = 此單位無法攻擊該目標。
  */
 function selectOffenseWeapon(attacker: Unit, target: Unit, simSec: number): LoadedWeapon | null {
-  const targetDomain = UNIT_CATALOG[target.kind].domain;
   const dist = haversineKm(
     [attacker.position.lng, attacker.position.lat],
     [target.position.lng, target.position.lat],
@@ -63,7 +62,7 @@ function selectOffenseWeapon(attacker: Unit, target: Unit, simSec: number): Load
   let best: LoadedWeapon | null = null;
   for (const lw of loadoutOf(attacker)) {
     if (lw.spec.targetDomains.length === 0) continue;             // 純攔截武器不主動攻擊
-    if (!lw.spec.targetDomains.includes(targetDomain)) continue;  // 域不符（如 AAM 打不到艦）
+    if (!weaponCanHit(lw.spec, target)) continue;  // 域不符（如 AAM 打不到艦）/ 不打 sof / 射高不足
     if (submergedSub && lw.mag.weaponId !== "torpedo") continue;  // 下潛潛艦：僅魚雷
     if (lw.mag.ammoCurrent <= 0) continue;
     if (dist > lw.rangeKm) continue;

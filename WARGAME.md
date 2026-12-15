@@ -9,9 +9,9 @@
 
 把原本「資料視覺化 demo」變成可推演的戰場：
 - 可暫停即時制（1×/5×/30×/60× 加速）
-- 25 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
+- 26 種單位（機動飛彈車 / 無人機 / 銳鳶 UAV / 銳穫 UAV / 船艦 / 潛艦 / 戰機 / 反潛直升機 /
   雷達站 / 機動雷達車 / 海岸 SAM / 愛國者 SAM / 補給艦 / 空軍基地 / SOWA / MOWA / 登陸艦 /
-  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點）；陣營型號名稱見 `catalog/sideCatalog.ts`
+  預警機 / 反潛巡邏機 / 轟炸機 / 飛彈快艇 / 多管火箭車 / 護衛艦（054A）/ AST 彈藥補給點 / FLST 後勤整補點 / 特戰小組）；陣營型號名稱見 `catalog/sideCatalog.ts`
 - NATO APP-6 軍事符號（藍方 / 紅方 / 中立分色與形狀）
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
@@ -31,7 +31,7 @@
 ### `src/wargame/types.ts` — 中央型別
 | 型別 | 用途 |
 |---|---|
-| `UnitKind` | 25 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` |
+| `UnitKind` | 26 種：`missile_launcher` / `drone` / `uav_ruiyuan` / `uav_ruihuo` / `ship_surface` / `submarine` / `fighter` / `asw_helo` / `radar_station` / `mobile_radar` / `sam_coastal` / `sam_patriot` / `supply_ship` / `airbase` / `sowa` / `mowa` / `landing_ship` / `aew` / `mpa` / `bomber` / `missile_boat` / `mlrs` / `frigate` / `ammo_depot` / `logistics_depot` / `sof` |
 | `Domain` | `land` / `air` / `sea` / `subsurface` |
 | `CoreAttributes` | 5 個 UI 可調屬性：rangeKm / speedKnots / movementRangeKm / detectionRangeKm / hpMax |
 | `ExtensionKey` | 15 個保留 enum（armor / stealthRcs / ecmStrength / ...） |
@@ -563,3 +563,20 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 手動調整 | 每列兩個下拉：換目標（只列該射手打得到的）/ 換射手（已派給別列的射手 → 移過來，一個射手同時只能鎖一個目標）；新增配對、移除、清空、重新自動排定；面板滑過某列 → 地圖黃色虛線預覽 |
 | 核准 | 「核准開火」→ 每一對下 `engage` 指令（`net/commandBus` 單機直接入列、多人送房主），之後由 `combat.ts` 照常選武器 / 開火；地圖畫橘色接戰線（`src/map/wargameFireLayer.ts`：射手 → 目標實線 + 沿線方向箭頭 + 武器 · 距離），跟著單位移動，目標摧毀 / 射手改打別的 / 「撤銷接戰」後消失 |
 | 狀態 | `src/wargame/editor/firePlanStore.ts`：草稿配對（未手動改過時，目標 / 射手 / 優序變了自動重排）、已核准配對、滑過預覽；換場景清空。觀點陣營只看己方配對與接戰線 |
+
+### 8.11 特戰小組（SOF）— 低可視偵察 + 近距破襲
+
+敵我雙方都有：國軍「海龍蛙兵 / 特指部」、解放軍「特戰旅 特戰分隊」（Plan Mode → 地面單位）。kind `sof`，約 12 人分遣隊。
+
+| 項目 | 內容 |
+|---|---|
+| 數值（`catalog/units.ts`） | 速度 8 kn（徒步 + 輕型車輛）、航程 200 km、觀測 15 km、HP 15、糧秣 5 天；`extensions.stealth` 0.85 |
+| 武器（`catalog/weapons.ts`） | `sof_raid` 近距破襲（反裝甲飛彈 + 爆裂物）×4：只打地面、射程 = core（預設 4 km）、Pk 0.7、傷害 50% hpMax、冷卻 30 s、剖面 `direct`（不是飛彈航跡，任何防空都攔不到）；`manpads` 肩射防空 ×2：射程 5 km、Pk 0.4、只打 3,800 m 以下的空中目標（`maxTargetAltM`） |
+| 低可視（`sim/detection.ts`） | 任何感測器對 sof 的有效範圍 = min(偵測距離 × (1 − stealth), `SOF_MAX_DETECT_KM` 3 km) —— 長程雷達 / 預警機也只能近距發現；小組進到 4 km 破襲射程時對方通常還沒看到 |
+| 地形視線 | 有 sof 參與的觀測（sof 看別人、別人看 sof）兩端都加地表海拔（`groundElevM`）；其他單位仍沿用海平面基準，既有場景 / 研究結果不變 |
+| 偵察指引 | sof 看到的目標進入己方共享接觸（`detectedBy[side]`）→ 飛彈車 / HIMARS / 無人機可以接戰，不需額外指令 |
+| 誰打得到 sof（`weaponCanHit`） | 只有 `antiPersonnel` 武器：導引火箭、火砲、自殺無人機、近距破襲；雄風 / 巡弋 / 彈道飛彈不會浪費在小組上（combat、火力分配、主控台、LLM 簡報共用同一規則） |
+| 移動 | 走完最後一個航點會停下就位（其他單位仍保持慣性前進） |
+| 攻擊優序 | 新類別 `ground_forces`「地面部隊」（資產頁攻擊優序表可調） |
+| 場景 | H 時登島作戰 2030：藍方 3 組（桃園灘岸 / 台中港 / 澎湖）、紅方 2 組（滲透接近樂山雷達、新竹 HIMARS） |
+| CSV 類型別名 | `sof` / 特戰 / 特戰小組 / 特種部隊 / 蛙兵 / 海龍蛙兵 / 特指部 / 特戰旅 |

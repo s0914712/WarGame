@@ -99,6 +99,9 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // FLST 後勤整補點 — Ground Unit, Combat Service Support, Supply (all classes)
   logistics_depot: { dimension: "G", functionId: "USS---" },
+
+  // 特戰小組 — Ground Unit, Special Operations Forces (SOF)
+  sof: { dimension: "F", functionId: "G-----" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -117,7 +120,7 @@ const ALL_KINDS: UnitKind[] = [
   "uav_ruiyuan", "uav_ruihuo",
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
-  "frigate", "ammo_depot", "logistics_depot",
+  "frigate", "ammo_depot", "logistics_depot", "sof",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

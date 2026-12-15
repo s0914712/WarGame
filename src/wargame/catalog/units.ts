@@ -886,6 +886,43 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       truckCount: 4, supplyRadiusKm: 60, resupplyThresholdPct: 70,
     },
   },
+
+  // 特戰小組（約 12 人分遣隊）：國軍海龍蛙兵 / 陸軍特指部、解放軍各戰區特戰旅（「東北虎」等）。
+  // 徒步 + 輕型車輛滲透（平均 ~8 kn）；人眼 / 光學 / 小型無人機觀測 ~15 km，看到的目標分享給己方 →
+  // 替飛彈車 / 火箭指引目標。近距破襲（反裝甲飛彈 + 爆裂物）打雷達、飛彈車、補給點；肩射防空打低空直升機。
+  // 低可視：extensions.stealth 0.85 → 雷達 / 無人機只能在 15% 距離內發現（機動雷達 92.6 km → ~14 km）。
+  // 只有火箭 / 火砲 / 自殺無人機 / 破襲等 antiPersonnel 武器打得到（見 weapons.ts weaponCanHit）。
+  sof: {
+    kind: "sof",
+    displayName: "特戰小組",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: {
+      rangeKm: 4,
+      speedKnots: 8,
+      movementRangeKm: 200,
+      detectionRangeKm: 15,
+      hpMax: 15,
+    },
+    uiRanges: {
+      rangeKm:          { min: 1,  max: 10,  step: 0.5, unit: "km" },
+      speedKnots:       { min: 0,  max: 30,  step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 20, max: 600, step: 10,  unit: "km" },
+      detectionRangeKm: { min: 2,  max: 40,  step: 1,   unit: "km" },
+      hpMax:            { min: 5,  max: 60,  step: 5,   unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["sea", "subsurface"],
+      defaultPlanTimeLimitSec: 0,
+    },
+    defaultAmmoMax: 6,
+    defaultLoadout: [
+      { weaponId: "sof_raid", ammoMax: 4, rangeKm: "core" },
+      { weaponId: "manpads", ammoMax: 2 },
+    ],
+    defaultExtensions: { stealth: 0.85, crewSize: 12, provisionDays: 5 },
+  },
 };
 
 /** 內建數值快照（套用資產表覆寫前）— assets:import 用來算差異 */
@@ -937,4 +974,5 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   frigate: "Frigate",
   ammo_depot: "AST Ammo Supply Point",
   logistics_depot: "FLST Logistics Point",
+  sof: "Special Forces Team",
 };

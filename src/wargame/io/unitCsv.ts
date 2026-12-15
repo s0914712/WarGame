@@ -181,6 +181,7 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   火箭: "mlrs", 火箭砲: "mlrs", 多管火箭: "mlrs", 火箭炮: "mlrs",
   ast: "ammo_depot", 彈藥補給點: "ammo_depot", 彈藥點: "ammo_depot", 彈藥庫: "ammo_depot",
   flst: "logistics_depot", 後勤整補點: "logistics_depot", 整補點: "logistics_depot", 後勤點: "logistics_depot",
+  sof: "sof", 特戰: "sof", 特戰小組: "sof", 特種部隊: "sof", 特戰部隊: "sof", 蛙兵: "sof", 海龍蛙兵: "sof", 特指部: "sof", 特戰旅: "sof",
 };
 /** 該陣營沒有此類型時的替代類型 */
 const KIND_FALLBACK: Partial<Record<UnitKind, UnitKind>> = { frigate: "ship_surface" };

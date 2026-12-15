@@ -14,7 +14,7 @@
  */
 import { scenarioStore } from "../scenarioStore";
 import { UNIT_CATALOG } from "../catalog/units";
-import { loadoutOf } from "../catalog/weapons";
+import { loadoutOf, weaponCanHit } from "../catalog/weapons";
 import { describeProfile } from "../sim/targetPriority";
 import { haversineKm, bearingDeg } from "../sim/geo";
 import { formatTPlus } from "../clock";
@@ -76,8 +76,7 @@ function weaponsOf(u: Unit) {
 
 /** 單位對某目標可用的最大射程（依目標 domain；沒有 loadout 則用 core.rangeKm） */
 function rangeAgainst(u: Unit, target: Unit): number {
-  const dom = UNIT_CATALOG[target.kind].domain;
-  const ws = loadoutOf(u).filter((w) => w.mag.ammoCurrent > 0 && w.spec.targetDomains.includes(dom));
+  const ws = loadoutOf(u).filter((w) => w.mag.ammoCurrent > 0 && weaponCanHit(w.spec, target));
   if (ws.length === 0) return u.weapons ? 0 : u.core.rangeKm;
   return Math.max(...ws.map((w) => w.rangeKm));
 }

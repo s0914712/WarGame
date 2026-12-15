@@ -8,7 +8,7 @@
  * - [💾 Export]：當前場景下載為 JSON
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload } from "lucide-react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -94,6 +94,7 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
   // 地面單位
   { kind: "missile_launcher", Icon: Rocket,       cat: "ground" },
   { kind: "mlrs",             Icon: Flame,        cat: "ground" },
+  { kind: "sof",              Icon: Footprints,   cat: "ground" },
   { kind: "sam_coastal",      Icon: Shield,       cat: "ground" },
   { kind: "sam_patriot",      Icon: ShieldCheck,  cat: "ground" },
   { kind: "mobile_radar",     Icon: Radar,        cat: "ground" },

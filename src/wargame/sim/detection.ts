@@ -25,6 +25,7 @@ import type {
 import { haversineKm, bearingDeg } from "./geo";
 import { UNIT_CATALOG } from "../catalog/units";
 import { radarHorizonKm, isTerrainOccluded } from "./los";
+import { getTerrainProbe } from "./terrain";
 import {
   sonarActiveDetects, sonarPassiveDetects, acousticsOf, isPeriscopeDepth,
   PERISCOPE_VISUAL_RANGE_KM, DEFAULT_LAYER_DEPTH_M, type SonarEnv,
@@ -42,11 +43,28 @@ function platformAltM(u: Unit): number {
   return base + mast;
 }
 
+/**
+ * 地面單位的地表海拔（公尺）；非陸上 / 海上座標 → 0。
+ * 只用在「特戰小組參與」的視線判定：一般單位沿用舊的海平面基準（改全域會改變所有既有場景 / 研究結果），
+ * 但徒步觀測若用海平面 + 10 m，內陸任何小丘都會擋住 1 km 內的視線。
+ */
+function groundElevM(u: Unit): number {
+  if (UNIT_CATALOG[u.kind].domain !== "land") return 0;
+  const probe = getTerrainProbe();
+  if (!probe.isLand(u.position.lng, u.position.lat)) return 0;
+  return Math.max(0, probe.elevationAt(u.position.lng, u.position.lat));
+}
+
 // ── 調平衡常數 ───────────────────────────────────────────
 const CLASSIFY_SEC = 20;     // unknown → classified
 const TRACK_SEC = 20;        // classified → tracked（再累計）
 const HOLD_SEC = 10;         // 失去接觸後維持原狀態多久
 const DECAY_STEP_SEC = 15;   // 之後每隔多久降一級
+/**
+ * 特戰小組（sof）的最大被發現距離（km）：雷達看不到幾個徒步人員，只能靠光學 / 夜視近距發現 →
+ * 不論感測器多強（樂山長程雷達、預警機），有效範圍 = min(偵測距離 × (1 − stealth), 此值)。
+ */
+export const SOF_MAX_DETECT_KM = 3;
 
 // ── rank helper（供 combat 開火閘門共用） ───────────────
 const RANK: Record<DetectionState, number> = {
@@ -166,15 +184,19 @@ export function computeDetection(
           // ── 雷達 / 光學路徑 ──（聲學模型下潛艦不用雷達搜索，改走潛望鏡目視）
           const sensorCanRadar = !acousticModel || sDomain !== "subsurface";
           if (radarCanSeeTarget && sensorCanRadar) {
-            const effRangeKm = s.core.detectionRangeKm * (1 - stealth);
+            const rawEff = s.core.detectionRangeKm * (1 - stealth);
+            const effRangeKm = u.kind === "sof" ? Math.min(rawEff, SOF_MAX_DETECT_KM) : rawEff;
             if (effRangeKm > 0) {
               const d = haversineKm(sPos, uPos);
               if (d <= effRangeKm) {
                 let blocked = false;
                 if (occlusionEnabled && sDomain !== "subsurface" && uDomain !== "subsurface") {
-                  const sAlt = platformAltM(s);
-                  if (d > radarHorizonKm(sAlt, uAlt)) blocked = true;        // 超出雷達地平線
-                  else if (isTerrainOccluded(sPos, sAlt, uPos, uAlt)) blocked = true;  // 山脈遮蔽
+                  // 特戰小組參與（觀測方或目標）→ 兩端都加地表海拔（見 groundElevM）
+                  const sofPair = s.kind === "sof" || u.kind === "sof";
+                  const sAlt = platformAltM(s) + (sofPair ? groundElevM(s) : 0);
+                  const tAlt = sofPair ? uAlt + groundElevM(u) : uAlt;
+                  if (d > radarHorizonKm(sAlt, tAlt)) blocked = true;        // 超出雷達地平線
+                  else if (isTerrainOccluded(sPos, sAlt, uPos, tAlt)) blocked = true;  // 山脈遮蔽
                 }
                 if (!blocked) visualHit = true;                              // 雷達 → 識別
               }

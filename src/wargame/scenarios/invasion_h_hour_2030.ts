@@ -232,6 +232,11 @@ const BLUE_UNITS: Unit[] = [
   mkUnit("BLUE-KH6-03", "blue", "missile_boat", "KH6-03", "光華六號 - 澎湖", 119.70, 23.75, {
     speedKnots: 33, waypoints: [[119.60, 23.95]],
   }),
+
+  // 特戰小組（海龍蛙兵 / 特指部）— 灘岸前進觀測：看到的登陸艦 / 敵軍分享給雄三、HIMARS；肩射防空打低空直升機
+  mkUnit("BLUE-SOF-TY", "blue", "sof", "蛙兵-桃", "海龍蛙兵 - 桃園灘岸", 121.07, 25.02),
+  mkUnit("BLUE-SOF-TC", "blue", "sof", "特指-中", "特指部 - 台中港", 120.53, 24.22),
+  mkUnit("BLUE-SOF-PH", "blue", "sof", "蛙兵-澎", "海龍蛙兵 - 澎湖", 119.58, 23.57),
 ];
 
 // ════════════════════════════════════════════════
@@ -579,6 +584,14 @@ const RED_UNITS: Unit[] = [
   mkUnit("RED-022-04", "red", "missile_boat", "022-C2", "022 快艇 - 圍頭 2", 118.80, 24.35, {
     speedKnots: 36, coreOverride: { rangeKm: 180 }, loadout: LOADOUT_022,
     waypoints: [[119.60, 24.15]],
+  }),
+
+  // 特戰旅分隊（H 時前已滲透上岸）：潛行接近樂山雷達、新竹 HIMARS 陣地，進入 4 km 發動破襲
+  mkUnit("RED-SOF-01", "red", "sof", "特戰-01", "特戰分隊 - 樂山", 121.50, 24.70, {
+    speedKnots: 6, waypoints: [[121.42, 24.80]],
+  }),
+  mkUnit("RED-SOF-02", "red", "sof", "特戰-02", "特戰分隊 - 新竹", 121.12, 24.72, {
+    speedKnots: 6, waypoints: [[121.01, 24.80]],
   }),
 ];
 

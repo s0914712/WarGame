@@ -35,6 +35,7 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     frigate:          "054A 護衛艦",
     ammo_depot:       "AST 彈藥補給點",
     logistics_depot:  "FLST 後勤整補點",
+    sof:              "特戰旅 特戰分隊",
   },
   blue: {
     missile_launcher: "雄風三型 / 魚叉岸置系統",
@@ -60,6 +61,7 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     mlrs:             "M142 HIMARS / 雷霆-2000",
     ammo_depot:       "AST 彈藥補給點",
     logistics_depot:  "FLST 後勤整補點",
+    sof:              "海龍蛙兵 / 特指部",
   },
 };
 
@@ -86,6 +88,7 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     frigate:          "Type 054A frigate",
     ammo_depot:       "AST ammo point",
     logistics_depot:  "FLST logistics point",
+    sof:              "PLA SOF brigade team",
   },
   blue: {
     missile_launcher: "Hsiung Feng III / Harpoon CDS",
@@ -111,6 +114,7 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     mlrs:             "M142 HIMARS / Thunderbolt-2000",
     ammo_depot:       "AST ammo point",
     logistics_depot:  "FLST logistics point",
+    sof:              "Amphibious Recon (Frogmen) / ASOC",
   },
 };
 

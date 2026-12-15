@@ -60,6 +60,8 @@ function roleOf(kind: UnitKind): Role {
     case "frigate":          return "escort";
     case "ammo_depot":       return "static";
     case "logistics_depot":  return "static";
+    // 特戰小組：潛行接近分配到的目標（同潛艦的 stalker 行為），不主動衝鋒
+    case "sof":              return "stalker";
   }
 }
 
