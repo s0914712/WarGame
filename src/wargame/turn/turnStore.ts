@@ -138,8 +138,13 @@ wargameClock.subscribe(onClock);
 
 function endTurn(): void {
   if (!session) return;
+  // 暫停通知比 useSimLoop 的下一幀早到 → 先把引擎推進到時鐘時間，匯出的狀態檔才是回合結束當下
+  const cur = scenarioStore.getState();
+  const lag = wargameClock.getSimTime() - cur.simTimeSec;
+  if (lag > 1e-6) scenarioStore.setState(step(cur, lag));
   const next = session.turn + 1;
   set({ turn: next, stateId: newStateId(), phase: "planning", received: [] });
+  wargameClock.setStopAt(null);
   wargameClock.setLocked(true);
   snapshotBase();
   if (session.autoExport) {
@@ -200,12 +205,17 @@ export const turnStore = {
 
   stop(): void {
     session = null;
+    wargameClock.setStopAt(null);
     wargameClock.setLocked(false);
     notify();
   },
 
   setIntent(intent: string): void { set({ intent }); },
-  setTurnLength(min: number): void { set({ turnLengthMin: Math.max(0, Math.round(min)) }); },
+  setTurnLength(min: number): void {
+    const m = Math.max(0, Math.round(min));
+    set({ turnLengthMin: m });
+    if (session?.phase === "adjudicating") wargameClock.setStopAt(m > 0 ? session.turnStartSimSec + m * 60 : null);
+  },
   setAutoExport(v: boolean): void { set({ autoExport: v }); },
   clearMsg(): void { set({ msg: null }); },
 
@@ -316,9 +326,12 @@ export const turnStore = {
   startAdjudication(): void {
     if (!session || session.role !== "umpire") return;
     // 先解鎖 + 播放，再切階段 —— 否則解鎖時的時鐘通知會被當成「統裁中暫停 = 回合結束」
+    const start = wargameClock.getSimTime();
+    // 回合長度在時鐘內夾住（高倍速單幀可跳數分鐘，事後檢查會超時）
+    wargameClock.setStopAt(session.turnLengthMin > 0 ? start + session.turnLengthMin * 60 : null);
     wargameClock.setLocked(false);
     wargameClock.resume();
-    set({ phase: "adjudicating", turnStartSimSec: wargameClock.getSimTime(), msg: null });
+    set({ phase: "adjudicating", turnStartSimSec: start, msg: null });
   },
 
   subscribe(cb: () => void): () => void {

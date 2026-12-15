@@ -18,6 +18,8 @@ let simRate = 5;             // 1 wall-sec → 5 sim-sec
 let isPaused = true;          // 預設暫停，等使用者按播放
 /** 回合制規劃階段鎖住時鐘：resume() 一律 no-op（見 wargame/turn/turnStore.ts） */
 let locked = false;
+/** 回合制回合長度：時間推進到此 sim 秒即夾住並暫停（null = 不限） */
+let stopAtSec: number | null = null;
 let lastWallNow = performance.now();
 
 const listeners = new Set<Listener>();
@@ -97,6 +99,18 @@ export const wargameClock = {
     notify();
   },
 
+  /**
+   * 回合制回合長度：時間推進到 sec 就停在 sec 並暫停（null = 取消）。
+   * 在 tickFromWall 內夾住 —— 高倍速時單幀可能跳好幾分鐘，事後檢查會超時。
+   */
+  setStopAt(sec: number | null): void {
+    stopAtSec = sec;
+  },
+
+  getStopAt(): number | null {
+    return stopAtSec;
+  },
+
   /** 由 useWargameClock 的 RAF loop 呼叫；暫停時 no-op */
   tickFromWall(wallNow: number): void {
     if (isPaused) {
@@ -106,6 +120,11 @@ export const wargameClock = {
     const dtWall = (wallNow - lastWallNow) / 1000;
     lastWallNow = wallNow;
     simTimeSec += dtWall * simRate;
+    if (stopAtSec != null && simTimeSec >= stopAtSec) {
+      simTimeSec = stopAtSec;
+      stopAtSec = null;
+      isPaused = true;
+    }
     notify();
   },
 

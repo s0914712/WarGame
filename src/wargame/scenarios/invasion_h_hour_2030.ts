@@ -631,7 +631,7 @@ const RED_UNITS: Unit[] = [
   // 082II 型獵雷艦：編在各兩棲艦群最前方（14 節，比登陸艦慢，會被逐漸追上）；
   // 接近敵方雷區（邊緣 2 km）即偵知，在雷區內約每分鐘掃除 1 枚（航速 > 10 節減半 → 右鍵「掃雷航速 8 節」）
   mkUnit("RED-MCM-A", "red", "minesweeper", "MCM-A", "082II 獵雷艦 A（桃園航道）", 120.12, 25.44, {
-    speedKnots: 14, waypoints: [[120.36, 25.285], [120.70, 25.06], [120.85, 25.00]],
+    speedKnots: 14, waypoints: [[120.30, 25.315], [120.40, 25.25], [120.70, 25.06], [120.85, 25.00]],
   }),
   mkUnit("RED-MCM-B", "red", "minesweeper", "MCM-B", "082II 獵雷艦 B（台中航道）", 119.02, 24.58, {
     speedKnots: 14, waypoints: [[119.30, 24.30], [120.10, 24.24], [120.38, 24.215], [120.36, 24.155]],
@@ -661,9 +661,9 @@ export const INVASION_H_HOUR_2030: Scenario = {
   pendingCommands: [
     { id: "init-mines-ty", unitId: "BLUE-USVM-01", simAtSec: 60, kind: "lay_mines" },
   ],
-  // 開戰前預置的海上雷區（Plan Mode「海上雷區」地形）：桃園外海 A 群航道、台中港南北、台南外海
+  // 開戰前預置的海上雷區（Plan Mode「海上雷區」地形）：海峽 A 群航道、台中港南北、台南外海
   mines: [
-    { id: "mf-preset-ty", sideId: "blue", label: "桃園外海雷區", position: [120.36, 25.28], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-ty", sideId: "blue", label: "桃園航道雷區", position: [120.30, 25.315], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
     { id: "mf-preset-tcn", sideId: "blue", label: "台中港北雷區", position: [120.38, 24.215], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
     { id: "mf-preset-tcs", sideId: "blue", label: "台中港南雷區", position: [120.36, 24.155], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
     { id: "mf-preset-tn", sideId: "blue", label: "台南外海雷區", position: [120.02, 23.11], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },

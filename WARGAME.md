@@ -615,7 +615,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 海上雷區地形（Plan Mode「海上雷區（地形）」） | 選佈雷陣營 + 水雷數（8 / 16 / 24 / 32）→ 點海面放置預置雷區（陸地不放）、點既有雷區移除、「清除」移除全部預置雷區；放置中地圖顯示所有陣營的雷區。存在 `SimulationState.mines`（`preset: true`），匯出場景 JSON 帶 `mines`，匯入後成為 `Scenario.mines`，開局由 `buildInitialState` 複製。狀態 `editor/minefieldStore.ts`、面板 `components/wargame/MinefieldControls.tsx` |
 | 回合制 / LLM | 狀態檔只留己方 / 盟軍雷區 + 已偵知的敵方雷區（`scenario.mines` 預置清單只留己方）；LLM 狀態匯出 `minefields`（同可見規則，`mineFieldVisibleTo`） |
 
-場景 H 時登島 2030：藍方閩江級布雷艇 ×2（桃園 / 台中待命）+ 預置雷區 4 片（桃園外海 A 群航道、台中港北 / 南、台南外海，各 24 枚）；紅方 082II 獵雷艦 ×3 編在三個兩棲艦群最前方。
+場景 H 時登島 2030：藍方閩江級布雷艇 ×2（桃園 / 台中待命）+ 預置雷區 4 片（海峽桃園航道 A 群必經處、台中港北 / 南、台南外海，各 24 枚）；紅方 082II 獵雷艦 ×3 編在三個兩棲艦群最前方。
 
 ### 8.13 回合制（檔案交換）— 玩家 vs 統裁
 
@@ -632,4 +632,4 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 計畫卡 `wargame-T03-blue-plan.json` | `wargame-plan-card-v1`：陣營、回合、`stateId`、本回合新下的指令（相對匯入時佇列）、改名、攻擊優序變更、新增道路阻絕（特戰爆破帶 `byUnitId`）、指揮官意圖 |
 | 完整存檔 `wargame-T03-umpire-full.json` | 同狀態檔但 `forSide: null`（不過濾），統裁自己備份 / 換電腦續推 |
 
-統裁套用計畫卡（`applyPlanCard`）：只收卡片陣營 + 盟軍（`controlledSides`：不敵對且有共同敵人，如國軍 + 美軍）的單位指令，其他陣營 / 陣亡單位拒收；早於統裁當下的指令改成立即執行、排程到未來的保留；特戰爆破阻絕扣該單位 `demoCharges`、Plan Mode 放的阻絕列警告；回合 / `stateId` / 場景不符只警告。屬性 / 彈藥沙盒調整不進計畫卡。時鐘鎖定：`wargameClock.setLocked`（`resume()` no-op，HUD 播放鍵變鎖頭）；回合制雙方陣營 AI 迴圈不代打。狀態在 `src/wargame/turn/turnStore.ts`，面板 `components/wargame/TurnPanel.tsx`。檔案沒有加密 —— 玩家不該手動打開統裁的完整存檔。
+統裁套用計畫卡（`applyPlanCard`）：只收卡片陣營 + 盟軍（`controlledSides`：不敵對且有共同敵人，如國軍 + 美軍）的單位指令，其他陣營 / 陣亡單位拒收；早於統裁當下的指令改成立即執行、排程到未來的保留；特戰爆破阻絕扣該單位 `demoCharges`、Plan Mode 放的阻絕列警告；回合 / `stateId` / 場景不符只警告。屬性 / 彈藥沙盒調整不進計畫卡。時鐘鎖定：`wargameClock.setLocked`（`resume()` no-op，HUD 播放鍵變鎖頭）；回合長度用 `wargameClock.setStopAt` 在時鐘內夾住（高倍速單幀可跳數分鐘，事後檢查會超時），回合結束先把引擎推進到時鐘時間再匯出狀態檔；回合制雙方陣營 AI 迴圈不代打。狀態在 `src/wargame/turn/turnStore.ts`，面板 `components/wargame/TurnPanel.tsx`。檔案沒有加密 —— 玩家不該手動打開統裁的完整存檔。
