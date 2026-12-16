@@ -10,6 +10,7 @@
  */
 import type { Command, SideId, SimulationState, Unit, UnitId } from "../types";
 import type { TargetPriorityProfile } from "../sim/targetPriority";
+import { UNIT_CATALOG } from "../catalog/units";
 
 export const TURN_STATE_FORMAT = "wargame-turn-state-v1";
 export const PLAN_CARD_FORMAT = "wargame-plan-card-v1";
@@ -57,6 +58,8 @@ export interface PlanCard {
   targetPriority?: TargetPriorityProfile | null;
   /** 本回合新增的道路阻絕 */
   roadblocks?: TurnRoadblock[];
+  /** 本回合在 Plan Mode 新增的己方 / 盟軍單位（匯入狀態檔時沒有的 id）；統裁端先加入再套指令 */
+  addedUnits?: Unit[];
 }
 
 // ── 陣營關係 ────────────────────────────────────────────────
@@ -192,6 +195,8 @@ export function buildPlanCard(args: {
     if (before !== undefined && before !== u.callsign) renames[u.id] = u.callsign;
   }
   const roadblocks = args.roadblocks.filter((b) => !args.baseRoadblockIds.has(b.id)).map(cleanRoadblock);
+  // 新增單位：匯入狀態檔（snapshotBase）時不存在的己方 / 盟軍 id
+  const addedUnits = Object.values(state.units).filter((u) => mine.has(u.sideId) && u.hpCurrent > 0 && args.baseCallsigns[u.id] === undefined);
   return {
     format: PLAN_CARD_FORMAT,
     side: args.side,
@@ -205,6 +210,7 @@ export function buildPlanCard(args: {
     ...(Object.keys(renames).length ? { renames } : {}),
     ...(args.targetPriority !== undefined ? { targetPriority: args.targetPriority } : {}),
     ...(roadblocks.length ? { roadblocks } : {}),
+    ...(addedUnits.length ? { addedUnits } : {}),
   };
 }
 
@@ -253,6 +259,8 @@ export interface ApplyPlanResult {
   /** 要加進道路阻絕的（id 已存在者略過） */
   roadblocks: TurnRoadblock[];
   applied: number;
+  /** 加入的新增單位數 */
+  addedUnits: number;
   rejected: { zh: string; en: string }[];
   warnings: { zh: string; en: string }[];
 }
@@ -282,10 +290,37 @@ export function applyPlanCard(
     warnings.push({ zh: "計畫卡不是依本回合狀態檔規劃的（stateId 不符）", en: "Plan card was not planned on this turn's state file (stateId mismatch)" });
   }
   if (!state.scenario.sides.some((s) => s.id === card.side)) {
-    return { state, roadblocks: [], applied: 0, rejected: [{ zh: `場景沒有陣營 ${card.side}`, en: `Scenario has no side ${card.side}` }], warnings };
+    return { state, roadblocks: [], applied: 0, addedUnits: 0, rejected: [{ zh: `場景沒有陣營 ${card.side}`, en: `Scenario has no side ${card.side}` }], warnings };
   }
   const mine = new Set(controlledSides(state, card.side));
   const now = state.simTimeSec;
+
+  // 新增單位先加入（後面的指令才找得到它們）
+  let units = state.units;
+  let addedCount = 0;
+  const addedNames: string[] = [];
+  for (const raw of card.addedUnits ?? []) {
+    const u = raw as Unit;
+    const ok = u && typeof u === "object" && typeof u.id === "string" && typeof u.sideId === "string"
+      && typeof u.kind === "string" && UNIT_CATALOG[u.kind] !== undefined
+      && u.position && Number.isFinite(u.position.lng) && Number.isFinite(u.position.lat) && u.core && Array.isArray(u.waypoints);
+    if (!ok) { rejected.push({ zh: "格式錯誤的新增單位", en: "Malformed added unit" }); continue; }
+    if (!mine.has(u.sideId)) { rejected.push({ zh: `新增單位 ${u.callsign} 不屬於 ${card.side} 方`, en: `Added unit ${u.callsign} does not belong to ${card.side}` }); continue; }
+    const existing = units[u.id];
+    if (existing) {
+      // 同一張卡重複匯入 → 已經加過，略過；別的單位佔用同 id → 拒收
+      if (existing.sideId !== u.sideId || existing.kind !== u.kind) rejected.push({ zh: `新增單位 ${u.callsign}：id ${u.id} 已被其他單位使用`, en: `Added unit ${u.callsign}: id ${u.id} is already in use` });
+      continue;
+    }
+    units = { ...units, [u.id]: u };
+    addedCount++;
+    addedNames.push(u.callsign);
+  }
+  if (addedCount > 0) {
+    const list = addedNames.slice(0, 6).join("、") + (addedNames.length > 6 ? ` 等` : "");
+    warnings.push({ zh: `新增 ${addedCount} 個單位（Plan Mode）：${list} — 請統裁確認`, en: `${addedCount} unit(s) added in Plan Mode: ${addedNames.slice(0, 6).join(", ")}${addedNames.length > 6 ? "…" : ""} — umpire please review` });
+  }
+
   const accepted: Command[] = [];
   const seenIds = new Set(state.pendingCommands.map((c) => c.id));
   for (const raw of card.commands) {
@@ -294,7 +329,7 @@ export function applyPlanCard(
       rejected.push({ zh: "格式錯誤的指令", en: "Malformed command" });
       continue;
     }
-    const u = state.units[c.unitId];
+    const u = units[c.unitId];
     if (!u || u.hpCurrent <= 0) { rejected.push({ zh: `${c.unitId} 不存在或已陣亡（${c.kind}）`, en: `${c.unitId} missing or destroyed (${c.kind})` }); continue; }
     if (!mine.has(u.sideId)) { rejected.push({ zh: `${u.callsign} 不屬於 ${card.side} 方（${c.kind}）`, en: `${u.callsign} does not belong to ${card.side} (${c.kind})` }); continue; }
     let id = `${card.side}-t${card.turn}-${c.id}`;
@@ -303,7 +338,6 @@ export function applyPlanCard(
     accepted.push({ ...c, id, simAtSec: Math.max(now, typeof c.simAtSec === "number" ? c.simAtSec : now) });
   }
 
-  let units = state.units;
   const patch = (uid: UnitId, f: (u: Unit) => Unit) => {
     const u = units[uid];
     if (u) units = { ...units, [uid]: f(u) };
@@ -351,6 +385,7 @@ export function applyPlanCard(
     state: { ...state, scenario, units, pendingCommands: [...state.pendingCommands, ...accepted] },
     roadblocks,
     applied: accepted.length,
+    addedUnits: addedCount,
     rejected,
     warnings,
   };

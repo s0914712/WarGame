@@ -322,8 +322,8 @@ export const turnStore = {
       }],
     });
     const bad = res.rejected.length + res.warnings.length;
-    say(`已匯入 ${sideLabel(card.side, false)} 計畫卡：${res.applied} 道指令${bad ? `（${res.rejected.length} 拒收、${res.warnings.length} 警告）` : ""}`,
-      `Imported ${sideLabel(card.side, true)} plan card: ${res.applied} orders${bad ? ` (${res.rejected.length} rejected, ${res.warnings.length} warnings)` : ""}`,
+    say(`已匯入 ${sideLabel(card.side, false)} 計畫卡：${res.applied} 道指令${res.addedUnits ? `、新增 ${res.addedUnits} 個單位` : ""}${bad ? `（${res.rejected.length} 拒收、${res.warnings.length} 警告）` : ""}`,
+      `Imported ${sideLabel(card.side, true)} plan card: ${res.applied} orders${res.addedUnits ? `, ${res.addedUnits} new units` : ""}${bad ? ` (${res.rejected.length} rejected, ${res.warnings.length} warnings)` : ""}`,
       bad ? "warn" : "ok");
   },
 

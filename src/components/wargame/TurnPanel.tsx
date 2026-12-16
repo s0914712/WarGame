@@ -188,6 +188,7 @@ function Session({ L, en }: { L: LFn; en: boolean }) {
             {plan.commands.length === 0
               ? <div style={{ color: "#64748b" }}>{L("尚無指令", "No orders yet")}</div>
               : plan.commands.map((c, i) => <div key={c.id} style={{ fontFamily: "ui-monospace, monospace", fontSize: 12 }}>{i + 1}. {describe(c)}</div>)}
+            {plan.addedUnits && <div style={{ color: "#94a3b8" }}>{L(`新增單位 ${plan.addedUnits.length}：${plan.addedUnits.slice(0, 4).map((u) => u.callsign).join("、")}${plan.addedUnits.length > 4 ? " 等" : ""}`, `New units ${plan.addedUnits.length}: ${plan.addedUnits.slice(0, 4).map((u) => u.callsign).join(", ")}${plan.addedUnits.length > 4 ? "…" : ""}`)}</div>}
             {plan.renames && <div style={{ color: "#94a3b8" }}>{L(`改名 ${Object.keys(plan.renames).length}`, `Renames ${Object.keys(plan.renames).length}`)}</div>}
             {plan.roadblocks && <div style={{ color: "#94a3b8" }}>{L(`道路阻絕 ${plan.roadblocks.length}`, `Roadblocks ${plan.roadblocks.length}`)}</div>}
             {plan.targetPriority !== undefined && <div style={{ color: "#94a3b8" }}>{L("攻擊優序已調整", "Target priority changed")}</div>}

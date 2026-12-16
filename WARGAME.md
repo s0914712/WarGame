@@ -601,7 +601,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 檔案 | 格式（`src/wargame/io/turnFiles.ts`，純函式） |
 |---|---|
 | 狀態檔 `wargame-T03-state-for-blue.json` | `wargame-turn-state-v1`：回合、`stateId`、完整 `SimulationState`（依玩家方戰爭迷霧過濾 `filterStateForSide`：未偵測敵方整個移除、看得到的敵方去掉航線 / 行程 / 接戰目標 / 載員；只留己方 + 盟軍的指令、雷區（+ 已偵知的敵方雷區）、聲標、補給車、事件）+ 道路阻絕 |
-| 計畫卡 `wargame-T03-blue-plan.json` | `wargame-plan-card-v1`：陣營、回合、`stateId`、本回合新下的指令（相對匯入時佇列）、改名、攻擊優序變更、新增道路阻絕（特戰爆破帶 `byUnitId`）、指揮官意圖 |
+| 計畫卡 `wargame-T03-blue-plan.json` | `wargame-plan-card-v1`：陣營、回合、`stateId`、本回合新下的指令（相對匯入時佇列）、改名、攻擊優序變更、新增道路阻絕（特戰爆破帶 `byUnitId`）、**新增單位 `addedUnits`**（Plan Mode / CSV 放的己方 + 盟軍單位，匯入狀態檔時沒有的 id）、指揮官意圖 |
 | 完整存檔 `wargame-T03-umpire-full.json` | 同狀態檔但 `forSide: null`（不過濾），統裁自己備份 / 換電腦續推 |
 
-統裁套用計畫卡（`applyPlanCard`）：只收卡片陣營 + 盟軍（`controlledSides`：不敵對且有共同敵人，如國軍 + 美軍）的單位指令，其他陣營 / 陣亡單位拒收；早於統裁當下的指令改成立即執行、排程到未來的保留；特戰爆破阻絕扣該單位 `demoCharges`、Plan Mode 放的阻絕列警告；回合 / `stateId` / 場景不符只警告。屬性 / 彈藥沙盒調整不進計畫卡。時鐘鎖定：`wargameClock.setLocked`（`resume()` no-op，HUD 播放鍵變鎖頭）；回合長度用 `wargameClock.setStopAt` 在時鐘內夾住（高倍速單幀可跳數分鐘，事後檢查會超時），回合結束先把引擎推進到時鐘時間再匯出狀態檔；回合制雙方陣營 AI 迴圈不代打。狀態在 `src/wargame/turn/turnStore.ts`，面板 `components/wargame/TurnPanel.tsx`。檔案沒有加密 —— 玩家不該手動打開統裁的完整存檔。
+統裁套用計畫卡（`applyPlanCard`）：只收卡片陣營 + 盟軍（`controlledSides`：不敵對且有共同敵人，如國軍 + 美軍）的單位指令，其他陣營 / 陣亡單位拒收；早於統裁當下的指令改成立即執行、排程到未來的保留；特戰爆破阻絕扣該單位 `demoCharges`、Plan Mode 放的阻絕列警告；新增單位先加入再套指令（只收卡片陣營 + 盟軍、同 id 重複匯入略過、id 被別的單位佔用拒收），列警告請統裁確認；回合 / `stateId` / 場景不符只警告。屬性 / 彈藥沙盒調整不進計畫卡。時鐘鎖定：`wargameClock.setLocked`（`resume()` no-op，HUD 播放鍵變鎖頭）；回合長度用 `wargameClock.setStopAt` 在時鐘內夾住（高倍速單幀可跳數分鐘，事後檢查會超時），回合結束先把引擎推進到時鐘時間再匯出狀態檔；回合制雙方陣營 AI 迴圈不代打。狀態在 `src/wargame/turn/turnStore.ts`，面板 `components/wargame/TurnPanel.tsx`。檔案沒有加密 —— 玩家不該手動打開統裁的完整存檔。
