@@ -33,7 +33,7 @@ import {
 import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
-import { formatSimClock } from "../../wargame/sim/schedule";
+import { effectiveSchedule, formatSimClock } from "../../wargame/sim/schedule";
 import { apparentKind } from "../../wargame/sim/deception";
 import { exposurePct } from "../../wargame/sim/electronicWarfare";
 
@@ -65,7 +65,7 @@ function liveSig(): string {
   const pov = viewStore.getActiveSideId();
   const geo = pov && u.sideId !== pov ? contactGeometry(u, pov) : null;
   const g = geo ? `${Math.round(geo.nearest?.distKm ?? -1)}|${geo.inRange}` : "";
-  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.radarOff ? 1 : 0}${u.relocate?.phase ?? ""}${u.hiding ? 1 : 0}|${exposurePct(u)}|${u.cargo?.length ?? 0}|${u.extensions.minesLoaded ?? ""}|${u.exposedUntilSimSec && u.exposedUntilSimSec > now ? 1 : 0}|${pov ? (u.bdaBy?.[pov] ? 1 : 0) : ""}|${u.schedule?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
+  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.radarOff ? 1 : 0}${u.relocate?.phase ?? ""}${u.hiding ? 1 : 0}|${exposurePct(u)}|${u.cargo?.length ?? 0}|${u.extensions.minesLoaded ?? ""}|${u.exposedUntilSimSec && u.exposedUntilSimSec > now ? 1 : 0}|${pov ? (u.bdaBy?.[pov] ? 1 : 0) : ""}|${effectiveSchedule(u, scenarioStore.getState().pendingCommands)?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
 }
 
 interface ContactGeometry {
@@ -156,7 +156,7 @@ export function ConsoleUnitInfo() {
             {unit.core.speedKnots > 0 && <button className="wg-btn" data-testid="unit-schedule-btn" title={lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵"}
               style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4 }}
               onClick={() => unitMenuStore.openDialog("schedule", unit.id)}>
-              <CalendarClock size={14} />{unit.schedule?.length ? ` ${unit.schedule.length}` : ""}
+              <CalendarClock size={14} />{(() => { const n = effectiveSchedule(unit, scenarioStore.getState().pendingCommands)?.length; return n ? ` ${n}` : ""; })()}
             </button>}
             <button className="wg-btn" data-testid="unit-rename-btn" title={lang === "en" ? "Rename" : "重新命名"} style={iconBtn(false)}
               onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
@@ -588,8 +588,9 @@ const chipBtn: React.CSSProperties = {
 };
 
 function NextStopChip({ unit }: { unit: Unit }) {
-  const next = unit.schedule?.find((s) => s.reachedSimSec === undefined);
-  if (!unit.schedule?.length) return null;
+  const sched = effectiveSchedule(unit, scenarioStore.getState().pendingCommands);
+  const next = sched?.find((s) => s.reachedSimSec === undefined);
+  if (!sched?.length) return null;
   const en = langStore.get() === "en";
   if (!next) return <Chip k={en ? "Schedule" : "行程"} v={en ? "✓ all reached" : "✓ 全部到達"} color="#86efac" />;
   return <Chip k={en ? "Next stop" : "下一站"} v={`#${next.seq}${next.name ? " " + next.name : ""} · ${formatSimClock(next.arriveSimSec)}`} color="#fdba74" />;

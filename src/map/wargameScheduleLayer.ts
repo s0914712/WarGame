@@ -8,7 +8,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import { unitMenuStore } from "../wargame/editor/unitMenuStore";
-import { formatSimClock } from "../wargame/sim/schedule";
+import { effectiveSchedule, formatSimClock } from "../wargame/sim/schedule";
 import type { SimulationState } from "../wargame/types";
 
 const SRC_PT = "wg-sched-pt";
@@ -33,7 +33,7 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
   for (const u of Object.values(state.units)) {
     if (u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
     if (draft.unitId === u.id) continue;   // 編輯中 → 只畫草稿
-    const sched = u.schedule;
+    const sched = effectiveSchedule(u, state.pendingCommands);
     if (!sched || sched.length === 0) continue;
     const color = colors.get(u.sideId) ?? "#94a3b8";
     const line: [number, number][] = [[u.position.lng, u.position.lat]];

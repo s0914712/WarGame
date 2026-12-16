@@ -13,7 +13,7 @@ import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "../../wargame/catalog/units";
 import { fuelFrac, provisionDaysLeft, provisionDaysOf, sustainOf } from "../../wargame/sim/depotLogistics";
-import { formatSimClock } from "../../wargame/sim/schedule";
+import { effectiveSchedule, formatSimClock } from "../../wargame/sim/schedule";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
 import { dialogBox, dialogBtn, dialogInput } from "./ScheduleDialog";
 import { orderToFlag, startPlantFlag } from "./flagActions";
@@ -88,7 +88,7 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
   };
 
   // ── 行程 ──
-  const sched = unit.schedule ?? [];
+  const sched = effectiveSchedule(unit, scenarioStore.getState().pendingCommands) ?? [];
   const next = sched.find((s) => s.reachedSimSec === undefined);
   const done = sched.filter((s) => s.reachedSimSec !== undefined).length;
   const now = scenarioStore.getState().simTimeSec;

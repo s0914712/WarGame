@@ -16,7 +16,7 @@ import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { formatDms, parseLngLatLine } from "../../wargame/search/dms";
 import { haversineKm, knotsToKmPerSec } from "../../wargame/sim/geo";
-import { formatSimClock, parseSimClock, requiredKnots } from "../../wargame/sim/schedule";
+import { formatSimClock, parseSimClock, requiredKnots, effectiveSchedule, withPendingSchedule } from "../../wargame/sim/schedule";
 
 export const dialogBox: React.CSSProperties = {
   position: "fixed", right: 16, top: 70, zIndex: 55,
@@ -64,9 +64,10 @@ function rowsFrom(stops: ScheduleStop[] | undefined): Row[] {
 /** 單位行程的即時狀態簽章（到站 / 速度變化才重繪） */
 function liveSig(unitId: string) {
   return () => {
-    const u = scenarioStore.getState().units[unitId];
+    const st = scenarioStore.getState();
+    const u = st.units[unitId];
     if (!u) return "";
-    return `${u.schedule?.map((s) => s.reachedSimSec ?? "-").join(",")}|${Math.round(u.position.speedKnots)}|${Math.floor(wargameClock.getSimTime() / 15)}`;
+    return `${effectiveSchedule(u, st.pendingCommands)?.map((s) => s.reachedSimSec ?? "-").join(",")}|${Math.round(u.position.speedKnots)}|${Math.floor(wargameClock.getSimTime() / 15)}`;
   };
 }
 
@@ -75,7 +76,8 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
   const sig = useMemo(() => liveSig(unitId), [unitId]);
   useSyncExternalStore(scenarioStore.subscribe, sig);
   const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel);
-  const unit = scenarioStore.getState().units[unitId];
+  const rawUnit = scenarioStore.getState().units[unitId];
+  const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : rawUnit;
   const [rows, setRows] = useState<Row[]>(() => rowsFrom(unit?.schedule));
   const [msg, setMsg] = useState<{ text: string; warn: boolean; whilePaused?: boolean } | null>(null);
 

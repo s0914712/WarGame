@@ -8,6 +8,7 @@ import { formatAmmoCell } from "../io/unitCsv";
 import { csvCell } from "../io/csvCell";
 import { fuelFrac, provisionDaysLeft, provisionDaysOf } from "./depotLogistics";
 import { formatSimClock } from "./schedule";
+import { withPendingSchedule } from "./schedule";
 
 export interface RosterFlagRef { label: string; forUnitId?: UnitId }
 
@@ -66,7 +67,7 @@ const DOMAIN_ORDER: Record<Domain, number> = { land: 0, sea: 1, subsurface: 2, a
 export function computeUnitRoster(state: SimulationState, sideId: SideId, flags: readonly RosterFlagRef[] = []): RosterRow[] {
   return Object.values(state.units)
     .filter((u) => u.sideId === sideId && u.hpCurrent > 0)
-    .map((u) => rosterRow(u, state.simTimeSec, flags))
+    .map((u) => rosterRow(withPendingSchedule(u, state.pendingCommands), state.simTimeSec, flags))
     .sort((a, b) => DOMAIN_ORDER[a.domain] - DOMAIN_ORDER[b.domain] || a.callsign.localeCompare(b.callsign, "zh-Hant", { numeric: true }));
 }
 

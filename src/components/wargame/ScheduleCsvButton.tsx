@@ -8,11 +8,12 @@ import { viewStore } from "../../wargame/viewStore";
 import { wargameClock } from "../../wargame/clock";
 import { formatScheduleCsv } from "../../wargame/io/scheduleCsv";
 import { useLang } from "../../wargame/i18n/lang";
+import { unitsWithPendingSchedules } from "../../wargame/sim/schedule";
 
 export function exportScheduleCsv(): void {
   const st = scenarioStore.getState();
   const pov = viewStore.getActiveSideId();
-  const units = Object.values(st.units).filter((u) => !pov || !scenarioStore.isFogOfWar() || u.sideId === pov);
+  const units = Object.values(unitsWithPendingSchedules(st.units, st.pendingCommands)).filter((u) => !pov || !scenarioStore.isFogOfWar() || u.sideId === pov);
   const text = formatScheduleCsv(units, st.scenario.sides, wargameClock.getSimTime());
   const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

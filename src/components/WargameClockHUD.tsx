@@ -24,9 +24,12 @@ export function WargameClockHUD({ isMobile = false, embedded = false, hidePaused
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target && (e.target as HTMLElement).tagName === "INPUT") return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
       if (e.code === "Space") {
         e.preventDefault();
+        // 焦點在按鈕上（剛按過「開始統裁」等）：放開空白鍵時瀏覽器會再「點」一次該按鈕 → 先移開焦點
+        if (el && el.tagName === "BUTTON") el.blur();
         toggle();
         return;
       }

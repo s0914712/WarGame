@@ -15,7 +15,7 @@ import { RenameDialog } from "./RenameDialog";
 import { FlagDialog } from "./FlagDialog";
 import { UnitAttributesDialog } from "./UnitAttributesDialog";
 import { flagOrderableUnit, orderToFlag, startMoveFlag, startPlantFlag } from "./flagActions";
-import { formatSimClock } from "../../wargame/sim/schedule";
+import { effectiveSchedule, formatSimClock, withPendingSchedule } from "../../wargame/sim/schedule";
 import { editorStore } from "../../wargame/editor/editorStore";
 import { netStore } from "../../wargame/net/netStore";
 import { specialActions } from "./specialActions";
@@ -53,7 +53,8 @@ export function UnitContextMenu() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pickOutsideSchedule]);
 
-  const unit = menu?.unitId ? scenarioStore.getState().units[menu.unitId] : null;
+  const rawUnit = menu?.unitId ? scenarioStore.getState().units[menu.unitId] : null;
+  const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : null;
   const flag = menu?.flagId ? flagStore.get(menu.flagId) : undefined;
   const unitFlags = unit ? flagStore.forUnit(unit.id) : [];
   const canDelete = !!unit && !netStore.isMultiplayer();
@@ -183,7 +184,8 @@ function MenuItem({ icon, label, onClick, testId, danger = false, disabled = fal
  */
 export function UnitScheduleActions({ unit }: { unit: import("../../wargame/types").Unit }) {
   const en = useLang() === "en";
-  const next = unit.schedule?.find((s) => s.reachedSimSec === undefined);
+  const sched = effectiveSchedule(unit, scenarioStore.getState().pendingCommands);
+  const next = sched?.find((s) => s.reachedSimSec === undefined);
   const btn: React.CSSProperties = {
     display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 9px", fontSize: 13, borderRadius: 6,
     border: "1px solid rgba(148, 163, 184, 0.35)", background: "rgba(148, 163, 184, 0.12)", color: "#cbd5e1",

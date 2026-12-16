@@ -233,11 +233,11 @@ function Session({ L, en }: { L: LFn; en: boolean }) {
             </label>
           </div>
           {s.phase === "adjudicating" ? (
-            <button className="wg-btn" data-testid="turn-end" style={{ ...bigBtn, background: "rgba(248,113,113,0.2)", borderColor: "#f87171" }} onClick={() => wargameClock.pause()}>
+            <button key="turn-end" className="wg-btn" data-testid="turn-end" style={{ ...bigBtn, background: "rgba(248,113,113,0.2)", borderColor: "#f87171" }} onClick={() => wargameClock.pause()}>
               {L("暫停 = 結束本回合", "Pause = end turn")}
             </button>
           ) : (
-            <button className="wg-btn" data-testid="turn-adjudicate" style={{ ...bigBtn, background: "rgba(34,197,94,0.18)", borderColor: "#22c55e" }} onClick={() => turnStore.startAdjudication()}>
+            <button key="turn-adjudicate" className="wg-btn" data-testid="turn-adjudicate" style={{ ...bigBtn, background: "rgba(34,197,94,0.18)", borderColor: "#22c55e" }} onClick={() => turnStore.startAdjudication()}>
               <Play size={14} /> {L("開始統裁", "Start adjudication")}
             </button>
           )}

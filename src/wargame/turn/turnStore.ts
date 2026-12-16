@@ -136,8 +136,13 @@ function onClock(): void {
 }
 wargameClock.subscribe(onClock);
 
+/** 回合結束的牆鐘時間：防止連點 / 空白鍵放開時的第二次點擊落在原位的「開始統裁」又把時鐘放開 */
+let endedAtWallMs = -Infinity;
+const RESTART_GUARD_MS = 800;
+
 function endTurn(): void {
   if (!session) return;
+  endedAtWallMs = performance.now();
   // 暫停通知比 useSimLoop 的下一幀早到 → 先把引擎推進到時鐘時間，匯出的狀態檔才是回合結束當下
   const cur = scenarioStore.getState();
   const lag = wargameClock.getSimTime() - cur.simTimeSec;
@@ -325,6 +330,8 @@ export const turnStore = {
   /** 統裁：雙方計畫就緒 → 解鎖時鐘開始推演 */
   startAdjudication(): void {
     if (!session || session.role !== "umpire") return;
+    if (session.phase === "adjudicating") return;
+    if (performance.now() - endedAtWallMs < RESTART_GUARD_MS) return;
     // 先解鎖 + 播放，再切階段 —— 否則解鎖時的時鐘通知會被當成「統裁中暫停 = 回合結束」
     const start = wargameClock.getSimTime();
     // 回合長度在時鐘內夾住（高倍速單幀可跳數分鐘，事後檢查會超時）
