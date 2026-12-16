@@ -6,9 +6,9 @@
  *
  * 國軍（各防區總數，含原場景已有的單位）：
  *   | 防區 | 雄風飛彈車 | 雷達車 | 銳鳶無人機 | 自殺無人艇 | 自殺無人機（SOWA + MOWA） |
- *   | 北部 | 11         | 4      | 8 + MQ-9B 1 | 10        | 10                         |
+ *   | 北部 | 11         | 4      | 8 + MQ-9B 1 | 15        | 15                         |
  *   | 台中 | 4          | 3      | 6           | 10        | 3（原場景）                 |
- *   | 南部 | 4          | 3      | 6           | 20        | 20                         |
+ *   | 南部 | 4          | 3      | 6           | 5         | 5                          |
  * 紅方：北線、南線各 10 艘登陸艦 + 054A 14 艘 + 052D 6 艘（054A + 052D 合計 20）；中線維持原場景。
  *
  * 新增單位的陸 / 海位置以 sim/terrain 探針驗證過（地面單位在陸上、艦艇在海上）；
@@ -55,9 +55,13 @@ const NORTH_UAV: LL[] = [
 const NORTH_USV: LL[] = [
   [120.92, 25.12], [120.94, 25.13], [120.92, 25.14], [120.90, 25.13], [120.93, 25.11],
   [120.84, 24.92], [120.86, 24.93], [120.84, 24.94], [120.82, 24.93], [120.85, 24.91],
+  [121.00, 25.20], [121.02, 25.21], [121.00, 25.22], [120.98, 25.21], [121.01, 25.19],
 ];
-const NORTH_SOWA: LL[] = [[121.16, 25.04], [121.10, 24.98], [121.08, 24.94], [121.03, 24.89]];
-const NORTH_MOWA: LL[] = [[121.15, 24.85], [121.25, 24.95], [121.05, 24.80]];
+const NORTH_SOWA: LL[] = [
+  [121.16, 25.04], [121.10, 24.98], [121.08, 24.94], [121.03, 24.89],
+  [121.20, 25.07], [121.12, 25.01], [121.00, 24.86], [120.97, 24.81],
+];
+const NORTH_MOWA: LL[] = [[121.15, 24.85], [121.25, 24.95], [121.05, 24.80], [121.20, 24.90]];
 
 // ════════════════════════════════════════════════
 // 國軍 — 台中防區
@@ -75,15 +79,9 @@ const SOUTH_RADAR: [string, LL][] = [["麻豆", [120.32, 23.30]], ["岡山", [12
 const SOUTH_UAV: LL[] = [[119.90, 23.10], [119.75, 23.00], [119.85, 22.80], [119.95, 23.30], [119.70, 23.20], [120.00, 22.90]];
 const SOUTH_USV: LL[] = [
   [120.06, 23.18], [120.07, 23.20], [120.05, 23.20], [120.04, 23.18], [120.06, 23.16],
-  [120.08, 23.05], [120.09, 23.07], [120.07, 23.07], [120.06, 23.05], [120.08, 23.03],
-  [120.10, 22.95], [120.07, 22.97], [120.09, 22.97], [120.08, 22.95], [120.10, 22.93],
-  [120.05, 23.28], [120.06, 23.30], [120.04, 23.30], [120.03, 23.28], [120.05, 23.26],
 ];
-const SOUTH_SOWA: LL[] = [
-  [120.17, 23.20], [120.16, 23.15], [120.15, 23.05], [120.18, 22.95], [120.19, 23.25],
-  [120.20, 23.08], [120.21, 23.18], [120.22, 23.02], [120.18, 23.30], [120.24, 22.92],
-];
-const SOUTH_MOWA: LL[] = [[120.30, 23.12], [120.35, 23.05], [120.32, 23.20], [120.40, 22.95], [120.28, 23.28], [120.42, 23.15], [120.38, 23.25]];
+const SOUTH_SOWA: LL[] = [[120.17, 23.20]];
+const SOUTH_MOWA: LL[] = [[120.30, 23.12]];
 
 const UAV_BASE = { N: [121.10, 24.95] as LL, C: [120.62, 24.27] as LL, S: [120.20, 22.95] as LL };
 
@@ -124,7 +122,7 @@ function blueSector(
 }
 
 const BLUE_ADDED: Unit[] = [
-  // 北部：原有 雄三 N1（桃園）/ C1（苗栗）+ 9 = 11；雷達 0 + 4；SOWA 2 + MOWA 1 + 7 = 10
+  // 北部：原有 雄三 N1（桃園）/ C1（苗栗）+ 9 = 11；雷達 0 + 4；自殺無人艇 0 + 15；自殺無人機 SOWA 2 + MOWA 1 + 新增 SOWA 8 + MOWA 4 = 15
   ...blueSector("N", "北部", {
     cdcm: NORTH_CDCM, cdcmFrom: 2, radar: NORTH_RADAR, radarFrom: 1, uav: NORTH_UAV,
     usv: NORTH_USV, usvFrom: 1, usvCallsign: (n) => `USV-N${String(n).padStart(2, "0")}`,
@@ -139,7 +137,7 @@ const BLUE_ADDED: Unit[] = [
     cdcm: CENTRAL_CDCM, cdcmFrom: 3, radar: CENTRAL_RADAR, radarFrom: 2, uav: CENTRAL_UAV,
     usv: CENTRAL_USV, usvFrom: 5, usvCallsign: (n) => `USV-TC-${n}`,
   }),
-  // 南部：原有 雄三 S1 / S2 + 2 = 4；雷達 YLC-T2 + 2 = 3；SOWA 2 + MOWA 1 + 17 = 20
+  // 南部：原有 雄三 S1 / S2 + 2 = 4；雷達 YLC-T2 + 2 = 3；自殺無人艇 0 + 5；自殺無人機 SOWA 2 + MOWA 1 + 新增 SOWA 1 + MOWA 1 = 5
   ...blueSector("S", "南部", {
     cdcm: SOUTH_CDCM, cdcmFrom: 3, radar: SOUTH_RADAR, radarFrom: 2, uav: SOUTH_UAV,
     usv: SOUTH_USV, usvFrom: 1, usvCallsign: (n) => `USV-S${String(n).padStart(2, "0")}`,
@@ -224,8 +222,8 @@ export const INVASION_H_HOUR_SECTORS_2030: Scenario = {
   id: "invasion_h_hour_sectors_2030",
   displayName: "H 時 — 分區防衛編組 2030", displayNameEn: "H-Hour — Sector Defence 2030",
   briefing: {
-    zh: "以「H 時 — 共軍登島作戰 2030」為底，國軍改依三個防區編組：北部（桃園 / 新竹）雄風飛彈車 11、雷達車 4、銳鳶 8 + MQ-9B 1、自殺無人艇 10、自殺無人機 10；台中 雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 10、自殺無人機 3；南部（台南）雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 20、自殺無人機 20。解放軍北線、南線各擴編為 10 艘登陸艦 + 054A 14 艘 + 052D 6 艘，中線維持原編組。登陸艦須進入登陸區並守住 20 分鐘才算登陸成功。",
-    en: "Based on “H-Hour — PLA Island Invasion 2030”, with ROC forces organised into three defence sectors: North (Taoyuan / Hsinchu) 11 HF-3 launchers, 4 radar trucks, 8 Ruiyuan UAVs + 1 MQ-9B, 10 explosive USVs, 10 one-way attack drones; Taichung 4 launchers, 3 radars, 6 UAVs, 10 USVs, 3 attack drones; South (Tainan) 4 launchers, 3 radars, 6 UAVs, 20 USVs, 20 attack drones. The PLA northern and southern task groups grow to 10 landing ships + 14 Type 054A + 6 Type 052D each; the central group is unchanged. Landing ships must enter a landing zone and hold for 20 minutes.",
+    zh: "以「H 時 — 共軍登島作戰 2030」為底，國軍改依三個防區編組：北部（桃園 / 新竹）雄風飛彈車 11、雷達車 4、銳鳶 8 + MQ-9B 1、自殺無人艇 15、自殺無人機 15；台中 雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 10、自殺無人機 3；南部（台南）雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 5、自殺無人機 5。解放軍北線、南線各擴編為 10 艘登陸艦 + 054A 14 艘 + 052D 6 艘，中線維持原編組。登陸艦須進入登陸區並守住 20 分鐘才算登陸成功。",
+    en: "Based on “H-Hour — PLA Island Invasion 2030”, with ROC forces organised into three defence sectors: North (Taoyuan / Hsinchu) 11 HF-3 launchers, 4 radar trucks, 8 Ruiyuan UAVs + 1 MQ-9B, 15 explosive USVs, 15 one-way attack drones; Taichung 4 launchers, 3 radars, 6 UAVs, 10 USVs, 3 attack drones; South (Tainan) 4 launchers, 3 radars, 6 UAVs, 5 USVs, 5 attack drones. The PLA northern and southern task groups grow to 10 landing ships + 14 Type 054A + 6 Type 052D each; the central group is unchanged. Landing ships must enter a landing zone and hold for 20 minutes.",
   },
   units: [...baseUnits, ...BLUE_ADDED, ...RED_ADDED],
   pendingCommands: structuredClone(INVASION_H_HOUR_2030.pendingCommands),

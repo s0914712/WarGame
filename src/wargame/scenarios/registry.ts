@@ -72,8 +72,8 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
   },
   {
     scenario: INVASION_H_HOUR_SECTORS_2030,
-    shortDescription: "北 / 中 / 南分區編組 · 雄風車 19、雷達車 10、無人機 21、自殺無人艇 40、自殺無人機 33 vs 登陸艦 24、054A 28、052D 13 · 90 分鐘",
-    shortDescriptionEn: "North / central / south sectors · 19 HF-3 launchers, 10 radars, 21 UAVs, 40 USVs, 33 attack drones vs 24 landing ships, 28 054A, 13 052D · 90 min",
+    shortDescription: "北 / 中 / 南分區編組 · 雄風車 19、雷達車 10、無人機 21、自殺無人艇 30、自殺無人機 23 vs 登陸艦 24、054A 28、052D 13 · 90 分鐘",
+    shortDescriptionEn: "North / central / south sectors · 19 HF-3 launchers, 10 radars, 21 UAVs, 30 USVs, 23 attack drones vs 24 landing ships, 28 054A, 13 052D · 90 min",
     tags: ["高難度", "登島", "岸防", "ROC", "USN", "PLA"],
   },
   {
