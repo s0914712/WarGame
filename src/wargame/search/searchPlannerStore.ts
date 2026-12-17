@@ -41,7 +41,7 @@ import {
 } from "./falseTargets";
 import { optimalRectangle, searchEffortNm2, type OptimalRectangleResult } from "./optimalRectangle";
 import {
-  cumulativeSuccess, distributionStats, propagate, rasterize, sampleParticles,
+  cumulativeSuccess, distributionStats, polygonCentroid, propagate, rasterize, sampleParticles,
   stopAdvice, updateForUnsuccessfulSearch,
   type DistributionStats, type Particle, type ProbabilityCell, type SearchScenario, type StopAdvice,
 } from "./targetDistribution";
@@ -97,6 +97,12 @@ export interface PlannerInputs {
   // ── 蒙地卡羅：最後已知位置（LKP）+ 目標航向航速 ──
   /** null = 尚未輸入（執行時以搜索區中心代替） */
   mcLkp: LngLat | null;
+  /**
+   * 最後已知「區域」（不規則多邊形 3–10 點）；null = 單點 LKP。
+   * 設定時 mcLkp 同步為區域形心（其他只認單點的地方照常運作），
+   * 事前分布與蒙地卡羅的起點改為區域內均勻分布（再加 mcSigmaNm 誤差）。
+   */
+  mcLkpArea: LngLat[] | null;
   /** 目標航向（度，真北）與其不確定性 1σ */
   mcTargetCourseDeg: number;
   mcTargetCourseSigmaDeg: number;
@@ -198,7 +204,7 @@ const GEOMETRY_KEYS = new Set<string>([
 
 /** priorFromLkp 開啟時，這些 LKP 參數也決定事前分布 */
 const LKP_PRIOR_KEYS = new Set<string>([
-  "mcLkp", "mcSigmaNm", "mcTargetCourseDeg", "mcTargetCourseSigmaDeg",
+  "mcLkp", "mcLkpArea", "mcSigmaNm", "mcTargetCourseDeg", "mcTargetCourseSigmaDeg",
   "mcTargetSpeedKn", "mcTargetSpeedSigmaKn", "mcLkpElapsedHr",
   "driftModel", "leewayObjectId", "lkpTimeMs",
 ]);
@@ -240,6 +246,7 @@ const DEFAULT_INPUTS: PlannerInputs = {
   mcDistributionKind: "uniform",
   mcSigmaNm: 5,
   mcLkp: null,
+  mcLkpArea: null,
   mcTargetCourseDeg: 0,
   mcTargetCourseSigmaDeg: 10,
   mcTargetSpeedKn: 5,
@@ -324,6 +331,9 @@ let polygon: LngLat[] | null = null;
 /** 地圖繪製中的頂點（完成前不影響目前搜索區） */
 let draftPoints: LngLat[] = [];
 let draftIssue: PolygonIssue | null = null;
+/** 地圖繪製的用途：area = 搜索區；lkpArea = 船舶最後已知區域 */
+export type DraftTarget = "area" | "lkpArea";
+let draftTarget: DraftTarget = "area";
 let inputs: PlannerInputs = { ...DEFAULT_INPUTS };
 let tracks: DroneTrack[] = [];
 let assignedUnitIds: UnitId[] = [];
@@ -493,6 +503,7 @@ export function priorScenarios(): SearchScenario[] {
   return [{
     id: "lkp", label: "LKP 推算", labelEn: "From LKP", weight: 1,
     datum,
+    ...(inputs.mcLkpArea && inputs.mcLkpArea.length >= 3 ? { datumArea: inputs.mcLkpArea } : {}),
     positionSigmaNm: Math.max(0.01, inputs.mcSigmaNm),
     driftSpeedKn: inputs.mcTargetSpeedKn,
     driftSpeedSigmaKn: inputs.mcTargetSpeedSigmaKn,
@@ -929,8 +940,9 @@ export const searchPlannerStore = {
    * 進入地圖繪製搜索區模式（面板收合成細列）：點地圖逐一加頂點，
    * 最後一點雙擊（手機快速點兩下）完成。完成前保留原本的搜索區，取消不會遺失。
    */
-  startPickArea(): void {
+  startPickArea(target: DraftTarget = "area"): void {
     picking = true;
+    draftTarget = target;
     loggingContact = false;
     lkpPickTarget = null;
     draftPoints = [];
@@ -940,6 +952,7 @@ export const searchPlannerStore = {
   },
 
   getDraftPoints: () => draftPoints,
+  getDraftTarget: () => draftTarget,
   getDraftIssue: () => draftIssue,
 
   /** 繪製中加一個頂點（上限 MAX_POLYGON_VERTICES） */
@@ -966,7 +979,7 @@ export const searchPlannerStore = {
     if (!picking) return null;
     if (draftPoints.length < 3) { draftIssue = "too_few"; notify(); return draftIssue; }
     const pts = sort ? sortVerticesByAngle(draftPoints) : draftPoints;
-    const issue = this.setPolygon(pts);
+    const issue = draftTarget === "lkpArea" ? this.setLkpArea(pts) : this.setPolygon(pts);
     if (issue) { draftIssue = issue; notify(); return issue; }
     picking = false;
     draftPoints = [];
@@ -1037,6 +1050,8 @@ export const searchPlannerStore = {
       }
     }
     inputs = { ...inputs, ...p };
+    // 改成單點 LKP（點地圖 / 輸入經緯度）→ 不再是區域
+    if ("mcLkp" in p && !("mcLkpArea" in p) && inputs.mcLkpArea) inputs = { ...inputs, mcLkpArea: null };
     // ⓪ LKP 移動 → 多情境事前分布中「還沒個別改過」的情境基準點跟著移
     // （還在預設點，或與舊 LKP 相同 = 之前就是繼承來的）
     if ("mcLkp" in p && inputs.mcLkp && !samePoint(prevLkp, inputs.mcLkp)) {
@@ -1129,6 +1144,7 @@ export const searchPlannerStore = {
       : inputs.mcDistributionKind === "lkp" || inputs.mcDistributionKind === "drift"
       ? {
         kind: "lkp", lkp: inputs.mcLkp ?? centre, sigmaNm: inputs.mcSigmaNm,
+        ...(inputs.mcLkpArea && inputs.mcLkpArea.length >= 3 ? { area: inputs.mcLkpArea } : {}),
         courseDeg: inputs.mcTargetCourseDeg, courseSigmaDeg: inputs.mcTargetCourseSigmaDeg,
         speedKn: inputs.mcTargetSpeedKn, speedSigmaKn: inputs.mcTargetSpeedSigmaKn,
         elapsedHr: inputs.mcLkpElapsedHr,
@@ -1297,6 +1313,33 @@ export const searchPlannerStore = {
       mcLkp: p,
       mcDistributionKind: "lkp",
     });
+  },
+
+  /**
+   * 船舶 / 船團：最後已知「區域」（不規則多邊形）。點地圖繪製或輸入經緯度頂點。
+   * 合法 → 切到「依 LKP 事前分布 + 航向航速直線推算」，mcLkp = 區域形心；不合法回傳問題代碼、不變更。
+   * points = null → 清除區域（保留形心當單點 LKP）。
+   */
+  setLkpArea(points: LngLat[] | null): PolygonIssue | null {
+    if (points === null) {
+      if (inputs.mcLkpArea) this.patch({ mcLkpArea: null });
+      return null;
+    }
+    const pts = points.map(([lng, lat]) => [lng, lat] as LngLat);
+    const issue = validatePolygon(pts);
+    if (issue) return issue;
+    picking = false;
+    draftPoints = [];
+    draftIssue = null;
+    this.patch({
+      bayesEnabled: true,
+      priorFromLkp: true,
+      driftModel: "linear",
+      mcLkp: polygonCentroid(pts),
+      mcLkpArea: pts,
+      mcDistributionKind: "lkp",
+    });
+    return null;
   },
 
   /**

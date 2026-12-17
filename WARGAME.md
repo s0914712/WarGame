@@ -175,6 +175,7 @@
 | `wargameCombatLayer.ts` | 飛彈光點 + 拖尾 + 爆炸環（hit 黃 / miss 灰） |
 | `wargameRadarLayer.ts` | 雷達常駐偵測圈（青虛線）+ 資料鏈（黃虛線） |
 | `wargameSearchLayer.ts` | 搜索區框 + 掃掠帶 + 各架搜索航線（分色）+ 面積/時間/POD 標籤 |
+| `cursorCoordControl.ts` | 右下角游標經緯度（度 + 分兩位小數，IControl 掛 bottom-right，兵推 / 搜索規劃共用；觸控裝置點一下顯示） |
 
 ### `src/components/` — UI（兵棋部分）
 | 檔 | 用途 |
@@ -472,6 +473,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
   - 套用 → `editorStore.applySchedule`：依項次排序，每段用 `expandLeg` 展開（地面沿道路、避開阻絕；艦艇繞陸），段尾必為站點；送 `set_waypoints { schedule }`。
   - 引擎 `sim/schedule.ts` `applySchedule()`（tick 移動前）：對下一個未到站點算「剩餘路徑距離 ÷ 剩餘時間」設速度（1 kn ~ 最高速，遲到全速），到站（0.5 km 內）記 `reachedSimSec`；全部到站且無航點 → 停車。
   - `set_waypoints` 的 `schedule`：`undefined` = 若所有未到站點仍在新航線上則保留（道路阻絕自動改道），否則清除；`null` = 清除。手動改航線即放棄行程。Ctrl+Z 復原含行程。
+  - **連續選點**：「新增項次」點完第一個地點後，對話框縮成「第 N 項地點已設定 — 繼續規劃下一點 / 結束（Esc）」提示；提示期間仍在選點狀態，直接點地圖 = 新增下一項並設在該點（Plan Mode 開著時第二下不會變成放新單位）。
   - **待執行行程**：時鐘暫停 / 回合制規劃階段（時鐘鎖定）時 `set_waypoints` 還在 `pendingCommands`，`unit.schedule` 尚未更新 → UI（行程表對話框、行程 CSV、屬性、單位總表、右鍵選單、控制台、地圖站點）一律用 `sim/schedule.ts` `effectiveSchedule` / `withPendingSchedule` / `unitsWithPendingSchedules` 疊上待執行指令再讀；計畫卡本來就帶 pendingCommands。
   - 地圖：`map/wargameScheduleLayer.ts` 編號圓點 + 「呼號 #項次 地點 / T+HH:MM ✓」+ 單位→各站虛線；編輯中草稿為橘色。
 - **重新命名**：改 `callsign`（`scenarioStore.renameUnit`），Ctrl+Z 可復原。多人連線 client 端不開放（會被主持人快照覆蓋）。

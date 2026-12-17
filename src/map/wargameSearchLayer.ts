@@ -29,6 +29,8 @@ const SRC_LKP = "wg-search-lkp-src";
 const LAYER_LKP_LINE = "wg-search-lkp-line";
 const LAYER_LKP_PTS = "wg-search-lkp-pts";
 const LAYER_LKP_LABEL = "wg-search-lkp-label";
+const LAYER_LKP_AREA_FILL = "wg-search-lkp-area-fill";
+const LAYER_LKP_AREA_LINE = "wg-search-lkp-area-line";
 
 const LAYER_BANDS = "wg-search-bands";
 const LAYER_CONTACTS = "wg-search-contacts";
@@ -116,6 +118,18 @@ function buildLkp(): GeoJSON.FeatureCollection {
   ] : [];
   const p = lkpProjection();
   if (!p) return { type: "FeatureCollection", features: [...priorPts, ...transitFeats] };
+  // 船舶最後已知「區域」（紅）+ 依航向航速平移到開始搜索時的名目區域（藍）
+  const area = inp.mcLkpArea && inp.mcLkpArea.length >= 3 ? inp.mcLkpArea : null;
+  const areaFeats: GeoJSON.Feature[] = [];
+  if (area) {
+    const ring = (pts: LngLat[]) => [[...pts, pts[0]!]];
+    areaFeats.push({ type: "Feature", properties: { color: "#f87171" }, geometry: { type: "Polygon", coordinates: ring(area) } });
+    const dx = p.atStart[0] - p.lkp[0], dy = p.atStart[1] - p.lkp[1];
+    if (Math.abs(dx) + Math.abs(dy) > 1e-6) {
+      const moved = area.map(([x, y]) => [x + dx, y + dy] as LngLat);
+      areaFeats.push({ type: "Feature", properties: { color: "#38bdf8" }, geometry: { type: "Polygon", coordinates: ring(moved) } });
+    }
+  }
   const line: LngLat[] = [p.lkp, p.atStart, ...(p.atEnd ? [p.atEnd] : [])];
   const pt = (c: LngLat, role: string, label: string): GeoJSON.Feature => ({
     type: "Feature", properties: { role, label }, geometry: { type: "Point", coordinates: c },
@@ -124,7 +138,8 @@ function buildLkp(): GeoJSON.FeatureCollection {
     type: "FeatureCollection",
     features: [
       { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } },
-      pt(p.lkp, "lkp", "LKP"),
+      ...areaFeats,
+      pt(p.lkp, "lkp", area ? (en ? "LKP area" : "LKP 區域") : "LKP"),
       pt(p.atStart, "start", en ? "Search start" : "開始搜索"),
       ...(p.atEnd ? [pt(p.atEnd, "end", en ? "Tracks end" : "航線結束")] : []),
       ...priorPts,
@@ -253,7 +268,7 @@ function buildContacts(): GeoJSON.FeatureCollection {
 }
 
 export function attachWargameSearchLayer(map: MapboxMap): () => void {
-  const all = [LAYER_LKP_LABEL, LAYER_LKP_PTS, LAYER_LKP_LINE, LAYER_CONTACT_LABEL, LAYER_CONTACTS, LAYER_LABEL, LAYER_VERTEX, LAYER_TRACK_PTS, LAYER_TRACKS,
+  const all = [LAYER_LKP_LABEL, LAYER_LKP_PTS, LAYER_LKP_LINE, LAYER_LKP_AREA_LINE, LAYER_LKP_AREA_FILL, LAYER_CONTACT_LABEL, LAYER_CONTACTS, LAYER_LABEL, LAYER_VERTEX, LAYER_TRACK_PTS, LAYER_TRACKS,
     LAYER_OPT, LAYER_BOX, LAYER_SWEEP, LAYER_BANDS, LAYER_PROB];
   for (const id of all) if (map.getLayer(id)) map.removeLayer(id);
   for (const id of [SRC_LKP, SRC_CONTACTS, SRC_TRACKS, SRC_OPT, SRC_BOX, SRC_SWEEP, SRC_BANDS, SRC_PROB]) {
@@ -383,6 +398,16 @@ export function attachWargameSearchLayer(map: MapboxMap): () => void {
   });
 
   // LKP 推算航跡（虛線）+ 三個位置點
+  map.addLayer({
+    id: LAYER_LKP_AREA_FILL, type: "fill", source: SRC_LKP,
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "fill-color": ["coalesce", ["get", "color"], "#f87171"], "fill-opacity": 0.12 },
+  });
+  map.addLayer({
+    id: LAYER_LKP_AREA_LINE, type: "line", source: SRC_LKP,
+    filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "line-color": ["coalesce", ["get", "color"], "#f87171"], "line-width": 2, "line-opacity": 0.9 },
+  });
   map.addLayer({
     id: LAYER_LKP_LINE, type: "line", source: SRC_LKP,
     filter: ["==", ["geometry-type"], "LineString"],

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import mapboxgl from "mapbox-gl";
+import { CursorCoordControl } from "./map/cursorCoordControl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
 import { LLMPanel } from "./components/LLMPanel";
@@ -319,6 +320,7 @@ export default function WargameApp() {
       return;
     }
     mapRef.current = map;
+    map.addControl(new CursorCoordControl(), "bottom-right");   // 右下角游標經緯度
     // 記下載入完成前的第一個錯誤，逾時說明時附上（載入後的單一圖磚 / 資源錯誤不算）
     const onEarlyError = (e: { error?: Error }) => {
       if (!mapErrorRef.current && e?.error) mapErrorRef.current = e.error.message;

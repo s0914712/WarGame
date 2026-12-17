@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import mapboxgl from "mapbox-gl";
+import { CursorCoordControl } from "./map/cursorCoordControl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
 import { Languages, Map as MapIcon, ChevronUp, ChevronDown, Radar, Home } from "lucide-react";
@@ -99,6 +100,7 @@ export default function SearchPlannerApp() {
       return;
     }
     mapRef.current = map;
+    map.addControl(new CursorCoordControl(), "bottom-right");   // 右下角游標經緯度
     // 樣式載入前、且不是某個 source（圖磚 / 圖層資料）的錯誤 → 底圖起不來；其餘只記 log，不蓋掉地圖
     let loaded = false;
     map.on("error", (e) => {
