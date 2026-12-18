@@ -1,16 +1,16 @@
 /**
- * 4′ 方格座標線圖層（gridOverlayStore 開啟時才畫）。
+ * 3′ 方格座標線圖層（gridOverlayStore 開啟時才畫）。
  *
  * 依縮放分層，只產生畫面內的線與格名（moveend 時重算）：
  *   z < 7      只畫涵蓋範圍外框
- *   7 – 8.5    每 5 格（20′）一條線，5×5 區塊中央那格標格名
- *   ≥ 8.5      每格 4′ 格線；≥ 9.5 每格標格名（Mapbox 標籤碰撞自動略過擠不下的）
- *   ≥ 11.5     加 2′ 子格線（虛線，過母格中心）；≥ 12.5 子格標象限 -1..-4
- * 格線落在奇數分（22°02′、120°02′…），中心才是整分 —— 見 src/wargame/grid/gridRef.ts。
+ *   7 – 9      每 5 格（15′）一條線，5×5 區塊中央那格標格名
+ *   ≥ 9        每格 3′ 格線；≥ 10 每格標格名（Mapbox 標籤碰撞自動略過擠不下的）
+ *   ≥ 12       加 1′ 子格線（虛線，九宮格）；≥ 13 子格標九宮格碼 1..9
+ * 格線落在半分（22°01.5′、120°01.5′…），格中心與子格中心才是整分 —— 見 src/wargame/grid/gridRef.ts。
  */
 import type { Map as MapboxMap } from "mapbox-gl";
 import {
-  GRID_BOUNDS, GRID_COLS, GRID_LAT0_MIN, GRID_LNG0_MIN, GRID_ROWS, GRID_STEP_MIN, cellName,
+  GRID_BOUNDS, GRID_COLS, GRID_LAT0_MIN, GRID_LNG0_MIN, GRID_ROWS, GRID_STEP_MIN, GRID_SUB_MIN, cellName,
 } from "../wargame/grid/gridRef";
 import { gridOverlayStore } from "../wargame/grid/gridOverlayStore";
 
@@ -49,7 +49,7 @@ export function buildGrid(view: { west: number; east: number; south: number; nor
     return { type: "FeatureCollection", features: feats };
   }
 
-  const every = zoom < 8.5 ? 5 : 1;
+  const every = zoom < 9 ? 5 : 1;
   // 畫面內的欄 / 列範圍（多留一格）
   const k0 = Math.max(0, Math.floor((w * 60 - (GRID_LNG0_MIN - GRID_STEP_MIN / 2)) / GRID_STEP_MIN) - 1);
   const k1 = Math.min(GRID_COLS, Math.ceil((e * 60 - (GRID_LNG0_MIN - GRID_STEP_MIN / 2)) / GRID_STEP_MIN) + 1);
@@ -67,25 +67,30 @@ export function buildGrid(view: { west: number; east: number; south: number; nor
     feats.push(line([w, y], [e, y], "major"));
   }
 
-  const showChild = zoom >= 11.5;
-  const labelAll = zoom >= 9.5;
+  const showChild = zoom >= 12;
+  const labelAll = zoom >= 10;
+  const half = GRID_SUB_MIN / 2 / 60;   // 子格線 = 母格中心 ± 0.5′
+  const sub = GRID_SUB_MIN / 60;        // 子格中心 = 母格中心 ± 1′
   for (let c = k0 + 1; c <= Math.min(GRID_COLS, k1); c++) {
     const cx = (GRID_LNG0_MIN + (c - 1) * GRID_STEP_MIN) / 60;
-    if (showChild) feats.push(line([cx, n], [cx, s], "child"));
+    if (showChild) feats.push(line([cx - half, n], [cx - half, s], "child"), line([cx + half, n], [cx + half, s], "child"));
     for (let r = j0 + 1; r <= Math.min(GRID_ROWS, j1); r++) {
       const cy = (GRID_LAT0_MIN - (r - 1) * GRID_STEP_MIN) / 60;
       if (labelAll || ((c - 1) % 5 === 2 && (r - 1) % 5 === 2)) feats.push(label(cx, cy, cellName(c, r), "cell"));
-      if (zoom >= 12.5) {
-        const d = GRID_STEP_MIN / 4 / 60;   // 子格中心 = 母格中心 ± 1′
-        feats.push(label(cx - d, cy + d, "-1", "child"), label(cx + d, cy + d, "-2", "child"),
-          label(cx - d, cy - d, "-3", "child"), label(cx + d, cy - d, "-4", "child"));
+      if (zoom >= 13) {
+        // 九宮格碼（電話鍵盤）；中央 5 與格名同位置 → 略過，格名已標
+        for (let k = 1; k <= 9; k++) {
+          if (k === 5) continue;
+          const dx = ((k - 1) % 3) - 1, dy = 1 - Math.floor((k - 1) / 3);
+          feats.push(label(cx + dx * sub, cy + dy * sub, String(k), "child"));
+        }
       }
     }
   }
   if (showChild) {
     for (let r = j0 + 1; r <= Math.min(GRID_ROWS, j1); r++) {
       const cy = (GRID_LAT0_MIN - (r - 1) * GRID_STEP_MIN) / 60;
-      feats.push(line([w, cy], [e, cy], "child"));
+      feats.push(line([w, cy - half], [e, cy - half], "child"), line([w, cy + half], [e, cy + half], "child"));
     }
   }
   return { type: "FeatureCollection", features: feats };

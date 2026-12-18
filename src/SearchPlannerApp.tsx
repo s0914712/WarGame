@@ -115,7 +115,7 @@ export default function SearchPlannerApp() {
     map.on("load", () => {
       loaded = true;
       detailDetachRef.current = attachDetailRoads(map);   // 資料包細部道路（自己聽 style.load，換底圖不用重掛）
-      gridDetachRef.current = attachGridLayer(map);       // 4′ 方格座標線（壓在搜索圖層下）
+      gridDetachRef.current = attachGridLayer(map);       // 3′ 方格座標線（壓在搜索圖層下）
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
       map.on("click", (e) => {

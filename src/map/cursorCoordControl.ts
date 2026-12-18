@@ -1,6 +1,6 @@
 /**
  * 游標經緯度小框：滑鼠在地圖上移動時，右下角顯示目前位置（度 + 分，分取兩位小數，海圖慣用寫法）
- * ＋ 所在 4′ 方格的 2′ 子格名（例 BN096-1，見 wargame/grid/gridRef.ts；涵蓋範圍外不顯示）。
+ * ＋ 所在 3′ 方格的 1′ 子格名（例 CA127-6，見 wargame/grid/gridRef.ts；涵蓋範圍外不顯示）。
  *
  * 做成 Mapbox IControl 掛在 bottom-right —— 跟著 attribution 的位置走，
  * 桌面版控制台開 / 關（styles.css 調整 ctrl-bottom-right 的 bottom）都不用另外算偏移。
@@ -27,7 +27,7 @@ export class CursorCoordControl implements IControl {
   private readonly onMove = (e: MapMouseEvent) => {
     if (!this.el) return;
     const { lng, lat } = e.lngLat.wrap();
-    const grid = gridRefOf(lng, lat);   // 4′ 方格 + 2′ 子格（範圍外空白）
+    const grid = gridRefOf(lng, lat);   // 3′ 方格 + 1′ 子格（範圍外空白）
     this.el.textContent = `${formatDegMin(lat, "lat")}  ${formatDegMin(lng, "lng")}${grid ? `  ·  ${grid}` : ""}`;
     this.el.style.display = "block";
   };

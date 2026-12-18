@@ -138,14 +138,14 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
           {statusText}
         </span>
       </div>
-      {/* 4′ 方格座標線（格名如 BN096；放大後加 2′ 子格 -1..-4） */}
+      {/* 3′ 方格座標線（格名如 CA127；放大後加 1′ 九宮格子格 1..9） */}
       <label data-testid="grid-overlay-toggle" style={{
         display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#e2e8f0", cursor: "pointer", userSelect: "none",
       }}>
         <input type="checkbox" checked={gridOn} onChange={(e) => gridOverlayStore.set(e.target.checked)}
           style={{ accentColor: "#facc15", width: 15, height: 15, margin: 0 }} />
         <Grid3x3 size={14} color="#fde68a" />
-        {en ? "Grid reference lines (4′ cells · 2′ sub-cells)" : "方格座標線（4′ 格 · 放大顯示 2′ 子格）"}
+        {en ? "Grid reference lines (3′ cells · 1′ keypad sub-cells)" : "方格座標線（3′ 格 · 放大顯示 1′ 九宮格子格）"}
       </label>
     </div>
   );

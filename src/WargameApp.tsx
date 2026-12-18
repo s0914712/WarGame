@@ -262,7 +262,7 @@ export default function WargameApp() {
     registerFlagMarkers(map);
     detachersRef.current.push(
       attachDetailRoads(map),       // 資料包細部道路：只讀畫面內的區塊（底圖的一部分）
-      attachGridLayer(map),         // 4′ 方格座標線（地圖選單開關）：壓在所有兵棋圖層下
+      attachGridLayer(map),         // 3′ 方格座標線（地圖選單開關）：壓在所有兵棋圖層下
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）

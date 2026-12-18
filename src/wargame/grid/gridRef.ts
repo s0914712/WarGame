@@ -1,24 +1,27 @@
 /**
- * 4′ 方格座標（中心點取整分）＋ 2′ 子格 —— 純函式、零 browser 依賴。
+ * 3′ 方格座標（中心點取整分）＋ 1′ 子格（九宮格）—— 純函式、零 browser 依賴。
  *
  * 設計（見 WARGAME.md §8.14）：
- *   - 4′ 格中心落在每 4′ 整分：中心經度 = 117°20′ + (c−1)×4′，中心緯度 = 29°00′ − (r−1)×4′
- *   - 欄 c = 1..86（AA..DH，由西向東），列 r = 1..121（001..121，由北向南）→ 10,406 格
- *   - 涵蓋 117°18′–123°02′E、20°58′–29°02′N（四周格子外推半格）
- *   - 格名 = 欄碼 2 字母 + 列碼 3 位數，例 BN096；中心 22°00′N 120°00′E 那格 = BO106
- *   - 2′ 子格 = 母格名 + 象限：-1 西北、-2 東北、-3 西南、-4 東南（以母格中心切田字）
- *   - 剛好在格線上（中心 ± 2′）或母格中心線上的點，歸東邊 / 南邊
+ *   - 3′ 格中心落在每 3′ 整分：中心經度 = 117°18′ + (c−1)×3′，中心緯度 = 29°00′ − (r−1)×3′
+ *   - 欄 c = 1..115（AA..EK，由西向東），列 r = 1..161（001..161，由北向南）→ 18,515 格
+ *   - 涵蓋 117°16.5′–123°01.5′E、20°58.5′–29°01.5′N（四周格子外推半格）
+ *   - 格名 = 欄碼 2 字母 + 列碼 3 位數，例 CA127；中心 22°00′N 120°00′E 那格 = CC141
+ *   - 1′ 子格 = 母格名 + 九宮格碼（電話鍵盤）：1 西北 2 北 3 東北 / 4 西 5 中 6 東 / 7 西南 8 南 9 東南。
+ *     子格中心 = 母格中心 ± 1′ = 整分（等於經緯度各自四捨五入到整分）
+ *   - 剛好在格線上（中心 ± 1.5′）或子格線上（中心 ± 0.5′）的點，歸東邊 / 南邊
  */
 import type { LngLat } from "../types";
 
 /** 格寬（分） */
-export const GRID_STEP_MIN = 4;
-/** 第一欄中心經度（分）：117°20′ */
-export const GRID_LNG0_MIN = 117 * 60 + 20;
+export const GRID_STEP_MIN = 3;
+/** 子格寬（分）：每格切 3 × 3 */
+export const GRID_SUB_MIN = 1;
+/** 第一欄中心經度（分）：117°18′ */
+export const GRID_LNG0_MIN = 117 * 60 + 18;
 /** 第一列中心緯度（分）：29°00′ */
 export const GRID_LAT0_MIN = 29 * 60;
-export const GRID_COLS = 86;
-export const GRID_ROWS = 121;
+export const GRID_COLS = 115;
+export const GRID_ROWS = 161;
 
 /** 涵蓋範圍（十進位度）：中心範圍外推半格 */
 export const GRID_BOUNDS = {
@@ -29,23 +32,23 @@ export const GRID_BOUNDS = {
 } as const;
 
 export interface GridCell {
-  /** 欄號 1..86 */
+  /** 欄號 1..115 */
   col: number;
-  /** 列號 1..121 */
+  /** 列號 1..161 */
   row: number;
-  /** 4′ 格名，例 BN096 */
+  /** 3′ 格名，例 CA127 */
   name: string;
-  /** 2′ 子格象限 1..4（西北 / 東北 / 西南 / 東南） */
-  quad: 1 | 2 | 3 | 4;
-  /** 2′ 子格名，例 BN096-1 */
+  /** 1′ 子格九宮格碼 1..9（電話鍵盤：1 西北 … 5 中 … 9 東南） */
+  sub: number;
+  /** 1′ 子格名，例 CA127-6 */
   child: string;
-  /** 4′ 格中心 [lng, lat] */
+  /** 3′ 格中心 [lng, lat] */
   center: LngLat;
-  /** 2′ 子格中心 [lng, lat] */
+  /** 1′ 子格中心 [lng, lat]（整分） */
   childCenter: LngLat;
 }
 
-/** 欄號 → 2 字母（1 → AA、27 → BA、86 → DH） */
+/** 欄號 → 2 字母（1 → AA、27 → BA、115 → EK） */
 export function colLetters(col: number): string {
   const i = col - 1;
   return String.fromCharCode(65 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
@@ -66,12 +69,12 @@ export function rowCenterLat(row: number): number {
   return (GRID_LAT0_MIN - (row - 1) * GRID_STEP_MIN) / 60;
 }
 
-/** 4′ 格名（不檢查範圍） */
+/** 3′ 格名（不檢查範圍） */
 export function cellName(col: number, row: number): string {
   return colLetters(col) + rowDigits(row);
 }
 
-/** 浮點容差（分）：避免 22°02′ 這類格線因浮點誤差跑到另一側 */
+/** 浮點容差（分）：避免 22°01.5′ 這類格線因浮點誤差跑到另一側 */
 const EPS_MIN = 1e-7;
 
 /** 經緯度 → 方格；超出涵蓋範圍回 null */
@@ -84,20 +87,20 @@ export function lngLatToGrid(lng: number, lat: number): GridCell | null {
   if (col < 1 || col > GRID_COLS || row < 1 || row > GRID_ROWS) return null;
   const cx = GRID_LNG0_MIN + (col - 1) * GRID_STEP_MIN;
   const cy = GRID_LAT0_MIN - (row - 1) * GRID_STEP_MIN;
-  // 母格中心線上：歸東 / 南
-  const north = yMin > cy + EPS_MIN;
-  const west = xMin < cx - EPS_MIN;
-  const quad = (north ? (west ? 1 : 2) : (west ? 3 : 4)) as 1 | 2 | 3 | 4;
+  // 子格：與母格中心的差各四捨五入到 −1 / 0 / +1 分（子格線上歸東 / 南；夾住避免格線上的容差溢出）
+  const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
+  const dx = clamp1(Math.floor((xMin - cx) / GRID_SUB_MIN + 0.5 + EPS_MIN));
+  const dy = clamp1(-Math.floor((cy - yMin) / GRID_SUB_MIN + 0.5 + EPS_MIN));   // 北為正；南北線上歸南
+  const sub = (1 - dy) * 3 + dx + 2;
   const name = cellName(col, row);
-  const half = GRID_STEP_MIN / 4;   // 子格中心 = 母格中心 ± 1′
   return {
-    col, row, name, quad, child: `${name}-${quad}`,
+    col, row, name, sub, child: `${name}-${sub}`,
     center: [cx / 60, cy / 60],
-    childCenter: [(cx + (west ? -half : half)) / 60, (cy + (north ? half : -half)) / 60],
+    childCenter: [(cx + dx * GRID_SUB_MIN) / 60, (cy + dy * GRID_SUB_MIN) / 60],
   };
 }
 
-/** 經緯度 → 2′ 子格名（例 BN096-1）；超出範圍回空字串 */
+/** 經緯度 → 1′ 子格名（例 CA127-6）；超出範圍回空字串 */
 export function gridRefOf(lng: number, lat: number): string {
   return lngLatToGrid(lng, lat)?.child ?? "";
 }
