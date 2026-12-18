@@ -1,5 +1,6 @@
 /**
- * 游標經緯度小框：滑鼠在地圖上移動時，右下角顯示目前位置（度 + 分，分取兩位小數，海圖慣用寫法）。
+ * 游標經緯度小框：滑鼠在地圖上移動時，右下角顯示目前位置（度 + 分，分取兩位小數，海圖慣用寫法）
+ * ＋ 所在 4′ 方格的 2′ 子格名（例 BN096-1，見 wargame/grid/gridRef.ts；涵蓋範圍外不顯示）。
  *
  * 做成 Mapbox IControl 掛在 bottom-right —— 跟著 attribution 的位置走，
  * 桌面版控制台開 / 關（styles.css 調整 ctrl-bottom-right 的 bottom）都不用另外算偏移。
@@ -7,6 +8,7 @@
  * 觸控裝置沒有游標 → 點一下顯示該點座標。
  */
 import type { IControl, Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
+import { gridRefOf } from "../wargame/grid/gridRef";
 
 /** 22.695 → 22°41.70′N（分兩位小數 ≈ 18 m） */
 export function formatDegMin(value: number, axis: "lat" | "lng"): string {
@@ -25,7 +27,8 @@ export class CursorCoordControl implements IControl {
   private readonly onMove = (e: MapMouseEvent) => {
     if (!this.el) return;
     const { lng, lat } = e.lngLat.wrap();
-    this.el.textContent = `${formatDegMin(lat, "lat")}  ${formatDegMin(lng, "lng")}`;
+    const grid = gridRefOf(lng, lat);   // 4′ 方格 + 2′ 子格（範圍外空白）
+    this.el.textContent = `${formatDegMin(lat, "lat")}  ${formatDegMin(lng, "lng")}${grid ? `  ·  ${grid}` : ""}`;
     this.el.style.display = "block";
   };
 

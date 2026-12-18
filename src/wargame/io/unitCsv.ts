@@ -28,6 +28,7 @@ import { WEAPONS, specOf } from "../catalog/weapons";
 import { isKindAllowed, kindLabel } from "../catalog/sideCatalog";
 import { formatDms, parseCoordinate, parseLngLatLine } from "../search/dms";
 import { csvCell, unguardCsvText } from "./csvCell";
+import { gridRefOf } from "../grid/gridRef";
 
 export interface CsvSideRef { id: SideId; displayName: string }
 
@@ -532,7 +533,8 @@ export function parseUnitCsv(text: string, ctx: CsvParseContext): CsvParseResult
 // ─────────────── 匯出 ───────────────
 
 
-export const CSV_HEADER = ["單位", "陣營", "類型", "緯度", "經度", "代碼", "型號", "彈藥", "後勤", "說明"];
+/** 「方格」放最後：匯入依表頭對欄、不認得的欄（方格）略過；刪掉表頭的舊式位置對欄也不受影響 */
+export const CSV_HEADER = ["單位", "陣營", "類型", "緯度", "經度", "代碼", "型號", "彈藥", "後勤", "說明", "方格"];
 
 export function formatUnitCsv(
   units: readonly Unit[],
@@ -547,10 +549,11 @@ export function formatUnitCsv(
       u.callsign, sideName.get(u.sideId) ?? u.sideId, UNIT_CATALOG[u.kind].displayName,
       formatDms(u.position.lat, "lat"), formatDms(u.position.lng, "lng"), u.kind, modelLabel(u),
       formatAmmoCell(u), formatLogisticsCell(u), u.displayName && u.displayName !== kindLabel(u.sideId, u.kind) ? u.displayName : "",
+      gridRefOf(u.position.lng, u.position.lat),
     ].map(csvCell).join(","));
   }
   for (const b of roadblocks) {
-    lines.push([b.label, "", ROADBLOCK_NAME, formatDms(b.lat, "lat"), formatDms(b.lng, "lng"), ROADBLOCK_CODE, "", "", "", ""].map(csvCell).join(","));
+    lines.push([b.label, "", ROADBLOCK_NAME, formatDms(b.lat, "lat"), formatDms(b.lng, "lng"), ROADBLOCK_CODE, "", "", "", "", gridRefOf(b.lng, b.lat)].map(csvCell).join(","));
   }
   return "﻿" + lines.join("\r\n") + "\r\n";
 }

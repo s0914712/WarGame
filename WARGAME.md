@@ -607,3 +607,12 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 完整存檔 `wargame-T03-umpire-full.json` | 同狀態檔但 `forSide: null`（不過濾），統裁自己備份 / 換電腦續推 |
 
 統裁套用計畫卡（`applyPlanCard`）：只收卡片陣營 + 盟軍（`controlledSides`：不敵對且有共同敵人，如國軍 + 美軍）的單位指令，其他陣營 / 陣亡單位拒收；早於統裁當下的指令改成立即執行、排程到未來的保留；特戰爆破阻絕扣該單位 `demoCharges`、Plan Mode 放的阻絕列警告；新增單位先加入再套指令（只收卡片陣營 + 盟軍、同 id 重複匯入略過、id 被別的單位佔用拒收），列警告請統裁確認；回合 / `stateId` / 場景不符只警告。屬性 / 彈藥沙盒調整不進計畫卡。時鐘鎖定：`wargameClock.setLocked`（`resume()` no-op，HUD 播放鍵變鎖頭）；回合長度用 `wargameClock.setStopAt` 在時鐘內夾住（高倍速單幀可跳數分鐘，事後檢查會超時），回合結束先把引擎推進到時鐘時間再匯出狀態檔；回合制雙方陣營 AI 迴圈不代打。狀態在 `src/wargame/turn/turnStore.ts`，面板 `components/wargame/TurnPanel.tsx`。檔案沒有加密 —— 玩家不該手動打開統裁的完整存檔。
+
+### 8.14 4′ 方格座標（中心點取整分）+ 2′ 子格
+
+- **格制**：4′ × 4′ 格，中心落在每 4′ 整分（中心經度 = 117°20′ + (c−1)×4′、中心緯度 = 29°00′ − (r−1)×4′）；欄 AA–DH（86，由西向東）× 列 001–121（由北向南）= 10,406 格，涵蓋 117°18′–123°02′E、20°58′–29°02′N。格名例：`BN096`；中心 22°00′N 120°00′E 那格 = `BO106`。
+- **2′ 子格**：母格名 + 象限（以母格中心切田字）`-1` 西北、`-2` 東北、`-3` 西南、`-4` 東南，例 `BN096-1`（中心 = 母格中心 ± 1′）。格線上（中心 ± 2′）或母格中心線上的點歸東 / 南。
+- **純函式**：`src/wargame/grid/gridRef.ts`（`lngLatToGrid` / `gridRefOf` / `colLetters` …）。
+- **右下角游標座標**（`src/map/cursorCoordControl.ts`）後面附所在子格名；涵蓋範圍外不顯示。
+- **地圖方格線**：地圖選單（底圖下拉那一塊，兵推頂部列 / 行動版設定 / 搜索規劃器共用 `MapStyleSwitcher`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–8.5 每 5 格一線；≥ 8.5 每格 4′ 線、≥ 9.5 每格標格名；≥ 11.5 加 2′ 子格虛線、≥ 12.5 標 -1..-4。開關存 localStorage（`wargame.gridOverlay.v1`，`src/wargame/grid/gridOverlayStore.ts`）。
+- **CSV**：單位 CSV（`unitCsv.ts`）與行程表 CSV（`scheduleCsv.ts`）最後一欄「方格」= 2′ 子格名（只匯出；匯入依表頭對欄，方格欄略過）。
