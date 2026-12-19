@@ -170,7 +170,7 @@
 | 檔 | 用途 |
 |---|---|
 | `wargameSymbolLayer.ts` | NATO 符號 + callsign 標籤 + FoW 過濾 |
-| `wargameRangeRings.ts` | 選中單位 射程圈（紅）/ 偵測圈（黃） |
+| `wargameRangeRings.ts` | 選中單位 射程圈（紅）/ 偵測圈（黃）+ 右鍵常駐火力 / 偵蒐範圍圈（`rangeRingStore`） |
 | `wargameRouteLayer.ts` | current 航線（淡藍虛線）+ pending（亮橘） |
 | `wargameCombatLayer.ts` | 飛彈光點 + 拖尾 + 爆炸環（hit 黃 / miss 灰） |
 | `wargameRadarLayer.ts` | 雷達常駐偵測圈（青虛線）+ 資料鏈（黃虛線） |
@@ -493,6 +493,12 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」、刪除單位（單機才有，確認後刪、Ctrl+Z 復原）。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
 控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）；控制台「刪除」鈕在一般推演也有（單機：己方單位；FoW 關或 Plan Mode：任何單位）。
 **Plan Mode 入口**：頂部列「Plan」鈕（開 / 關，多人隱藏）或 ☰ 選單；面板「退出」後再按一次即可打開。
+
+**火力範圍 / 偵蒐範圍圈**（右鍵選單「顯示火力範圍」「顯示偵蒐範圍」，`src/wargame/editor/rangeRingStore.ts` + `src/map/wargameRangeRings.ts` 的 `wargame-unit-rings-src`）：
+- 常駐圈，與「選中單位」的射程 / 偵測圈分開；可同時開很多個單位，再點一次或「隱藏所有範圍圈」關閉；換場景清空。新增的單位一樣可用。
+- 火力圈（紅實線）：彈艙裡每種射程不同的攻擊 / 防空武器各一圈（同射程合併標名，`fireRings()`），沒有彈艙退回 `core.rangeKm`。
+- 偵蒐圈（黃虛線）：`core.detectionRangeKm`，雷達關機時標註；沒有自身感測器的單位（如飛彈車）選項反灰「無自身感測器（靠資料鏈）」。
+- 圈頂標籤「呼號 火力 150 km · 武器名」隨中英切換。
 
 **地圖點擊防穿透**（`src/map/mapClickGuard.ts`）：同一次點擊依序送給所有 `map.on("click")`，搜索區繪製 / 繪圖工具先註冊。雙擊完成搜索區時，第二下點擊在工具內結束繪製後，兵推 handler 會以為沒人在用 → Plan Mode 下誤放一個單位。工具處理過的點擊以 `consumeMapClick(e)` 標記，`WargameApp` / `SearchPlannerApp` 的 handler 開頭先查 `isMapClickConsumed(e)`。
 
