@@ -148,7 +148,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           <Package size={15} />{!iconOnly && (lang === "en" ? " Logistics" : " 後勤")}
         </BarButton>
         <BarButton accent="#ef4444" active={fireOpen} testId="topbar-fire"
-          title={lang === "en" ? "Fire plan — weapon–target pairing by asset priority; approve to draw engagement lines" : "火力：武器—目標配對（依資產優序自動排定，可下拉切換，核准後畫出接戰線）"}
+          title={lang === "en" ? "Fires — targeting cycle (guidance → JTL/NSL/RTL → capabilities → weaponeering/CDE/decision → HPTL/TSS/AGM → BDA) and weapon–target pairing" : "火力：火協流程（目標作業循環：指導 → JTL/NSL/RTL → 能力分析 → Weaponeering/CDE/決心 → HPTL/TSS/AGM → BDA）與武器—目標配對"}
           onClick={() => firePlanStore.toggle()}>
           <Target size={15} />{!iconOnly && (lang === "en" ? " Fire" : " 火力")}
         </BarButton>

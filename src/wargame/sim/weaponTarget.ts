@@ -87,6 +87,8 @@ export interface WtaOptions {
   pkGoal?: number;
   /** 每個目標最多幾個射手（預設 3） */
   maxPerTarget?: number;
+  /** 個別目標的射手上限（火協：第四階段算出的所需彈數）；沒列的用 maxPerTarget */
+  maxFor?: Record<UnitId, number>;
 }
 
 const MIN_ENGAGE_RANK = detectionRank(MIN_ENGAGE_STATE);
@@ -249,7 +251,8 @@ export function autoAssign(ctx: WtaContext, opts: WtaOptions = {}): WtaAssignmen
     for (const t of ranked) {
       if (free.size === 0) break;
       const pks = perTarget.get(t.id);
-      if (!pks || pks.length >= maxPer || cumulativePk(pks) >= pkGoal) continue;
+      const cap = opts.maxFor?.[t.id];
+      if (!pks || pks.length >= (cap ?? maxPer) || (cap === undefined && cumulativePk(pks) >= pkGoal)) continue;
       const o = pick(t);
       if (o && o.inRange) { take(o); changed = true; }
     }

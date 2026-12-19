@@ -5,6 +5,10 @@
  *   - 核准（Approve）→ 對每一對下 engage 指令，地圖出現接戰線（map/wargameFireLayer.ts）
  *   - 撤銷接戰：解除已核准射手的鎖定，回到自動交戰
  * 全部在瀏覽器內計算，不需網路（離線單檔版可用）。戰爭迷霧 + 觀點陣營時只能排己方。
+ *
+ * 「火協流程」分頁（TargetingCycleView）：聯合目標作業循環六階段（指導 → JTL/NSL/RTL → 能力分析 →
+ * Weaponeering/CDE/核准 → HPTL/TSS/AGM/動態目標 → BDA）。火協管制開啟時，本頁只排核准目標
+ * （targeting/targetingCycle.ts applyTargeting：HPTL 優序、每目標射手數 = 所需彈數）。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Crosshair, Plus, RotateCcw, Trash2, X, Check, Ban, SlidersHorizontal } from "lucide-react";
@@ -22,6 +26,10 @@ import {
   type WtaAssignment, type WtaContext,
 } from "../../wargame/sim/weaponTarget";
 import { MAX_PRIORITY, TARGET_CATEGORIES, TARGET_PRIORITY_PRESETS, weightOf } from "../../wargame/sim/targetPriority";
+import { targetingStore } from "../../wargame/editor/targetingStore";
+import { applyTargeting } from "../../wargame/targeting/targetingCycle";
+import { TargetingCycleView } from "./TargetingCycleView";
+import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 
 const ACCENT = "#f97316";
 
@@ -74,11 +82,23 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   const fog = useSyncExternalStore(scenarioStore.subscribe, () => scenarioStore.isFogOfWar());
   useSyncExternalStore(firePlanStore.subscribe, firePlanStore.getVersion, firePlanStore.getVersion);
   useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
+  const tv = useSyncExternalStore(targetingStore.subscribe, targetingStore.getVersion, targetingStore.getVersion);
+  // 點地圖選位置（NSL / 手動目標…）時面板變淡、讓滑鼠穿透，地圖才點得到
+  const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel, unitMenuStore.pickLabel);
+  const tab = targetingStore.getTab();
   const locked = !!pov && fog;
   const [picked, setPicked] = useState<SideId>(defaultSide);
   const sideId = locked ? pov! : picked;
   const st = useThrottledState(1000);
-  const ctx = useMemo(() => buildWtaContext(st, sideId), [st, sideId]);
+  const rawCtx = useMemo(() => buildWtaContext(st, sideId), [st, sideId]);
+  useEffect(() => { targetingStore.setActiveSide(sideId); }, [sideId]);
+  // 火協管制：只排核准目標（HPTL 優序、每目標射手數 = 所需彈數）
+  const cycle = targetingStore.get(sideId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const applied = useMemo(() => (cycle.enforce ? applyTargeting(st, rawCtx, cycle) : null), [st, rawCtx, tv, sideId]);
+  const ctx = applied?.ctx ?? rawCtx;
+  const maxFor = applied?.maxFor;
+  const tnOf = new Map(cycle.jtl.filter((e) => e.unitId).map((e) => [e.unitId!, e.tn]));
   const settings = firePlanStore.getSettings();
   const draft = firePlanStore.getDraft(sideId);
   const canControl = netStore.canControlSide(sideId);
@@ -92,21 +112,27 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   };
 
   // 自動排定：第一次打開 / 草稿未被手動改過且情勢（目標、射手、優序）變了
-  const sig = contextSig(ctx);
+  const sig = `${contextSig(ctx)}|${maxFor ? JSON.stringify(maxFor) : ""}`;
   useEffect(() => {
     const cur = firePlanStore.getDraft(sideId);
     if (cur === undefined || (autoDraft[sideId] !== undefined && autoDraft[sideId] !== sig)) {
       autoDraft[sideId] = sig;
-      firePlanStore.setDraft(sideId, autoAssign(ctx, firePlanStore.getSettings()));
+      firePlanStore.setDraft(sideId, autoAssign(ctx, { ...firePlanStore.getSettings(), maxFor }));
     }
-  }, [sig, sideId, ctx]);
+  }, [sig, sideId, ctx, maxFor]);
 
   const rows = draft ?? [];
   const setRows = (next: WtaAssignment[]) => { delete autoDraft[sideId]; firePlanStore.setDraft(sideId, next); };
   const rerun = (s = settings) => {
     autoDraft[sideId] = sig;
-    firePlanStore.setDraft(sideId, autoAssign(ctx, s));
+    firePlanStore.setDraft(sideId, autoAssign(ctx, { ...s, maxFor }));
   };
+  const goWta = () => { targetingStore.setTab("wta"); rerun(); };
+  const tabBtn = (active: boolean): React.CSSProperties => ({
+    padding: "4px 11px", fontSize: 13, borderRadius: 6, cursor: "pointer", fontFamily: "inherit", fontWeight: active ? 700 : 500,
+    border: active ? `1px solid ${ACCENT}` : "1px solid rgba(148,163,184,0.3)",
+    background: active ? "rgba(249,115,22,0.22)" : "transparent", color: active ? "#fed7aa" : "#cbd5e1",
+  });
 
   const targetById = new Map(ctx.targets.map((t) => [t.id, t]));
   const shooterById = new Map(ctx.shooters.map((s) => [s.id, s]));
@@ -151,6 +177,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   const approve = () => {
     if (approvable.length === 0) return;
     const { ok, failed } = firePlanStore.approve(sideId, approvable);
+    if (ok > 0 && cycle.jtl.length > 0) targetingStore.log(sideId, `兵力指派：核准開火 ${ok} 筆`, `Force assignment: ${ok} engage orders approved`);
     say(failed > 0
       ? L(`已下達 ${ok} 筆接戰命令，${failed} 筆失敗（無指揮權）`, `${ok} engage orders issued, ${failed} failed (no command authority)`)
       : L(`已下達 ${ok} 筆接戰命令 —— 地圖上的橘線為接戰線`, `${ok} engage orders issued — orange lines on the map are the engagements`));
@@ -197,12 +224,18 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
       display: "flex", flexDirection: "column", boxSizing: "border-box",
       borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: `1px solid ${ACCENT}88`,
       boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
+      ...(picking ? { opacity: 0.22, pointerEvents: "none" as const } : {}),
     }}>
       {/* 標題列 */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 4px", flexWrap: "wrap" }}>
         <Crosshair size={17} color={ACCENT} />
-        <span style={{ fontSize: 17, fontWeight: 700 }}>{L("火力分配", "Fire plan")}</span>
-        <span style={{ fontSize: 12, color: "#94a3b8" }}>{L("武器—目標配對", "Weapon–target pairing")}</span>
+        <span style={{ fontSize: 17, fontWeight: 700 }}>{L("火力", "Fires")}</span>
+        <span role="tablist" style={{ display: "inline-flex", gap: 4 }}>
+          <button type="button" role="tab" aria-selected={tab === "cycle"} className="wg-btn" data-testid="fire-tab-cycle" style={tabBtn(tab === "cycle")}
+            onClick={() => targetingStore.setTab("cycle")}>{isMobile ? L("火協流程", "Targeting") : L("火協流程（目標作業循環）", "Targeting cycle")}</button>
+          <button type="button" role="tab" aria-selected={tab === "wta"} className="wg-btn" data-testid="fire-tab-wta" style={tabBtn(tab === "wta")}
+            onClick={() => targetingStore.setTab("wta")}>{isMobile ? L("火力分配", "Fire plan") : L("火力分配（武器—目標配對）", "Fire plan (weapon–target)")}</button>
+        </span>
         {locked || sides.length <= 1
           ? <span style={{ fontSize: 13, color: "#94a3b8" }}>{sideLabel}</span>
           : (
@@ -216,6 +249,28 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
         </button>
       </div>
 
+      {tab === "cycle" && (
+        <>
+          <div style={{ overflow: "auto", flex: 1, minHeight: 80 }}>
+            <TargetingCycleView st={st} sideId={sideId} ctx={rawCtx} en={en} canControl={canControl} isMobile={isMobile} say={say} goWta={goWta} />
+          </div>
+          {flash && (
+            <div style={{ padding: "6px 12px 8px", borderTop: "1px solid rgba(148,163,184,0.15)" }}>
+              <span data-testid="fire-flash" style={{ fontSize: 12.5, color: "#fdba74" }}>{flash}</span>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "wta" && <>
+      {cycle.enforce && (
+        <div data-testid="fire-enforce" style={{ margin: "2px 12px 6px", padding: "5px 9px", borderRadius: 6, background: "rgba(249,115,22,0.12)", border: "1px solid rgba(249,115,22,0.4)", fontSize: 12.5, color: "#fed7aa", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span>{L(`火協管制中：只排指揮官核准、CDE 未侵入禁打、RTL 已解除的 ${ctx.targets.length} 個目標；依 HPTL 優序，每目標射手數 = 所需彈數。`,
+            `Fires control on: only the ${ctx.targets.length} commander-approved targets (no NSL breach, RTL cleared), in HPTL order, shooters per target = rounds required.`)}</span>
+          <button type="button" className="wg-btn" style={{ ...btn(), padding: "1px 8px", fontSize: 12 }}
+            onClick={() => { targetingStore.setTab("cycle"); targetingStore.setViewPhase(4); }}>{L("第四階段決心", "Phase 4 decisions")}</button>
+        </div>
+      )}
       {/* 優序 + 設定 */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "2px 12px 8px", flexWrap: "wrap", fontSize: 13, color: "#cbd5e1" }}>
         <span data-testid="fire-priority">
@@ -257,6 +312,8 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
           <div data-testid="fire-empty" style={{ padding: "18px 4px", color: "#94a3b8", fontSize: 14, lineHeight: 1.6 }}>
             {ctx.shooters.length === 0
               ? L("本方沒有可射擊的單位（無攻擊武器或彈藥耗盡）。", "No friendly unit can shoot (no attack weapons or out of ammo).")
+              : cycle.enforce && rawCtx.targets.length > 0
+              ? L("火協管制中：尚無可交付的核准目標 —— 請至「火協流程」第二階段提名 JTL、第四階段由指揮官核准。", "Fires control on: no released targets yet — nominate to the JTL (phase 2) and approve in phase 4 of the targeting cycle.")
               : L("尚無可接戰目標：敵方單位需先被偵測並分類（≥ 已分類）且已定位，才能排入火力分配。", "No engageable targets yet: enemy units must be detected, classified and located before they can be paired.")}
             {ctx.unresolvedContacts > 0 && (
               <div style={{ marginTop: 4 }}>{L(`另有 ${ctx.unresolvedContacts} 個接觸尚未分類 / 定位。`, `${ctx.unresolvedContacts} more contacts are not yet classified / located.`)}</div>
@@ -314,7 +371,10 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
                           </option>;
                         })}
                       </select>
-                      {t && <div style={{ fontSize: 11, color: "#64748b", marginTop: 1 }}>{en ? CAT_TEXT[t.category].en : CAT_TEXT[t.category].zh}</div>}
+                      {t && <div style={{ fontSize: 11, color: "#64748b", marginTop: 1 }}>
+                        {tnOf.has(r.targetId) && <b style={{ color: "#fca5a5", marginRight: 4 }}>{tnOf.get(r.targetId)}</b>}
+                        {en ? CAT_TEXT[t.category].en : CAT_TEXT[t.category].zh}
+                      </div>}
                     </td>
                     <td style={td}>
                       <select value={r.shooterId} style={sel} data-testid="fire-shooter-select" onChange={(e) => changeShooter(i, e.target.value)} onFocus={hoverOn}>
@@ -387,6 +447,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
           <Check size={15} /> {L(`核准開火（${approvable.length}）`, `Approve (${approvable.length})`)}
         </button>
       </div>
+      </>}
     </div>
   );
 }

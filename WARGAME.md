@@ -176,6 +176,7 @@
 | `wargameRadarLayer.ts` | 雷達常駐偵測圈（青虛線）+ 資料鏈（黃虛線） |
 | `wargameSearchLayer.ts` | 搜索區框 + 掃掠帶 + 各架搜索航線（分色）+ 面積/時間/POD 標籤 |
 | `cursorCoordControl.ts` | 右下角游標經緯度（度 + 分兩位小數，IControl 掛 bottom-right，兵推 / 搜索規劃共用；觸控裝置點一下顯示） |
+| `wargameTargetingLayer.ts` | 火協：JTL 目標編號圈（HPT / RTL / 失去接觸）+ NSL 禁打保護圈（§8.15） |
 
 ### `src/components/` — UI（兵棋部分）
 | 檔 | 用途 |
@@ -617,3 +618,21 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **右下角游標座標**（`src/map/cursorCoordControl.ts`）後面附所在子格名；涵蓋範圍外不顯示。
 - **地圖方格線**：地圖選單（底圖下拉那一塊，兵推頂部列 / 行動版設定 / 搜索規劃器共用 `MapStyleSwitcher`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–9 每 5 格（15′）一線；≥ 9 每格 3′ 線、≥ 10 每格標格名；≥ 12 加 1′ 子格虛線、≥ 13 標九宮格碼。開關存 localStorage（`wargame.gridOverlay.v1`，`src/wargame/grid/gridOverlayStore.ts`）。
 - **CSV**：單位 CSV（`unitCsv.ts`）與行程表 CSV（`scheduleCsv.ts`）最後一欄「方格」= 1′ 子格名（只匯出；匯入依表頭對欄，方格欄略過）。
+
+### 8.15 火協（火力協調）— 聯合目標作業循環（Fire 面板「火協流程」分頁）
+
+頂部「火力」面板分兩頁：**火協流程（目標作業循環）**／**火力分配（武器—目標配對，§8.10）**。火協頁左邊是可點的六階段循環圖（完成 = 綠、目前 = 橘、檢視中 = 黃框，節點上有 JTL / 核准 / 摧毀等計數），右邊是該階段的工作表單；小組依序點進去就能走完整個火協流程。全部在瀏覽器內計算、存 localStorage —— 離線單檔版可用。
+
+| 階段 | 工作表單 | 與兵棋整合 |
+|---|---|---|
+| 1 指揮官目標與目標作業指導 | 作戰任務 / 指揮官企圖 / 所望終態 / 目標作業指導 / ROE；EFST 表（任務 / 目的 / 方法 / 效果）；「帶入反登陸範例」 | 連到資產頁攻擊優序 |
+| 2 目標發展與優先排序 | **JTL**（TN T-001…、類型、方格 + 經緯度、情資狀態 追蹤中 / 失去接觸 N 分 / 已摧毀、HVT、HPT 優序、RTL）；**NSL**（點地圖、保護半徑、理由）；**RTL**（限制事項、上級核准解除）；距 NSL 5 km 內建議列入 RTL；JTL 匯出 CSV | 「帶入偵獲目標」= 已分類、已定位的敵方接觸（同火力分配標準，誘餌依冒充種類）；手動目標點地圖 |
+| 3 能力分析 | 目標—手段可行性（可攻擊 / 射程內射手、最佳手段、能力缺口）；己方火力單位（武器彈數、最大射程、射程內 JTL / HPT）；分析備註 | 用 `buildWtaContext` 的實際射程 / 彈藥 |
+| 4 指揮官決心與兵力指派 | **Weaponeering**：所望效果（擾亂 30% / 癱瘓 60% / 摧毀 100% 損傷）→ 需命中數 = ⌈損傷 / 每發傷害⌉、所需彈數 = 二項分布達「預期達成機率」的最少發射數（單發命中率 ×（1 − 預估攔截率））；**CDE**：到最近 NSL 的淨距（扣武器附帶效應半徑）≥ 5 km 低 / 1–5 km 中 / < 1 km 高（特別核准）/ 侵入 = 不得攻擊；TSS 時效檢核；核准 / 暫緩 / 否決 | **火協管制**勾選 → 火力分配只排「核准、CDE < 4、RTL 已解除、未摧毀」目標，依 HPTL 優序（表上 P 值 = HPTL 第 1 名 5、第 2 名 4…），每目標射手上限 = 所需彈數（`autoAssign` 的 `maxFor`；首波齊射，射手鎖定後仍會持續射擊至目標摧毀）；點地圖選 NSL / 手動目標時面板變淡讓滑鼠穿透 |
+| 5 任務規劃與兵力執行 | **HPTL**（目標類型優序、具體目標、↑↓）；**TSS**（時效分 / 精度 / 部隊大小、符合數）；**AGM**（時機 I 立即 / A 獲得即攻 / P 計畫、手段、效果、備考）；**動態目標 F2T2EA** 表 | 「由攻擊優序帶入」/「套用至攻擊優序」（HPTL 第 1–2 名 5 分…未列 1 分，自動交戰也照此）；「立即接戰」= 提名 + 核准 + 依所需彈數派射程內空閒射手下 engage（時機 I 可轉用正在打較低優序目標的射手）；限打未解除 / 侵入 NSL 不給按 |
+| 6 評估 | 統計（核准 / 接戰 / 摧毀 / HPT 效果達成 / 發射命中 MEA）；**BDA** 表（射擊 / 命中 / 命中率 / 摧毀 · 受損剩 N% · 命中程度不明）；EFST 達成；作戰評估 CA；「再攻擊」→ 送回第四階段；「開始下一循環」 | 射擊 / 命中 / 擊毀取自 `eventsAll`；損傷百分比要有 BDA 感測器（特戰 / 無人機 / 警戒無人艇）看著才知道 |
+
+- **純函式**：`src/wargame/targeting/targetingCycle.ts`（資料型別、`weaponeer` / `binomAtLeast` / `cdeAt` / `applyTargeting` / `bdaOf` / `shotStats` / HPTL ↔ 攻擊優序）。
+- **狀態 / 存檔**：`src/wargame/editor/targetingStore.ts` —— 每「場景 × 陣營」一份，localStorage `wargame.targeting.v1`；追蹤中目標每 ~2 秒更新最後已知位置（面板關著也更新，TSS 時效才準）。左欄「匯出 / 匯入作業包」= JSON（`kind: "wargame-targeting"`），給小組成員交換；作業紀錄記下每個決心 / 核准 / 再攻擊（sim 時間）。
+- **地圖**：`src/map/wargameTargetingLayer.ts` —— NSL 綠色保護圈、JTL 編號圈（HPT 紅、一般黃、限打紫、失去接觸灰 + `?`、已核准粗框）；「地圖顯示 JTL / NSL」勾選（預設開）。觀點陣營看自己的；全局觀察看火力面板目前的陣營。
+- **UI**：`src/components/wargame/TargetingCycleView.tsx`（循環圖 + 六階段表單，中英雙語）；`FirePanel.tsx` 加分頁、火協管制橫幅，配對表目標欄顯示 TN。

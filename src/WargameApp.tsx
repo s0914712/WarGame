@@ -28,6 +28,7 @@ import { PlayerRosterHUD } from "./components/PlayerRosterHUD";
 import { uiStore } from "./wargame/uiStore";
 import { attachWargameCombatLayer } from "./map/wargameCombatLayer";
 import { attachWargameFireLayer } from "./map/wargameFireLayer";
+import { attachWargameTargetingLayer } from "./map/wargameTargetingLayer";
 import { isMapClickConsumed } from "./map/mapClickGuard";
 import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
@@ -281,6 +282,7 @@ export default function WargameApp() {
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）
       attachWargameBearingLayer(map),
+      attachWargameTargetingLayer(map),   // 火協：JTL 目標編號 / NSL 禁打保護圈
       attachWargameFireLayer(map),   // 火力分配：已核准的接戰線（射手 → 目標）
       attachWargameCombatLayer(map),
       attachWargameCommandPingLayer(map),   // 右鍵 / 指令卡下令 → 攻擊準星 / 移動標記
