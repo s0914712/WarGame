@@ -531,14 +531,17 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 扇形 | 點圓心 → 點起始方位（同時決定半徑）→ 順時針轉到結束方位再點；或面板輸入圓心（度分秒 / 十進位）、半徑（跟尺規海里 / 公里）、**內半徑（可空白）**、起訖真方位。存成 `pts = [圓心, 起始方位圓周點, 結束方位點]`，起訖相同 = 整圓；有 `innerKm` = 環形扇區（射界：最小 ~ 最大射程）。標籤：半徑（內–外）· 起→訖方位（張角）· 面積 |
 | 弧線 | `kind: "arc"`：同扇形的三點參數，只畫弧（不含半徑邊）；標籤附弧長；可地圖點或面板輸入 |
 | 點 | `kind: "point"`：點一下放標記點；虛線模式 = 空心標記 |
+| 文字 | `kind: "text"`（純文字標註）：面板先輸入內容（可多行）再點地圖放置，可連續放；內容存在 `name`，字級 `size`（11 / 14 / 18 / 24 / 32 px）；CSV 類型「文字」（名稱欄 = 內容） |
+| 圖形內文字 | 任何圖形可加 `text`（多行）→ 顯示在幾何中心（圓 = 圓心、矩形 / 多邊形 = 中心、扇形 = 張角中線、線 = 中段、點 = 標記下方），字級同上；與「名稱」標籤（圖形上緣）分開 |
+| 點選圖形 | 圖層頁 / 繪圖面板開著且沒選工具時，點地圖上的圖形（線 / 文字 / 標記優先於大面積填色）或清單列 = 選取（白色光暈；文字 = 桃紅光暈）→ 面板出現「選取的圖形」屬性編輯器：名稱、圖形內文字（文字圖形 = 內容）、類別、備註、顏色、實線 / 虛線、字級、扇形內半徑；**複製**（往東南偏移、同圖層、選取副本）、**刪除**。快捷鍵：Del 刪除、Ctrl/⌘+D 複製、Esc 取消選取；點空白取消選取。`drawStore.select / updateShape / duplicate` |
 | 命名 | 圖形列鉛筆（或雙擊）命名：有名稱時地圖標籤顯示名稱（+ 類別第二行），清空 = 顯示量測值 |
 | 自訂圖層 | 圖形歸屬圖層（`DrawShape.layer`）；可新增 / 改名（雙擊或鉛筆）/ 顯示隱藏 / 刪除（連同圖形）；新圖形畫進「作用中圖層」（若被隱藏會自動打開）；圖形列可移到其他圖層；「復原 / 清除」只作用在作用中圖層 |
 | 新增 ▾ | 空白圖層 / 匯入圖形檔 / 匯入潛在隱蔽地點 CSV / 下載圖形 CSV 範本 / 下載隱蔽地點 CSV 範本（`shapeCsvTemplate` / `hideSiteCsvTemplate`） |
 | 匯入圖形檔 | 依副檔名或內容判斷（`parseDrawFile`）：**GeoJSON**（點 → 點、點 + `radius`（m）/`radius_km`/`radius_nm` → 圓、線 → 線段、面 → 多邊形外環；`name`/`title` → 名稱）、**KML**（Placemark 的 Point / LineString / Polygon、`<name>`、LineStyle 顏色）、**CSV**（一列一個圖形：類型,名稱,顏色,座標,半徑(km),起始方位,結束方位,內半徑(km),線型,類別,備註；類型可中英文，省略時依欄位推斷；座標一欄以 ; 分隔多點，或緯度 / 經度兩欄，或方格名；半徑單位看表頭 km / nm / m）。CSV 編碼 UTF-8 或 Big5、分隔符自動判斷；無法解讀的列列出前 4 筆原因 |
 | 潛在隱蔽地點 | 「匯入潛在隱蔽地點 CSV」→ 新圖層（`DrawLayer.kind = "hide"`，徽章「隱蔽地點」），每個地點 = **橘色虛線外框 + 標籤名**（類別在第二行）。欄位：標籤,緯度,經度,半徑(m),類別,備註,方格,多邊形；位置優先序 多邊形 > 緯度/經度（或座標）> 3′ / 1′ 方格（`gridRefToLngLat`，例 CP098-6 = 子格中心）；半徑空白 = 500 m；沒有表頭時依序為「標籤, 緯度, 經度, 半徑(m), 類別」。圖層列「匯出隱蔽地點 CSV」（`formatHideSiteCsv`，與匯入互通，附方格欄） |
 | 匯出 | 每個圖層可匯出 GeoJSON（圓 / 扇形 / 矩形展開成多邊形、弧線為折線、點為 Point，`properties.wg` 另存原始參數與名稱 / 類別 / 虛線 / 內半徑 → 再匯入完整還原；`stroke` / `fill` 顏色給其他 GIS 用） |
-| 地圖圖層 | `wg-draw-fill` / `wg-draw-line`（實線）/ `wg-draw-dash`（虛線外框，`ls = 1`；line-dasharray 不吃資料驅動所以分層）/ `wg-draw-mark`（點）/ `wg-draw-pts`（草稿頂點）/ `wg-draw-label` |
-| 儲存 | localStorage `wg-draw-v2:<scenarioId>` = `{ layers, shapes, active }`（`DrawShape` 新增選填 `name` / `cat` / `note` / `dash` / `innerKm`，舊資料照讀）；舊版 `wg-draw-v1`（純圖形陣列）第一次讀取時自動搬進預設圖層 |
+| 地圖圖層 | `wg-draw-fill` / `wg-draw-sel`（選取光暈）/ `wg-draw-line`（實線）/ `wg-draw-dash`（虛線外框，`ls = 1`；line-dasharray 不吃資料驅動所以分層）/ `wg-draw-mark`（點）/ `wg-draw-pts`（草稿頂點）/ `wg-draw-label` / `wg-draw-text`（文字、圖形內文字；`size` 資料驅動）。features 帶 `sid` 供點選反查 |
+| 儲存 | localStorage `wg-draw-v2:<scenarioId>` = `{ layers, shapes, active }`（`DrawShape` 新增選填 `name` / `cat` / `note` / `dash` / `innerKm` / `text` / `size`，舊資料照讀；GeoJSON `properties.wg` 也帶 `text` / `size`）；舊版 `wg-draw-v1`（純圖形陣列）第一次讀取時自動搬進預設圖層 |
 | 語言 | 面板、匯入訊息、圖形清單與地圖標籤跟介面語言（`langStore`）切換；預設圖層名稱存空字串、顯示時依語言給名；CSV 範本依語言給中 / 英表頭（兩種表頭都能匯入） |
 
 ### 8.10 火力分配（武器—目標配對）+ 接戰線
@@ -631,6 +634,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **純函式**：`src/wargame/grid/gridRef.ts`（`lngLatToGrid` / `gridRefOf` / `colLetters` …）。
 - **右下角游標座標**（`src/map/cursorCoordControl.ts`）後面附所在子格名；涵蓋範圍外不顯示。
 - **地圖方格線**：地圖選單（底圖下拉那一塊，兵推頂部列 / 行動版設定 / 搜索規劃器共用 `MapStyleSwitcher`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–9 每 5 格（15′）一線；≥ 9 每格 3′ 線、≥ 10 每格標格名；≥ 12 加 1′ 子格虛線、≥ 13 標九宮格碼。開關存 localStorage（`wargame.gridOverlay.v1`，`src/wargame/grid/gridOverlayStore.ts`）。
+- **2′ 經緯網格線**（與方格座標無關、另一個勾選「2′ 經緯網格線」）：純經緯度格線，z ≥ 8.5 每 2′、7–8.5 每 10′、< 7 每 1°；畫面左緣標緯度、上緣標經度（度分），青色細線；`buildGraticule(view, zoom)`（`gridLayer.ts`，最多 400 條）、開關 localStorage `wargame.graticule2.v1`（`graticuleStore`）。
 - **CSV**：單位 CSV（`unitCsv.ts`）與行程表 CSV（`scheduleCsv.ts`）最後一欄「方格」= 1′ 子格名（只匯出；匯入依表頭對欄，方格欄略過）。
 
 ### 8.15 火協（火力協調）— 聯合目標作業循環（Fire 面板「火協流程」分頁）
@@ -650,3 +654,17 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **狀態 / 存檔**：`src/wargame/editor/targetingStore.ts` —— 每「場景 × 陣營」一份，localStorage `wargame.targeting.v1`；追蹤中目標每 ~2 秒更新最後已知位置（面板關著也更新，TSS 時效才準）。左欄「匯出 / 匯入作業包」= JSON（`kind: "wargame-targeting"`），給小組成員交換；作業紀錄記下每個決心 / 核准 / 再攻擊（sim 時間）。
 - **地圖**：`src/map/wargameTargetingLayer.ts` —— NSL 綠色保護圈、JTL 編號圈（HPT 紅、一般黃、限打紫、失去接觸灰 + `?`、已核准粗框）；「地圖顯示 JTL / NSL」勾選（預設開）。觀點陣營看自己的；全局觀察看火力面板目前的陣營。
 - **UI**：`src/components/wargame/TargetingCycleView.tsx`（循環圖 + 六階段表單，中英雙語）；`FirePanel.tsx` 加分頁、火協管制橫幅，配對表目標欄顯示 TN。
+
+### 8.16 陸軍：自走砲 / 步兵連 / 野戰醫療站（雙方）
+
+Plan Mode → 地面單位（雙方皆可放）：國軍 M109A7 自走砲 / 機步・步兵連 / 野戰醫院・救護站；解放軍 PLZ-05・PCL-181 自走砲 / 合成營步兵連 / 野戰醫療所。H 時分區場景北中南各配 1 砲兵連、2 步兵連、1 醫療站（藍）；平潭 / 廈門配砲兵、步兵、醫療（紅）。
+
+| kind | 性能 | 武器 / 特性 |
+|---|---|---|
+| `artillery` 自走砲 | 射程 30 km、30 km/h、HP 60、無自身偵蒐（靠其他單位情資） | `howitzer` 155 mm 榴彈砲 ×30（彈道、每發傷害 0.12、20 s 一發，可打地面 / 水面、`antiPersonnel` → 打得到步兵 / 特戰） |
+| `infantry` 步兵連 | 射程 4 km、12 km/h、偵蒐 8 km、HP 80、低可視 0.5、BDA 感測器 | `small_arms` 2 km（antiPersonnel）、`atgm` 反裝甲飛彈 4 km（可打登陸艇）、`manpads`；**只有 `antiPersonnel` 武器打得到步兵**（同特戰，`weaponCanHit`） |
+| `medical` 野戰醫療站 | 不接戰、25 km/h、HP 40 | `sim/medical.ts` `runMedical`：半徑 8 km 內同方受損地面單位每小時回 6 HP，一站同時最多 4 個（最重傷優先），每單位只由一站治療（不疊加）；不治療醫療站本身與固定設施（彈藥庫 / 後勤點 / 機場 / 雷達站） |
+
+- AI 角色：砲兵 = striker、步兵 = defender、醫療 = static；攻擊優序類別：砲兵 → 飛彈發射車類、步兵 → 地面部隊、醫療 → 基地後勤。
+- 軍隊符號（SIDC）：砲兵 `UCFHE`、步兵 `UCI`、醫療 `USM`。
+- 單位 CSV 類型別名：砲兵 / 自走砲 / 榴彈砲 / M109 / howitzer、步兵 / 機步 / 陸戰隊 / infantry、醫療 / 野戰醫院 / 救護站 / 衛勤 / medical。

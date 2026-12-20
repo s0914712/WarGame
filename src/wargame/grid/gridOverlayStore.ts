@@ -22,3 +22,20 @@ export const gridOverlayStore = {
   toggle(): void { this.set(!on); },
   subscribe(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; },
 };
+
+/**
+ * 2′ 經緯網格線開關（整 2 分一條經緯線 + 邊緣度分標籤；與 3′ 方格可同時開）。
+ */
+const KEY2 = "wargame.graticule2.v1";
+let on2 = (() => { try { return localStorage.getItem(KEY2) === "1"; } catch { return false; } })();
+const listeners2 = new Set<() => void>();
+export const graticuleStore = {
+  get: (): boolean => on2,
+  set(v: boolean): void {
+    if (on2 === v) return;
+    on2 = v;
+    try { localStorage.setItem(KEY2, v ? "1" : "0"); } catch { /* 只在本次生效 */ }
+    for (const cb of listeners2) cb();
+  },
+  subscribe(cb: () => void): () => void { listeners2.add(cb); return () => { listeners2.delete(cb); }; },
+};

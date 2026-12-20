@@ -125,7 +125,7 @@ export const SCHEMA_DOC = `# 兵棋 LLM 控制協定 v1
 - \`doNotEngage\`：**不得主動攻擊**這些類別（除非它正對本方發射飛彈的自衛情況）
 - \`byShooter\`：特定攻擊方類別的覆寫（例：防空對無人機另給分數），優先於陣營預設
 - 類別：amphibious 登陸 / air_defense 防空 / sensor 雷達 / base_logistics 基地後勤 /
-  surface_combatant 水面艦 / submarine 潛艦 / aircraft 戰機直升機 / uav 無人機 / missile_launcher 飛彈車 / ground_forces 地面部隊（特戰小組）
+  surface_combatant 水面艦 / submarine 潛艦 / aircraft 戰機直升機 / uav 無人機 / missile_launcher 飛彈車 / ground_forces 地面部隊（特戰小組 / 步兵）
 - 自動交戰（ROE weapons_free 等）也已依此優序選目標，你的 \`engage\` 命令應與之一致
 
 ## 分層防空（自動）

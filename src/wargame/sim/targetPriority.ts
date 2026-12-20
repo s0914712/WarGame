@@ -26,7 +26,7 @@ export type TargetCategory =
   | "aircraft"          // 戰機 / 直升機
   | "uav"               // 無人機
   | "missile_launcher"  // 飛彈車
-  | "ground_forces";    // 地面部隊（特戰小組）
+  | "ground_forces";    // 地面部隊（特戰小組 / 步兵）
 
 export const TARGET_CATEGORIES: TargetCategory[] = [
   "amphibious", "air_defense", "sensor", "base_logistics",
@@ -67,6 +67,9 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   minelayer: "surface_combatant",
   minesweeper: "surface_combatant",
   radar_decoy: "sensor",
+  artillery: "missile_launcher",
+  infantry: "ground_forces",
+  medical: "base_logistics",
 };
 
 /** 各類別包含的單位種類（UI 說明用） */

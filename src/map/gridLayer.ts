@@ -12,7 +12,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import {
   GRID_BOUNDS, GRID_COLS, GRID_LAT0_MIN, GRID_LNG0_MIN, GRID_ROWS, GRID_STEP_MIN, GRID_SUB_MIN, cellName,
 } from "../wargame/grid/gridRef";
-import { gridOverlayStore } from "../wargame/grid/gridOverlayStore";
+import { gridOverlayStore, graticuleStore } from "../wargame/grid/gridOverlayStore";
 
 const SRC = "wg-grid-src";
 const LAYER_LINE = "wg-grid-line";
@@ -96,7 +96,79 @@ export function buildGrid(view: { west: number; east: number; south: number; nor
   return { type: "FeatureCollection", features: feats };
 }
 
+// ── 2′ 經緯網格（graticuleStore）──
+const SRC2 = "wg-grat-src";
+const G_LINE = "wg-grat-line";
+const G_LABEL = "wg-grat-label";
+
+/** 度分標籤：24°06′N / 120°34′E */
+function dm(min: number, axis: "lat" | "lng"): string {
+  const a = Math.abs(Math.round(min));
+  const h = axis === "lat" ? (min >= 0 ? "N" : "S") : (min >= 0 ? "E" : "W");
+  return `${Math.floor(a / 60)}°${String(a % 60).padStart(2, "0")}′${h}`;
+}
+
+/**
+ * 2′ 經緯網格：整 2 分一條線（z < 7：1°、7–8.5：10′、≥ 8.5：2′），畫面左緣標緯度、上緣標經度。
+ * 線數上限 400（極端寬螢幕 + 低縮放時改粗一級）。
+ */
+export function buildGraticule(view: { west: number; east: number; south: number; north: number }, zoom: number): GeoJSON.FeatureCollection {
+  const { west: w, east: e, south: s, north: n } = view;
+  let step = zoom < 7 ? 60 : zoom < 8.5 ? 10 : 2;
+  while (((e - w) * 60) / step + ((n - s) * 60) / step > 400) step *= step === 2 ? 5 : 6;
+  const feats: GeoJSON.Feature[] = [];
+  const padX = (e - w) * 0.004, padY = (n - s) * 0.006;
+  for (let m = Math.ceil((w * 60) / step) * step; m <= e * 60; m += step) {
+    const x = m / 60;
+    feats.push(line([x, n], [x, s], "g"));
+    feats.push(label(x, n - padY, dm(m, "lng"), "gx"));
+  }
+  for (let m = Math.ceil((s * 60) / step) * step; m <= n * 60; m += step) {
+    const y = m / 60;
+    feats.push(line([w, y], [e, y], "g"));
+    feats.push(label(w + padX, y, dm(m, "lat"), "gy"));
+  }
+  return { type: "FeatureCollection", features: feats };
+}
+
+function attachGraticule(map: MapboxMap): () => void {
+  for (const id of [G_LABEL, G_LINE]) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource(SRC2)) map.removeSource(SRC2);
+  map.addSource(SRC2, { type: "geojson", data: EMPTY });
+  map.addLayer({ id: G_LINE, type: "line", source: SRC2, filter: ["==", ["get", "kind"], "g"],
+    paint: { "line-color": "#67e8f9", "line-width": 0.8, "line-opacity": 0.45 } });
+  map.addLayer({ id: G_LABEL, type: "symbol", source: SRC2, filter: ["==", ["geometry-type"], "Point"],
+    layout: {
+      "text-field": ["get", "text"], "text-size": 11, "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+      "text-anchor": ["case", ["==", ["get", "kind"], "gx"], "top", "left"], "text-allow-overlap": false, "text-padding": 2,
+    },
+    paint: { "text-color": "#a5f3fc", "text-halo-color": "rgba(15,23,42,0.9)", "text-halo-width": 1.5 } });
+  let shown = "";
+  const update = () => {
+    const src = map.getSource(SRC2) as mapboxgl.GeoJSONSource | undefined;
+    if (!src) return;
+    if (!graticuleStore.get()) { if (shown) { src.setData(EMPTY); shown = ""; } return; }
+    const b = map.getBounds();
+    if (!b) return;
+    const z = map.getZoom();
+    const view = { west: b.getWest(), east: b.getEast(), south: b.getSouth(), north: b.getNorth() };
+    const key = `${view.west.toFixed(3)},${view.north.toFixed(3)},${z.toFixed(2)},${view.east.toFixed(3)}`;
+    if (key === shown) return;
+    src.setData(buildGraticule(view, z));
+    shown = key;
+  };
+  map.on("moveend", update);
+  const unsub = graticuleStore.subscribe(update);
+  update();
+  return () => {
+    map.off("moveend", update); unsub();
+    for (const id of [G_LABEL, G_LINE]) if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(SRC2)) map.removeSource(SRC2);
+  };
+}
+
 export function attachGridLayer(map: MapboxMap): () => void {
+  const detachGrat = attachGraticule(map);
   for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
   if (map.getSource(SRC)) map.removeSource(SRC);
   map.addSource(SRC, { type: "geojson", data: EMPTY });
@@ -146,6 +218,7 @@ export function attachGridLayer(map: MapboxMap): () => void {
   const unsub = gridOverlayStore.subscribe(update);
   update();
   return () => {
+    detachGrat();
     map.off("moveend", update);
     unsub();
     for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);

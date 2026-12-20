@@ -115,6 +115,13 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // 誘餌雷達 — 自己人看到的是 Ground Equipment, Sensor, Radar（敵方看到的是 spoofKind 的符號）
   radar_decoy: { dimension: "G", functionId: "ESR---" },
+
+  // 自走砲 — Ground Unit, Combat, Field Artillery, Self-propelled
+  artillery: { dimension: "G", functionId: "UCFHE-" },
+  // 步兵 — Ground Unit, Combat, Infantry
+  infantry: { dimension: "G", functionId: "UCI---" },
+  // 醫療 — Ground Unit, Combat Service Support, Medical
+  medical: { dimension: "G", functionId: "USM---" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -135,6 +142,7 @@ const ALL_KINDS: UnitKind[] = [
   "aew", "mpa", "bomber", "missile_boat", "mlrs",
   "frigate", "ammo_depot", "logistics_depot", "sof",
   "usv", "usv_recon", "usv_decoy", "usv_mine", "minelayer", "minesweeper", "radar_decoy",
+  "artillery", "infantry", "medical",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

@@ -60,6 +60,9 @@ export type UnitKind =
   | "usv_mine"         // 布雷無人艇：在登陸航道佈設水雷區（state.mines）
   | "minelayer"        // 布雷艦（閩江級快速布雷艇 / 918 型）：載雷多、分批佈設大型雷區
   | "minesweeper"      // 掃雷 / 獵雷艦（082II / 永靖級）：偵知並掃除雷區（catalog.mcm）
+  | "artillery"        // 自走砲 / 牽引砲（M109A7 / M109A2 / PLZ-05 / PCL-181）：155mm 管砲，近接火力支援
+  | "infantry"         // 步兵（機步營 / 合成營步兵連）：佔領守備、反裝甲、反登陸；只有 antiPersonnel 武器打得到
+  | "medical"          // 地面醫療單位（野戰醫院 / 救護站）：半徑內友軍地面單位緩慢回復 HP（sim/medical.ts）
   | "radar_decoy";     // 誘餌雷達：假雷達訊號源，吸引反輻射飛彈（spoofKind = mobile_radar）
 export type Domain = "land" | "air" | "sea" | "subsurface";
 

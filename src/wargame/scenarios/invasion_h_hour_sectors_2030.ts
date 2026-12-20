@@ -146,6 +146,31 @@ const BLUE_ADDED: Unit[] = [
 ];
 
 // ════════════════════════════════════════════════
+// 陸軍：砲兵 / 步兵 / 野戰醫療（雙方）
+// 國軍：三防區各 1 個 M109A7 砲兵連、2 個步兵連（灘岸守備）、1 個野戰醫療站；
+// 紅方：福建沿岸 PLZ-05 砲兵 2、合成營步兵連 2（平潭 / 廈門待命上船）、野戰醫療所 1（福清）。
+// ════════════════════════════════════════════════
+const ARMY_ADDED: Unit[] = [
+  mkUnit("BLUE-ART-N1", "blue", "artillery", "M109-N1", "M109A7 砲兵連 - 桃園", 121.15, 24.98),
+  mkUnit("BLUE-INF-N1", "blue", "infantry", "INF-N1", "機步連 - 桃園灘岸", 121.05, 24.93),
+  mkUnit("BLUE-INF-N2", "blue", "infantry", "INF-N2", "步兵連 - 新竹灘岸", 120.98, 24.80),
+  mkUnit("BLUE-MED-N1", "blue", "medical", "MED-N1", "野戰醫院 - 新竹", 121.015, 24.865),
+  mkUnit("BLUE-ART-C1", "blue", "artillery", "M109-C1", "M109A7 砲兵連 - 台中", 120.68, 24.15),
+  mkUnit("BLUE-INF-C1", "blue", "infantry", "INF-C1", "機步連 - 台中港", 120.58, 24.12),
+  mkUnit("BLUE-INF-C2", "blue", "infantry", "INF-C2", "步兵連 - 大甲溪口", 120.65, 24.20),
+  mkUnit("BLUE-MED-C1", "blue", "medical", "MED-C1", "救護站 - 台中", 120.62, 24.16),
+  mkUnit("BLUE-ART-S1", "blue", "artillery", "M109-S1", "M109A7 砲兵連 - 台南", 120.30, 22.95),
+  mkUnit("BLUE-INF-S1", "blue", "infantry", "INF-S1", "機步連 - 黃金海岸", 120.22, 23.05),
+  mkUnit("BLUE-INF-S2", "blue", "infantry", "INF-S2", "步兵連 - 安平", 120.25, 23.00),
+  mkUnit("BLUE-MED-S1", "blue", "medical", "MED-S1", "救護站 - 台南", 120.25, 23.03),
+  mkUnit("RED-ART-01", "red", "artillery", "PLZ05-01", "PLZ-05 砲兵營 - 平潭", 119.78, 25.52),
+  mkUnit("RED-ART-02", "red", "artillery", "PLZ05-02", "PLZ-05 砲兵營 - 廈門", 118.12, 24.52),
+  mkUnit("RED-INF-01", "red", "infantry", "INF-R01", "合成營步兵連 - 平潭", 119.76, 25.48),
+  mkUnit("RED-INF-02", "red", "infantry", "INF-R02", "合成營步兵連 - 廈門", 118.10, 24.48),
+  mkUnit("RED-MED-01", "red", "medical", "MED-R01", "野戰醫療所 - 平潭", 119.80, 25.50),
+];
+
+// ════════════════════════════════════════════════
 // 紅方 — 北線（A 群）、南線（C 群）擴編
 // ════════════════════════════════════════════════
 const LS_TYPES: { type: "075" | "071" | "072"; prefix: string; name: string; speed: number; hp: number }[] = [
@@ -225,7 +250,7 @@ export const INVASION_H_HOUR_SECTORS_2030: Scenario = {
     zh: "以「H 時 — 共軍登島作戰 2030」為底，國軍改依三個防區編組：北部（桃園 / 新竹）雄風飛彈車 11、雷達車 4、銳鳶 8 + MQ-9B 1、自殺無人艇 15、自殺無人機 15；台中 雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 10、自殺無人機 3；南部（台南）雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 5、自殺無人機 5。解放軍北線、南線各擴編為 10 艘登陸艦 + 054A 14 艘 + 052D 6 艘，中線維持原編組。登陸艦須進入登陸區並守住 20 分鐘才算登陸成功。",
     en: "Based on “H-Hour — PLA Island Invasion 2030”, with ROC forces organised into three defence sectors: North (Taoyuan / Hsinchu) 11 HF-3 launchers, 4 radar trucks, 8 Ruiyuan UAVs + 1 MQ-9B, 15 explosive USVs, 15 one-way attack drones; Taichung 4 launchers, 3 radars, 6 UAVs, 10 USVs, 3 attack drones; South (Tainan) 4 launchers, 3 radars, 6 UAVs, 5 USVs, 5 attack drones. The PLA northern and southern task groups grow to 10 landing ships + 14 Type 054A + 6 Type 052D each; the central group is unchanged. Landing ships must enter a landing zone and hold for 20 minutes.",
   },
-  units: [...baseUnits, ...BLUE_ADDED, ...RED_ADDED],
+  units: [...baseUnits, ...BLUE_ADDED, ...RED_ADDED, ...ARMY_ADDED],
   pendingCommands: structuredClone(INVASION_H_HOUR_2030.pendingCommands),
   mines: structuredClone(INVASION_H_HOUR_2030.mines),
   victoryConditions: structuredClone(INVASION_H_HOUR_2030.victoryConditions),

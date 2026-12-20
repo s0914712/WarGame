@@ -110,6 +110,24 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     targetDomains: ["land"], profile: "direct", speedKnots: 300, damageFrac: 0.5, cooldownSec: 30,
     antiPersonnel: true,
   },
+  // 155mm 榴彈砲（M109A7 / PLZ-05）：射程 ~30 km、彈道剖面（現代點防禦不攔砲彈）、單發傷害小但彈量大
+  howitzer: {
+    id: "howitzer", name: "155 榴彈砲", nameEn: "155mm howitzer", rangeKm: "core", pKill: 0.55,
+    targetDomains: ["land", "sea"], profile: "ballistic", speedKnots: 1500, damageFrac: 0.12, cooldownSec: 20,
+    antiPersonnel: true,
+  },
+  // 步兵直射火力（步槍 / 機槍 / 榴彈）：~2 km，只打地面
+  small_arms: {
+    id: "small_arms", name: "步兵火力", nameEn: "Small arms", rangeKm: 2, pKill: 0.5,
+    targetDomains: ["land"], profile: "direct", speedKnots: 300, damageFrac: 0.08, cooldownSec: 15,
+    antiPersonnel: true,
+  },
+  // 反裝甲飛彈（標槍 / 紅箭-12）：~4 km，打車輛 / 登陸艇（灘頭）
+  atgm: {
+    id: "atgm", name: "反裝甲飛彈", nameEn: "Anti-tank missile", rangeKm: 4, pKill: 0.65,
+    targetDomains: ["land", "sea"], profile: "direct", speedKnots: 300, damageFrac: 0.35, cooldownSec: 30,
+    antiPersonnel: true,
+  },
   // 肩射防空飛彈（刺針 / 前衛-2）：射程 ~5 km、射高 ~3.8 km — 只威脅低空直升機 / 無人機
   manpads: {
     id: "manpads", name: "肩射防空飛彈", nameEn: "MANPADS", rangeKm: 5, pKill: 0.4,
@@ -199,14 +217,14 @@ export function initUnitWeapons(unit: Unit, catalogLoadout?: { weaponId: string;
 /**
  * 這具武器打不打得到這個目標（只看武器 × 目標本身，不看射程 / 彈量 / 冷卻）：
  *   - 目標域在 targetDomains 內（[] = 純攔截武器 → 不主動攻擊）
- *   - 特戰小組（sof）只有 antiPersonnel 武器能打（不拿雄風打幾個人）
+ *   - 特戰小組（sof）/ 步兵（infantry）只有 antiPersonnel 武器能打（不拿雄風打散開的步兵）
  *   - maxTargetAltM：空中目標高於此高度打不到（肩射防空）
  * combat / 火力分配 / UI 共用，規則只寫在這裡。
  */
 export function weaponCanHit(spec: WeaponSpec, target: Pick<Unit, "kind" | "position" | "radarOff" | "relocate" | "hpCurrent">): boolean {
   const cat = UNIT_CATALOG[target.kind];
   if (!spec.targetDomains.includes(cat.domain)) return false;
-  if (target.kind === "sof" && !spec.antiPersonnel) return false;
+  if ((target.kind === "sof" || target.kind === "infantry") && !spec.antiPersonnel) return false;
   if (spec.antiRadiation && !isEmitting(target)) return false;
   if (spec.maxTargetAltM != null && cat.domain === "air") {
     const alt = target.position.altMeters > 0 ? target.position.altMeters : cat.defaultAltitudeM;

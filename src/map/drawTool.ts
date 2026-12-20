@@ -36,7 +36,7 @@ import { destination, parseGeoJson, minPtsOf, IMPORT_KINDS, type ImportedShape }
 
 export { destination };
 
-export type DrawKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point";
+export type DrawKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point" | "text";
 const KINDS: readonly DrawKind[] = IMPORT_KINDS;
 
 export interface DrawShape {
@@ -45,7 +45,7 @@ export interface DrawShape {
   /**
    * line / polygon：各頂點（polygon 不重複首點）；rect：[角 A, 對角 B]；circle：[圓心, 圓周上一點]；
    * sector / arc：[圓心, 起始方位上的圓周點（決定半徑）, 結束方位上任一點]（自起始方位順時針掃到結束方位）；
-   * point：[點]
+   * point：[點]；text：[文字位置]（內容 = name）
    */
   pts: LngLat[];
   color: string;
@@ -60,7 +60,15 @@ export interface DrawShape {
   dash?: boolean;
   /** 扇形內半徑 km（環形扇區 / 射界） */
   innerKm?: number;
+  /** 圖形內文字（顯示在圖形中央，可多行） */
+  text?: string;
+  /** 文字字級 px（text 與圖形內文字；預設 14） */
+  size?: number;
 }
+
+/** 可由屬性編輯器改的欄位 */
+export type ShapePatch = Partial<Pick<DrawShape, "name" | "cat" | "note" | "text" | "color" | "dash" | "size" | "innerKm">>;
+export const TEXT_SIZES = [11, 14, 18, 24, 32] as const;
 
 export interface DrawLayer {
   id: string;
@@ -86,6 +94,9 @@ let layers: DrawLayer[] = [defaultLayer()];
 let activeLayer = layers[0]!.id;
 let shapes: DrawShape[] = [];
 let draft: LngLat[] = [];
+let selected: string | null = null;
+/** 文字工具：下一次點地圖要放的內容 */
+let textDraft = "";
 let cursor: LngLat | null = null;
 let scenarioId = "";
 let version = 0;
@@ -156,6 +167,7 @@ function syncScenario(): void {
   activeLayer = s.active ?? layers[0]!.id;
   draft = [];
   cursor = null;
+  selected = null;
   notify();
 }
 scenarioStore.subscribe(syncScenario);
@@ -191,6 +203,54 @@ export const drawStore = {
   getActiveLayer: () => activeLayer,
   /** 正在攔截地圖點擊（選了工具） */
   isCapturing: () => tool !== null,
+  /** 目前選取的圖形 id（點地圖上的圖形 / 清單列） */
+  getSelected: () => (selected && shapes.some((s) => s.id === selected) ? selected : null),
+  getTextDraft: () => textDraft,
+  setTextDraft(s: string): void { textDraft = s; },
+
+  select(id: string | null): void {
+    const v = id && shapes.some((s) => s.id === id) ? id : null;
+    if (selected === v) return;
+    selected = v;
+    notify();
+  },
+
+  /** 改圖形屬性（名稱 / 類別 / 備註 / 圖內文字 / 顏色 / 線型 / 字級 / 內半徑）；空字串 = 清除該欄 */
+  updateShape(id: string, patch: ShapePatch): void {
+    let hit = false;
+    shapes = shapes.map((s) => {
+      if (s.id !== id) return s;
+      hit = true;
+      const next: DrawShape = { ...s };
+      const rec = next as unknown as Record<string, unknown>;
+      for (const [k, v] of Object.entries(patch)) {
+        const empty = v === undefined || v === "" || v === false || (k === "innerKm" && !(Number(v) > 0));
+        if (empty) delete rec[k];
+        else rec[k] = typeof v === "string" && k !== "color" ? v.trim() || undefined : v;
+        if (rec[k] === undefined) delete rec[k];
+      }
+      return next;
+    });
+    if (!hit) return;
+    save();
+    notify();
+  },
+
+  /** 複製圖形（往東南偏移一點、同圖層），並選取副本；回傳新 id */
+  duplicate(id: string): string | null {
+    const s = shapes.find((x) => x.id === id);
+    if (!s) return null;
+    const lng = s.pts.map((p) => p[0]), lat = s.pts.map((p) => p[1]);
+    const span = Math.max(Math.max(...lng) - Math.min(...lng), Math.max(...lat) - Math.min(...lat));
+    const d = Math.min(0.2, Math.max(0.01, span * 0.15));
+    const copy: DrawShape = { ...s, id: newId("d"), pts: s.pts.map((p) => [p[0] + d, p[1] - d] as LngLat) };
+    const i = shapes.indexOf(s);
+    shapes = [...shapes.slice(0, i + 1), copy, ...shapes.slice(i + 1)];
+    selected = copy.id;
+    save();
+    notify();
+    return copy.id;
+  },
 
   setOpen(on: boolean): void {
     if (open === on) return;
@@ -205,7 +265,7 @@ export const drawStore = {
     tool = k;
     draft = [];
     cursor = null;
-    if (k) { open = true; rulerStore.setActive(false); }   // 與尺規互斥：同時開會搶點擊
+    if (k) { open = true; selected = null; rulerStore.setActive(false); }   // 與尺規互斥：同時開會搶點擊
     notify();
   },
 
@@ -225,6 +285,15 @@ export const drawStore = {
     if (!tool) return;
     if (same(draft[draft.length - 1], p)) return;   // 雙擊會先觸發兩次 click
     if (tool === "point") { commit("point", [p]); return; }
+    if (tool === "text") {
+      const content = textDraft.trim() || (langStore.get() === "en" ? "Text" : "文字");
+      const keep = tool;
+      commit("text", [p], { name: content });
+      tool = keep;
+      selected = shapes[shapes.length - 1]!.id;   // 放好直接選取 → 可在屬性編輯器改內容
+      notify();
+      return;
+    }
     if (tool === "line" || tool === "polygon") { draft = [...draft, p]; notify(); return; }
     if (tool === "sector" || tool === "arc") {
       if (draft.length < 2) {
@@ -300,6 +369,7 @@ export const drawStore = {
 
   remove(id: string): void {
     shapes = shapes.filter((s) => s.id !== id);
+    if (selected === id) selected = null;
     save();
     notify();
   },
@@ -382,7 +452,7 @@ export const drawStore = {
           layer: layer ? layerName(layer) : "",
           stroke: s.color, fill: s.color,
           // 原始參數：再匯入時還原成可量測的圓 / 扇形 / 弧線 / 矩形與名稱、虛線、內半徑
-          wg: { kind: s.kind, pts: s.pts, name: s.name, cat: s.cat, note: s.note, dash: s.dash, innerKm: s.innerKm },
+          wg: { kind: s.kind, pts: s.pts, name: s.name, cat: s.cat, note: s.note, dash: s.dash, innerKm: s.innerKm, text: s.text, size: s.size },
         },
         geometry: shapeGeometry(s),
       })),
@@ -407,6 +477,7 @@ export const drawStore = {
         id: newId("d"), kind: it.kind, pts: it.pts.map((p) => [p[0], p[1]] as LngLat), color: it.color ?? color, layer: layer.id,
         ...(it.name ? { name: it.name } : {}), ...(it.cat ? { cat: it.cat } : {}), ...(it.note ? { note: it.note } : {}),
         ...(it.dash || opts.hide ? { dash: true } : {}), ...(it.innerKm && it.innerKm > 0 ? { innerKm: it.innerKm } : {}),
+        ...(it.text ? { text: it.text } : {}), ...(it.size && it.size > 0 ? { size: it.size } : {}),
       };
       if (validShape(cand)) added.push(cand);
     }
@@ -484,17 +555,18 @@ const fmtArea = (km2: number, u: "nm" | "km") => {
 };
 
 const KIND_NAME: Record<"zh" | "en", Record<DrawKind, string>> = {
-  zh: { line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", sector: "扇形", arc: "弧線", point: "點" },
-  en: { line: "Line", rect: "Rectangle", circle: "Circle", polygon: "Polygon", sector: "Sector", arc: "Arc", point: "Point" },
+  zh: { line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", sector: "扇形", arc: "弧線", point: "點", text: "文字" },
+  en: { line: "Line", rect: "Rectangle", circle: "Circle", polygon: "Polygon", sector: "Sector", arc: "Arc", point: "Point", text: "Text" },
 };
 
-type ShapeGeom = Pick<DrawShape, "kind" | "pts" | "innerKm">;
+type ShapeGeom = Pick<DrawShape, "kind" | "pts" | "innerKm"> & { name?: string };
 
 function shapeLabel({ kind, pts, innerKm }: ShapeGeom): string {
   const u = rulerStore.getUnit();
   const en = langStore.get() === "en";
   const a = pts[0]!, b = pts[1] ?? pts[0]!;
   if (kind === "point") return `${formatDms(a[1], "lat")} ${formatDms(a[0], "lng")}`;
+  if (kind === "text") return `${formatDms(a[1], "lat")} ${formatDms(a[0], "lng")}`;
   if (kind === "line") return formatDistance(lineKm(pts), u);
   if (kind === "polygon") {
     const per = formatDistance(lineKm([...pts, pts[0]!]), u);
@@ -524,6 +596,7 @@ function shapeLabel({ kind, pts, innerKm }: ShapeGeom): string {
 
 /** 圖形清單 / 標籤共用的一行描述（跟介面語言） */
 export function describeShape(s: ShapeGeom): string {
+  if (s.kind === "text") return `${KIND_NAME[langStore.get()].text} · ${(s.name ?? "").replace(/\s+/g, " ")}`;
   return `${KIND_NAME[langStore.get()][s.kind]} · ${shapeLabel(s)}`;
 }
 
@@ -535,7 +608,7 @@ export function layerName(l: DrawLayer): string {
 
 /** 完成圖形的 GeoJSON 幾何（匯出用；圓 / 扇形 / 矩形展開成多邊形、弧線為折線） */
 function shapeGeometry({ kind, pts, innerKm }: ShapeGeom): GeoJSON.Geometry {
-  if (kind === "point") return { type: "Point", coordinates: pts[0]! };
+  if (kind === "point" || kind === "text") return { type: "Point", coordinates: pts[0]! };
   if (kind === "line") return { type: "LineString", coordinates: pts };
   if (kind === "polygon") return { type: "Polygon", coordinates: [[...pts, pts[0]!]] };
   if (kind === "rect") return { type: "Polygon", coordinates: [rectRing(pts[0]!, pts[1]!)] };
@@ -546,9 +619,9 @@ function shapeGeometry({ kind, pts, innerKm }: ShapeGeom): GeoJSON.Geometry {
 }
 
 /** 一個圖形 → 地圖 features（ls = 虛線外框；named = 標籤顯示名稱、置於圖形上緣） */
-function shapeFeatures(sh: ShapeGeom & Pick<DrawShape, "name" | "cat" | "dash">, col: string, isDraft: boolean): GeoJSON.Feature[] {
+function shapeFeatures(sh: ShapeGeom & Partial<Pick<DrawShape, "id" | "name" | "cat" | "dash" | "text" | "size">>, col: string, isDraft: boolean, sel = false): GeoJSON.Feature[] {
   const { kind, pts } = sh;
-  const props = { color: col, draft: isDraft ? 1 : 0, ...(sh.dash ? { ls: 1 } : {}) };
+  const props = { color: col, draft: isDraft ? 1 : 0, ...(sh.dash ? { ls: 1 } : {}), ...(sh.id ? { sid: sh.id } : {}), ...(sel ? { sel: 1 } : {}) };
   const out: GeoJSON.Feature[] = [];
   const a = pts[0], b = pts[1];
   const named = !isDraft && !!sh.name;
@@ -556,16 +629,34 @@ function shapeFeatures(sh: ShapeGeom & Pick<DrawShape, "name" | "cat" | "dash">,
   const label = (at: LngLat, measure: string) =>
     out.push({ type: "Feature", properties: { ...props, kind: "label", label: text(measure), ...(named ? { named: 1 } : {}) }, geometry: { type: "Point", coordinates: at } });
   const top = (ring: LngLat[]) => ring.reduce((m, p) => (p[1] > m[1] ? p : m), ring[0]!);
-  if (kind === "point" && a) {
+  const size = sh.size && sh.size > 0 ? sh.size : 14;
+  // 圖形內文字：放在幾何中心（線 = 中間頂點附近；點 = 標記下方）
+  const inner = (at: LngLat, below = false) => {
+    if (isDraft || !sh.text) return;
+    out.push({ type: "Feature", properties: { ...props, kind: "text", label: sh.text, size, ...(below ? { below: 1 } : {}) }, geometry: { type: "Point", coordinates: at } });
+  };
+  const centroid = (ring: LngLat[]): LngLat => {
+    const r = ring.length > 1 && same(ring[0], ring[ring.length - 1]!) ? ring.slice(0, -1) : ring;
+    return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+  };
+  if (kind === "text" && a) {
+    out.push({ type: "Feature", properties: { ...props, kind: "text", label: sh.name || "…", size }, geometry: { type: "Point", coordinates: a } });
+  } else if (kind === "point" && a) {
     out.push({ type: "Feature", properties: { ...props, kind: "marker" }, geometry: { type: "Point", coordinates: a } });
     label(a, shapeLabel(sh));
+    inner(a, true);
   } else if (kind === "polygon" && pts.length >= 3) {
     out.push({ type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [[...pts, pts[0]!]] } });
     label(top(pts), shapeLabel(sh));
+    inner(centroid(pts));
   } else if (kind === "line" || kind === "polygon") {   // 多邊形草稿 < 3 點時先畫成線
     if (pts.length >= 2) out.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: pts } });
     const end = pts[pts.length - 1];
     if (kind === "line" && pts.length >= 2 && end) label(end, shapeLabel(sh));
+    if (kind === "line" && pts.length >= 2) {
+      const i = Math.floor((pts.length - 1) / 2), p = pts[i]!, q = pts[i + 1]!;
+      inner([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+    }
   } else if ((kind === "sector" || kind === "arc") && a && b) {
     const s = sectorParams(pts);
     if (pts.length < 3) {
@@ -580,6 +671,8 @@ function shapeFeatures(sh: ShapeGeom & Pick<DrawShape, "name" | "cat" | "dash">,
       out.push({ type: "Feature", properties: props, geometry: geom });
       // 標籤放在弧的中點
       label(destination(a, s.km, s.from + s.sweep / 2), shapeLabel(sh));
+      const ri = sh.innerKm && sh.innerKm > 0 && sh.innerKm < s.km ? sh.innerKm : 0;
+      inner(kind === "arc" || s.sweep >= 360 ? (kind === "arc" ? destination(a, s.km, s.from + s.sweep / 2) : a) : destination(a, ri + (s.km - ri) * 0.55, s.from + s.sweep / 2));
     }
   } else if (a && b) {
     const ring = kind === "rect" ? rectRing(a, b) : circleRing(a, haversineKm(a, b));
@@ -589,6 +682,7 @@ function shapeFeatures(sh: ShapeGeom & Pick<DrawShape, "name" | "cat" | "dash">,
     }
     const at: LngLat = kind === "rect" ? [(a[0] + b[0]) / 2, Math.max(a[1], b[1])] : named ? top(ring) : b;
     label(at, shapeLabel({ kind, pts: [a, b] }));
+    inner(kind === "rect" ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a);
   }
   return out;
 }
@@ -596,7 +690,7 @@ function shapeFeatures(sh: ShapeGeom & Pick<DrawShape, "name" | "cat" | "dash">,
 function buildData(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   const shown = new Set(layers.filter((l) => l.visible).map((l) => l.id));
-  for (const s of shapes) if (shown.has(s.layer)) features.push(...shapeFeatures(s, s.color, false));
+  for (const s of shapes) if (shown.has(s.layer)) features.push(...shapeFeatures(s, s.color, false, s.id === selected));
   if (tool && draft.length > 0) {
     const live = cursor ? [...draft, cursor] : draft;
     features.push(...shapeFeatures({ kind: tool, pts: live, dash: dashMode }, color, true));
@@ -615,7 +709,11 @@ const L_PTS = "wg-draw-pts";
 const L_LABEL = "wg-draw-label";
 const L_DASH = "wg-draw-dash";
 const L_MARK = "wg-draw-mark";
-const LAYERS = [L_LABEL, L_PTS, L_MARK, L_DASH, L_LINE, L_FILL];
+const L_TEXT = "wg-draw-text";
+const L_SEL = "wg-draw-sel";
+const LAYERS = [L_TEXT, L_LABEL, L_PTS, L_MARK, L_DASH, L_LINE, L_SEL, L_FILL];
+/** 點選命中用的圖層（填色 / 線 / 標記 / 文字 / 標籤） */
+const HIT_LAYERS = [L_TEXT, L_LABEL, L_MARK, L_LINE, L_DASH, L_FILL];
 
 export function attachDrawLayer(map: MapboxMap): () => void {
   for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
@@ -630,6 +728,13 @@ export function attachDrawLayer(map: MapboxMap): () => void {
       "fill-color": ["get", "color"],
       "fill-opacity": ["case", ["==", ["get", "ls"], 1], 0.05, ["==", ["get", "draft"], 1], 0.08, 0.14],
     },
+  });
+  // 選取中的圖形：底下墊一條白色粗光暈
+  map.addLayer({
+    id: L_SEL, type: "line", source: SRC,
+    filter: ["all", ["in", ["geometry-type"], ["literal", ["LineString", "Polygon"]]], ["==", ["get", "sel"], 1]],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#f8fafc", "line-width": 6, "line-opacity": 0.55, "line-blur": 1 },
   });
   map.addLayer({
     id: L_LINE, type: "line", source: SRC,
@@ -653,7 +758,8 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     filter: ["==", ["get", "kind"], "marker"],
     paint: {
       "circle-radius": 5.5, "circle-color": ["case", ["==", ["get", "ls"], 1], "rgba(0,0,0,0)", ["get", "color"]],
-      "circle-stroke-color": ["case", ["==", ["get", "ls"], 1], ["get", "color"], "#0f172a"], "circle-stroke-width": 2,
+      "circle-stroke-color": ["case", ["==", ["get", "sel"], 1], "#f8fafc", ["==", ["get", "ls"], 1], ["get", "color"], "#0f172a"],
+      "circle-stroke-width": ["case", ["==", ["get", "sel"], 1], 3.5, 2],
     },
   });
   map.addLayer({
@@ -672,6 +778,24 @@ export function attachDrawLayer(map: MapboxMap): () => void {
       "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
     },
     paint: { "text-color": ["get", "color"], "text-halo-color": "rgba(15,23,42,0.95)", "text-halo-width": 2 },
+  });
+  // 文字（純文字 / 圖形內文字）：置中、字級可調；選取中 → 桃紅光暈
+  map.addLayer({
+    id: L_TEXT, type: "symbol", source: SRC,
+    filter: ["==", ["get", "kind"], "text"],
+    layout: {
+      "text-field": ["get", "label"], "text-size": ["coalesce", ["get", "size"], 14],
+      "text-anchor": ["case", ["==", ["get", "below"], 1], "top", "center"],
+      "text-offset": ["case", ["==", ["get", "below"], 1], ["literal", [0, 0.7]], ["literal", [0, 0]]],
+      "text-justify": "center", "text-max-width": 14, "text-line-height": 1.15,
+      "text-allow-overlap": true, "text-ignore-placement": true,
+      "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+    },
+    paint: {
+      "text-color": ["get", "color"],
+      "text-halo-color": ["case", ["==", ["get", "sel"], 1], "rgba(190,24,93,0.95)", "rgba(15,23,42,0.95)"],
+      "text-halo-width": ["case", ["==", ["get", "sel"], 1], 3, 2],
+    },
   });
 
   let cursorOwned = false;
@@ -696,12 +820,34 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = 0; drawStore.setCursor(pending); });
   };
-  const onClick = (e: MapMouseEvent) => { if (tool) { consumeMapClick(e); drawStore.addPoint([e.lngLat.lng, e.lngLat.lat]); } };
+  const onClick = (e: MapMouseEvent) => {
+    if (tool) { consumeMapClick(e); drawStore.addPoint([e.lngLat.lng, e.lngLat.lat]); return; }
+    // 繪圖面板開著、沒選工具 → 點圖形 = 選取（可複製 / 改屬性）；點空白 = 取消選取
+    if (!open || rulerStore.isActive()) return;
+    const pad = 5;
+    const hits = map.queryRenderedFeatures(
+      [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]],
+      { layers: HIT_LAYERS.filter((id) => map.getLayer(id)) },
+    );
+    // 線 / 文字 / 標記優先於大面積填色（小圖形疊在大圓上也點得到）
+    const rank = (id: string) => (id === L_FILL ? 1 : 0);
+    const hit = hits.filter((f) => f.properties?.sid).sort((x, y) => rank(x.layer?.id ?? "") - rank(y.layer?.id ?? ""))[0];
+    if (hit) { consumeMapClick(e); drawStore.select(String(hit.properties!.sid)); }
+    else if (selected) drawStore.select(null);
+  };
   const onDbl = (e: MapMouseEvent) => { if (!tool) return; e.preventDefault(); drawStore.finish(); };
   const onContext = (e: MapMouseEvent) => { if (!tool) return; e.preventDefault(); drawStore.undoPoint(); };
   const onKey = (e: KeyboardEvent) => {
-    if (!tool) return;
     const t = e.target as HTMLElement | null;
+    if (!tool) {
+      // 選取中：Del 刪除、Ctrl/⌘+D 複製、Esc 取消選取
+      const id = drawStore.getSelected();
+      if (!id || !open || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))) return;
+      if (e.key === "Escape") { e.stopImmediatePropagation(); drawStore.select(null); }
+      else if (e.key === "Delete") { e.preventDefault(); drawStore.remove(id); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); drawStore.duplicate(id); }
+      return;
+    }
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
     if (e.key === "Escape") { e.stopImmediatePropagation(); drawStore.cancel(); }
     else if (e.key === "Enter") drawStore.finish();

@@ -959,6 +959,75 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     ],
     defaultExtensions: { stealth: 0.85, crewSize: 12, provisionDays: 5, demoCharges: 2 },
   },
+  // ════ 陸軍：砲兵 / 步兵 / 醫療 ════
+  // 自走砲：國軍 M109A7（108 門採購）/ M109A2；解放軍 PLZ-05 / PCL-181 車載砲。
+  // 155mm：普通彈 ~24 km、增程彈 ~30 km；射速快、彈量大（攜行 39 發，這裡簡化成 30 個射擊回合）。
+  artillery: {
+    kind: "artillery",
+    displayName: "自走砲",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: { rangeKm: 30, speedKnots: 30, movementRangeKm: 350, detectionRangeKm: 0, hpMax: 60 },
+    uiRanges: {
+      rangeKm:          { min: 10,  max: 70,   step: 1,   unit: "km" },
+      speedKnots:       { min: 0,   max: 50,   step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 50,  max: 800,  step: 10,  unit: "km" },
+      detectionRangeKm: { min: 0,   max: 40,   step: 1,   unit: "km" },
+      hpMax:            { min: 20,  max: 200,  step: 10,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["sea", "subsurface"], defaultPlanTimeLimitSec: 1800 },
+    defaultAmmoMax: 30,
+    defaultLoadout: [{ weaponId: "howitzer", ammoMax: 30, rangeKm: "core" }],
+    defaultExtensions: { crewSize: 6, provisionDays: 3 },
+  },
+  // 步兵（連級）：國軍機步 / 步兵連、解放軍合成營步兵連。徒步 + 輪車，散開後雷達難以掌握（stealth 0.5）；
+  // 直射火力 ~2 km、反裝甲飛彈 ~4 km（灘頭打登陸艇 / 車輛）、肩射防空。只有 antiPersonnel 武器打得到。
+  infantry: {
+    kind: "infantry",
+    bdaSensor: true,
+    displayName: "步兵連",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: { rangeKm: 4, speedKnots: 12, movementRangeKm: 250, detectionRangeKm: 8, hpMax: 80 },
+    uiRanges: {
+      rangeKm:          { min: 1,  max: 10,  step: 0.5, unit: "km" },
+      speedKnots:       { min: 0,  max: 40,  step: 1,   unit: "kn" },
+      movementRangeKm:  { min: 20, max: 800, step: 10,  unit: "km" },
+      detectionRangeKm: { min: 1,  max: 30,  step: 1,   unit: "km" },
+      hpMax:            { min: 20, max: 300, step: 10,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["sea", "subsurface"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 16,
+    defaultLoadout: [
+      { weaponId: "small_arms", ammoMax: 10 },
+      { weaponId: "atgm", ammoMax: 4 },
+      { weaponId: "manpads", ammoMax: 2 },
+    ],
+    defaultExtensions: { stealth: 0.5, crewSize: 120, provisionDays: 5 },
+  },
+  // 地面醫療單位：野戰醫院 / 救護站（國軍衛勤、解放軍野戰醫療所）。無武器；
+  // 半徑 healRadiusKm 內受損的友軍地面單位每小時回復 healHpPerHour 點（同時最多 healCapacity 個，先治最傷的）。
+  medical: {
+    kind: "medical",
+    displayName: "野戰醫療站",
+    domain: "land",
+    defaultAltitudeM: 0,
+    iconShape: "cone",
+    defaultCore: { rangeKm: 0, speedKnots: 25, movementRangeKm: 400, detectionRangeKm: 0, hpMax: 40 },
+    uiRanges: {
+      rangeKm:          { min: 0,  max: 0,   step: 1,  unit: "km" },
+      speedKnots:       { min: 0,  max: 50,  step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 0,  max: 800, step: 10, unit: "km" },
+      detectionRangeKm: { min: 0,  max: 10,  step: 1,  unit: "km" },
+      hpMax:            { min: 10, max: 150, step: 5,  unit: "點" },
+    },
+    constraints: { forbidDomains: ["sea", "subsurface"], defaultPlanTimeLimitSec: 0 },
+    defaultAmmoMax: 0,
+    defaultLoadout: [],
+    defaultExtensions: { crewSize: 40, provisionDays: 7 },
+  },
   // ════ 無人艇（USV）════
   // 自殺無人艇：參考烏克蘭 Magura V5、中科院「奮進魟魚」等公開資料 — 長 ~5–6 m、40+ kn、爆裝 ~200–300 kg。
   // 低矮小目標（stealth 0.6 + 低海拔 → 雷達地平線很近）；進入 core 射程（20 km）即衝刺撞擊（oneWay）。
@@ -1167,4 +1236,7 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   minelayer: "Minelayer",
   minesweeper: "Minesweeper",
   radar_decoy: "Decoy Radar",
+  artillery: "Self-propelled Howitzer",
+  infantry: "Infantry Company",
+  medical: "Field Medical Station",
 };

@@ -62,6 +62,10 @@ function roleOf(kind: UnitKind): Role {
     case "logistics_depot":  return "static";
     // 特戰小組：潛行接近分配到的目標（同潛艦的 stalker 行為），不主動衝鋒
     case "sof":              return "stalker";
+    // 自走砲：同火箭車在後方射擊；步兵：守備（照場景航線 / 原地，敵人進入射程才打）；醫療：不接戰
+    case "artillery":        return "striker";
+    case "infantry":         return "defender";
+    case "medical":          return "static";
     // 自殺無人艇：前推撲擊（同 sowa）；其餘無人艇照場景航線 / 定點
     case "usv":              return "striker";
     case "usv_recon":        return "static";

@@ -43,6 +43,9 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     minelayer:        "918 型布雷艦",
     minesweeper:      "082II 型獵雷艦",
     radar_decoy:      "誘餌雷達",
+    artillery:        "PLZ-05 / PCL-181 自走砲",
+    infantry:         "合成營 步兵連",
+    medical:          "野戰醫療所",
   },
   blue: {
     missile_launcher: "雄風三型 / 魚叉岸置系統",
@@ -76,6 +79,9 @@ const SIDE_KIND_LABELS: Partial<Record<SideId, Partial<Record<UnitKind, string>>
     minelayer:        "閩江級快速布雷艇",
     minesweeper:      "永靖級獵雷艦",
     radar_decoy:      "誘餌雷達",
+    artillery:        "M109A7 自走砲",
+    infantry:         "機步 / 步兵連",
+    medical:          "野戰醫院 / 救護站",
   },
 };
 
@@ -110,6 +116,9 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     minelayer:        "Type 918 minelayer",
     minesweeper:      "Type 082II minehunter",
     radar_decoy:      "Decoy radar",
+    artillery:        "PLZ-05 / PCL-181 SP howitzer",
+    infantry:         "Combined-arms infantry company",
+    medical:          "Field medical unit",
   },
   blue: {
     missile_launcher: "Hsiung Feng III / Harpoon CDS",
@@ -143,6 +152,9 @@ const SIDE_KIND_LABELS_EN: Partial<Record<SideId, Partial<Record<UnitKind, strin
     minelayer:        "Min Jiang-class fast minelayer",
     minesweeper:      "Yung Jin-class minehunter",
     radar_decoy:      "Decoy radar",
+    artillery:        "M109A7 SP howitzer",
+    infantry:         "Mechanized / infantry company",
+    medical:          "Field hospital / aid station",
   },
 };
 

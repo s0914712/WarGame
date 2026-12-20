@@ -28,8 +28,8 @@ import { formatDms } from "../search/dms";
 import { parseCsvTable } from "./unitCsv";
 import { csvCell, unguardCsvText } from "./csvCell";
 
-export type ImportKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point";
-export const IMPORT_KINDS: readonly ImportKind[] = ["line", "rect", "circle", "polygon", "sector", "arc", "point"];
+export type ImportKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point" | "text";
+export const IMPORT_KINDS: readonly ImportKind[] = ["line", "rect", "circle", "polygon", "sector", "arc", "point", "text"];
 
 export interface ImportedShape {
   kind: ImportKind;
@@ -44,6 +44,10 @@ export interface ImportedShape {
   dash?: boolean;
   /** 扇形內半徑（km）→ 環形扇區 */
   innerKm?: number;
+  /** 文字字級（px，text 用） */
+  size?: number;
+  /** 圖形內文字（顯示在圖形中央） */
+  text?: string;
 }
 
 export interface ImportIssue { line: number; zh: string; en: string }
@@ -53,7 +57,7 @@ export interface ImportResult { shapes: ImportedShape[]; issues: ImportIssue[] }
 export const HIDE_SITE_DEFAULT_RADIUS_M = 500;
 export const HIDE_SITE_COLOR = "#fb923c";
 
-export const minPtsOf = (k: ImportKind): number => (k === "point" ? 1 : k === "polygon" || k === "sector" || k === "arc" ? 3 : 2);
+export const minPtsOf = (k: ImportKind): number => (k === "point" || k === "text" ? 1 : k === "polygon" || k === "sector" || k === "arc" ? 3 : 2);
 
 // ── 幾何 ─────────────────────────────────────────────
 const R_KM = 6371.0088;
@@ -83,6 +87,7 @@ const KIND_ALIASES: Record<string, ImportKind> = {
   circle: "circle", 圓: "circle", 圓形: "circle", 圓圈: "circle",
   sector: "sector", 扇形: "sector", 扇區: "sector", fan: "sector", rangefan: "sector", wedge: "sector", 射界: "sector",
   arc: "arc", 弧: "arc", 弧線: "arc", 圓弧: "arc",
+  text: "text", 文字: "text", 註記: "text", 標註: "text", 字: "text", note: "text", annotation: "text",
   point: "point", 點: "point", 標記: "point", 標記點: "point", marker: "point", pin: "point", 地點: "point",
 };
 
@@ -237,7 +242,8 @@ export function parseShapeCsv(text: string): ImportResult {
       }
       pts = [c, destination(c, rKm, a), destination(c, rKm, b)];
       if (kind === "sector" && inKm && inKm > 0 && inKm < rKm) base.innerKm = inKm;
-    } else if (kind === "point") {
+    } else if (kind === "point" || kind === "text") {
+      if (kind === "text" && !base.name) { issues.push(issue(line, "文字需要「名稱」欄當內容", "Text needs the Name column as its content")); continue; }
       pts = [c];
     } else if (kind === "rect") {
       if (p.pts.length < 2) { issues.push(issue(line, "矩形需要兩個對角點", "Rectangle needs two opposite corners")); continue; }
@@ -361,6 +367,7 @@ export function parseGeoJson(data: unknown): ImportResult {
         ...base, kind: wg.kind, pts: wg.pts.map((q) => [q[0], q[1]] as LngLat),
         ...(str(wg.name) ? { name: str(wg.name) } : {}), ...(str(wg.cat) ? { cat: str(wg.cat) } : {}), ...(str(wg.note) ? { note: str(wg.note) } : {}),
         ...(wg.dash ? { dash: true } : {}), ...(Number(wg.innerKm) > 0 ? { innerKm: Number(wg.innerKm) } : {}),
+        ...(Number(wg.size) > 0 ? { size: Number(wg.size) } : {}), ...(str(wg.text) ? { text: str(wg.text) } : {}),
       });
       return;
     }

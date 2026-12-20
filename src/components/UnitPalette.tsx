@@ -8,7 +8,7 @@
  * - [💾 Export]：當前場景下載為 JSON
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower, Grip, ScanSearch } from "lucide-react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower, Grip, ScanSearch, Target, Users, Cross } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore, SWARM_SIZES } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -111,6 +111,9 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
   { kind: "mobile_radar",     Icon: Radar,        cat: "ground" },
   { kind: "radar_station",    Icon: Radio,        cat: "ground" },
   { kind: "radar_decoy",      Icon: RadioTower,   cat: "ground" },
+  { kind: "artillery",        Icon: Target,       cat: "ground" },
+  { kind: "infantry",         Icon: Users,        cat: "ground" },
+  { kind: "medical",          Icon: Cross,        cat: "ground" },
   { kind: "ammo_depot",       Icon: Boxes,        cat: "ground" },
   { kind: "logistics_depot",  Icon: Warehouse,    cat: "ground" },
   { kind: "airbase",          Icon: Building2,    cat: "ground" },

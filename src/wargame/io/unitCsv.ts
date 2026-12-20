@@ -194,6 +194,9 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   minelayer: "minelayer", 布雷艦: "minelayer", 布雷艇: "minelayer", 閩江級: "minelayer",
   minesweeper: "minesweeper", 掃雷艦: "minesweeper", 獵雷艦: "minesweeper", 掃雷艇: "minesweeper", mcm: "minesweeper",
   radar_decoy: "radar_decoy", 誘餌雷達: "radar_decoy", 假雷達: "radar_decoy",
+  artillery: "artillery", 砲兵: "artillery", 自走砲: "artillery", 榴彈砲: "artillery", 火砲: "artillery", 牽引砲: "artillery", m109: "artillery", m109a7: "artillery", howitzer: "artillery",
+  infantry: "infantry", 步兵: "infantry", 步兵連: "infantry", 機步: "infantry", 機步連: "infantry", 步兵營: "infantry", 陸戰隊: "infantry",
+  medical: "medical", 醫療: "medical", 醫療站: "medical", 野戰醫院: "medical", 救護站: "medical", 衛勤: "medical", 醫護: "medical",
   sof: "sof", 特戰: "sof", 特戰小組: "sof", 特種部隊: "sof", 特戰部隊: "sof", 蛙兵: "sof", 海龍蛙兵: "sof", 特指部: "sof", 特戰旅: "sof",
 };
 /** 該陣營沒有此類型時的替代類型 */
