@@ -165,10 +165,13 @@ export function logisticsSig(u: Unit): string {
   const st = scenarioStore.getState();
   const rel = (st.convoys ?? []).filter((c) => c.depotId === u.id || c.targetId === u.id)
     .map((c) => `${c.truckNo}${c.phase}${c.position[0].toFixed(3)},${c.position[1].toFixed(3)}${Math.floor(((c.unloadDoneSimSec ?? 0) - st.simTimeSec) / 5)}`).join(";");
-  if (u.kind === "ammo_depot") { const p = depotParams(u); return `a${Math.floor(p.stockHf2)}|${Math.floor(p.stockHf3)}|${Math.floor(p.stockMissiles)}|${Math.floor(p.stockShells)}|${rel}`; }
-  if (u.kind === "logistics_depot") {
+  if (u.kind === "ammo_depot" || u.kind === "logistics_depot") {
+    // 參數 slider（半徑 / 車數 / 門檻 / 配送半徑）也要進簽章，否則拖了 slider 控制台不重繪
     const p = depotParams(u);
-    return `f${Math.round(p.stockFood)}|${Math.round(p.stockLightAmmo)}|${Math.round(p.stockFuel)}|${rel}`;
+    const params = `${p.radiusKm}|${p.truckCount}|${p.thresholdPct}|${p.deliveryRadiusKm}`;
+    return u.kind === "ammo_depot"
+      ? `a${Math.floor(p.stockHf2)}|${Math.floor(p.stockHf3)}|${Math.floor(p.stockMissiles)}|${Math.floor(p.stockShells)}|${params}|${rel}`
+      : `f${Math.round(p.stockFood)}|${Math.round(p.stockLightAmmo)}|${Math.round(p.stockFuel)}|${params}|${rel}`;
   }
   if (isFlstServed(u)) {
     const s = sustainOf(u);

@@ -26,7 +26,7 @@ import { t, useLang } from "../wargame/i18n/lang";
 import { sideName } from "../wargame/i18n/names";
 import { planSonobuoyField } from "../wargame/sim/sonobuoyField";
 import { unitHasTowedArray, SUB_MAX_DEPTH_M } from "../wargame/sim/sonar";
-import { LogisticsSection } from "./wargame/LogisticsSection";
+import { LogisticsSection, logisticsSig } from "./wargame/LogisticsSection";
 import { AmmoEditor, canMountHf } from "./wargame/AmmoEditor";
 import { UnitScheduleActions } from "./wargame/UnitContextMenu";
 
@@ -97,7 +97,7 @@ function buildSnapshot(): Snapshot {
   return {
     selectedUnitId: id,
     signature: id && u
-      ? `${id}|${u.core.rangeKm}|${u.core.speedKnots}|${u.core.movementRangeKm}|${u.core.detectionRangeKm}|${u.core.hpMax}|${u.hpCurrent}|${u.waypoints.length}|${u.roe ?? ""}|${u.activeSonar ? 1 : 0}|${Math.round(u.position.altMeters)}|${u.targetDepthM ?? ""}|${u.towedArrayDeployed === false ? 0 : 1}|${det}|${qual}`
+      ? `${id}|${u.core.rangeKm}|${u.core.speedKnots}|${u.core.movementRangeKm}|${u.core.detectionRangeKm}|${u.core.hpMax}|${u.hpCurrent}|${u.waypoints.length}|${u.roe ?? ""}|${u.activeSonar ? 1 : 0}|${Math.round(u.position.altMeters)}|${u.targetDepthM ?? ""}|${u.towedArrayDeployed === false ? 0 : 1}|${det}|${qual}|${logisticsSig(u)}`
       : "",
     editorMode: editorStore.getMode(),
     planningUnitId: editorStore.getPlanningUnitId(),

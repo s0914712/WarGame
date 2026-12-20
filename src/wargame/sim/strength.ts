@@ -16,6 +16,21 @@ export function rosterFromUnits(units: Iterable<Unit>): Record<UnitId, RosterEnt
   return out;
 }
 
+/**
+ * 存活判定用的單位表：登載的特戰會從 units 移進載具的 cargo（commands.ts embark），
+ * 仍算存活；載具被毀（hp ≤ 0 或已移除）才一起損失。沒有艙內單位時直接回傳原表。
+ * 注意：艙內單位的 position 是登載當下的位置 → 區域控制（hold_area）不要用這張表。
+ */
+export function withCargo(units: Record<UnitId, Unit>): Record<UnitId, Unit> {
+  let out: Record<UnitId, Unit> | null = null;
+  for (const u of Object.values(units)) {
+    if (!u.cargo?.length || u.hpCurrent <= 0) continue;
+    out ??= { ...units };
+    for (const c of u.cargo) if (!out[c.id]) out[c.id] = c;
+  }
+  return out ?? units;
+}
+
 export function rosterOf(state: Pick<SimulationState, "roster" | "scenario">): Record<UnitId, RosterEntry> {
   return state.roster ?? rosterFromUnits(state.scenario.units);
 }
@@ -66,11 +81,12 @@ export function strengthOf(
 ): Strength {
   let initial = 0, remaining = 0;
   const byCount = opts.measure === "count";
+  const live = withCargo(units);
   for (const [id, r] of Object.entries(roster)) {
     if (!sideIds.includes(r.sideId)) continue;
     if (opts.kinds && !opts.kinds.includes(r.kind)) continue;
     initial += byCount ? 1 : r.hpMax;
-    const u = units[id];
+    const u = live[id];
     if (u && u.hpCurrent > 0) remaining += byCount ? 1 : Math.min(u.hpCurrent, Math.max(r.hpMax, u.core.hpMax));
   }
   const remainingPct = initial > 0 ? Math.min(100, (remaining / initial) * 100) : 100;

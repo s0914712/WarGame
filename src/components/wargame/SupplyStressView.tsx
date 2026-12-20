@@ -17,13 +17,19 @@ import {
 } from "../../wargame/sim/supplyStress";
 
 // ── 最近一次結果（面板標題列的 CSV 鈕要讀）──────────────────
-let last: { result: StressResult; sideName: string } | null = null;
+let last: { result: StressResult; sideName: string; scenarioId: string; simTimeSec: number } | null = null;
 const listeners = new Set<() => void>();
 export const stressResultStore = {
   get: () => last,
   set(v: typeof last) { last = v; for (const l of listeners) l(); },
   subscribe(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; },
 };
+/** 這一方、這個場景（沒重新載入：時間沒倒退）的最近一次結果；換場景 / 重開 / 換陣營 → null */
+export function stressResultFor(sideId: SideId): StressResult | null {
+  const st = scenarioStore.getState();
+  return last && last.result.opts.sideId === sideId && last.scenarioId === st.scenario.id && st.simTimeSec >= last.simTimeSec
+    ? last.result : null;
+}
 
 /** 系列色（已在深色面板 #0f172a 上驗證色盲區分度）；文字一律用文字色，不用系列色 */
 const SERIES: { key: "foodOut" | "fuelOut" | "ammoOut"; zh: string; en: string; color: string }[] = [
@@ -60,8 +66,8 @@ export function SupplyStressView({ sideId, sideName, en }: { sideId: SideId; sid
   const [ammo, setAmmo] = useState<StressAmmoMode>("actual");
   const [shots, setShots] = useState(4);
   const [busy, setBusy] = useState(false);
-  const stored = useSyncExternalStore(stressResultStore.subscribe, stressResultStore.get);
-  const result = stored && stored.result.opts.sideId === sideId ? stored.result : null;
+  useSyncExternalStore(stressResultStore.subscribe, stressResultStore.get);
+  const result = stressResultFor(sideId);
 
   // 測試對象概況（250 ms 節流即可；單位一直在動）
   const sig = useSyncExternalStore(scenarioStore.subscribe, () => {
@@ -83,8 +89,9 @@ export function SupplyStressView({ sideId, sideName, en }: { sideId: SideId; sid
     // 讓「計算中…」先畫出來
     setTimeout(() => {
       try {
-        const r = runSupplyStress(scenarioStore.getState(), { sideId, days, tempo, movePerDayKm: move, ammo, shotsPerDay: shots });
-        stressResultStore.set({ result: r, sideName });
+        const st = scenarioStore.getState();
+        const r = runSupplyStress(st, { sideId, days, tempo, movePerDayKm: move, ammo, shotsPerDay: shots });
+        stressResultStore.set({ result: r, sideName, scenarioId: st.scenario.id, simTimeSec: st.simTimeSec });
       } finally { setBusy(false); }
     }, 20);
   };

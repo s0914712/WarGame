@@ -11,6 +11,7 @@
 import type { Command, SideId, SimulationState, Unit, UnitId } from "../types";
 import type { TargetPriorityProfile } from "../sim/targetPriority";
 import { UNIT_CATALOG } from "../catalog/units";
+import { rosterFromUnits, rosterOf } from "../sim/strength";
 
 export const TURN_STATE_FORMAT = "wargame-turn-state-v1";
 export const PLAN_CARD_FORMAT = "wargame-plan-card-v1";
@@ -301,6 +302,7 @@ export function applyPlanCard(
   let units = state.units;
   let addedCount = 0;
   const addedNames: string[] = [];
+  const addedUnits: Unit[] = [];
   for (const raw of card.addedUnits ?? []) {
     const u = raw as Unit;
     const ok = u && typeof u === "object" && typeof u.id === "string" && typeof u.sideId === "string"
@@ -315,6 +317,7 @@ export function applyPlanCard(
       continue;
     }
     units = { ...units, [u.id]: u };
+    addedUnits.push(u);
     addedCount++;
     addedNames.push(u.callsign);
   }
@@ -384,7 +387,11 @@ export function applyPlanCard(
   }
 
   return {
-    state: { ...state, scenario, units, pendingCommands: [...state.pendingCommands, ...accepted] },
+    state: {
+      ...state, scenario, units, pendingCommands: [...state.pendingCommands, ...accepted],
+      // 新增單位也進開局兵力表（戰力保存率的分母；同 scenarioStore.addUnits）
+      ...(addedUnits.length ? { roster: { ...rosterOf(state), ...rosterFromUnits(addedUnits) } } : {}),
+    },
     roadblocks,
     applied: accepted.length,
     addedUnits: addedCount,

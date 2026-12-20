@@ -6,7 +6,7 @@
  */
 import type { LngLat, SideId, SimulationState, Unit, VictoryCondition } from "./types";
 import { haversineKm } from "./sim/geo";
-import { rosterOf, strengthOf, timeLimitVerdict } from "./sim/strength";
+import { rosterOf, strengthOf, timeLimitVerdict, withCargo } from "./sim/strength";
 import { subHoldKey, unitsInHoldArea } from "./sim/victory";
 
 export type ObjectiveState = "active" | "done" | "failed";
@@ -53,7 +53,8 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
   const lbl = (c: VictoryCondition) => (en ? c.labelEn ?? c.label : c.label);
   // 被擊毀的單位會從 state.units 移除 → 名稱從場景初始單位表找
   const callsignOf = (id: string) => units[id]?.callsign ?? scn.units.find((u) => u.id === id)?.callsign ?? id;
-  const alive = (id: string) => { const u = units[id]; return !!u && u.hpCurrent > 0; };
+  const live = withCargo(units);   // 登載在載具上的特戰仍算存活
+  const alive = (id: string) => { const u = live[id]; return !!u && u.hpCurrent > 0; };
   const winner = state.outcome?.winner;
   const roster = rosterOf(state);
   const lossOf = (c: Extract<VictoryCondition, { kind: "attrition" }>) => {
@@ -78,7 +79,7 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
     switch (c.kind) {
       case "preserve_unit": return alive(c.unitId);
       case "destroy_unit": return !alive(c.unitId);
-      case "eliminate_side": return !Object.values(units).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
+      case "eliminate_side": return !Object.values(live).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
       case "hold_area": { const t = state.holdProgress?.[subHoldKey(idx, j)]; return t != null && simSec - t >= c.forSec; }
       case "attrition": return lossOf(c) >= c.minLossPct - 1e-9;
       case "time_limit": return simSec >= scn.durationSec;
@@ -89,7 +90,7 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
   return scn.victoryConditions.map((c, idx): ObjectiveStatus => {
     switch (c.kind) {
       case "preserve_unit": {
-        const u = units[c.unitId];
+        const u = live[c.unitId];
         const ok = alive(c.unitId);
         return {
           idx, kind: c.kind, sideId: c.sideId,
@@ -116,7 +117,7 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
       }
       case "eliminate_side": {
         const total = scn.units.filter((u) => u.sideId === c.targetSideId).length;
-        const left = Object.values(units).filter((u) => u.sideId === c.targetSideId && u.hpCurrent > 0).length;
+        const left = Object.values(live).filter((u) => u.sideId === c.targetSideId && u.hpCurrent > 0).length;
         return {
           idx, kind: c.kind, sideId: c.sideId,
           label: lbl(c) ?? (en ? `Eliminate ${sideName(c.targetSideId)}` : `殲滅 ${sideName(c.targetSideId)}`),

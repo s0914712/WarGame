@@ -10,7 +10,7 @@
  */
 import type { RosterEntry, Scenario, SideId, SimulationState, Unit, UnitId, VictoryCondition } from "../types";
 import { haversineKm } from "./geo";
-import { rosterFromUnits, strengthOf, timeLimitVerdict } from "./strength";
+import { rosterFromUnits, strengthOf, timeLimitVerdict, withCargo } from "./strength";
 
 export interface VictoryCheckResult {
   outcome: SimulationState["outcome"];
@@ -31,7 +31,7 @@ export function checkVictory(
   }
 
   const nextHold: SimulationState["holdProgress"] = { ...prevHoldProgress };
-  const ctx: Ctx = { units, scenario, simTimeSec, holdProgress: nextHold, roster: roster ?? rosterFromUnits(scenario.units) };
+  const ctx: Ctx = { units, live: withCargo(units), scenario, simTimeSec, holdProgress: nextHold, roster: roster ?? rosterFromUnits(scenario.units) };
 
   for (let i = 0; i < scenario.victoryConditions.length; i++) {
     const cond = scenario.victoryConditions[i]!;
@@ -61,6 +61,8 @@ interface EvalHit {
 
 interface Ctx {
   units: Record<string, Unit>;
+  /** 含艙內（登載）單位的存活判定表 — preserve / destroy / eliminate 用；hold_area 用 units（位置才對） */
+  live: Record<string, Unit>;
   scenario: Scenario;
   simTimeSec: number;
   holdProgress: SimulationState["holdProgress"];
@@ -100,10 +102,10 @@ function attritionLoss(cond: Extract<VictoryCondition, { kind: "attrition" }>, c
 /** all_of 子條件：對 sideId 而言此刻是否成立 */
 function subSatisfied(c: VictoryCondition, key: number, ctx: Ctx): boolean {
   switch (c.kind) {
-    case "preserve_unit": { const u = ctx.units[c.unitId]; return !!u && u.hpCurrent > 0; }
-    case "destroy_unit": { const u = ctx.units[c.unitId]; return !u || u.hpCurrent <= 0; }
+    case "preserve_unit": { const u = ctx.live[c.unitId]; return !!u && u.hpCurrent > 0; }
+    case "destroy_unit": { const u = ctx.live[c.unitId]; return !u || u.hpCurrent <= 0; }
     case "eliminate_side":
-      return !Object.values(ctx.units).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
+      return !Object.values(ctx.live).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
     case "hold_area": { const h = trackHold(c, key, ctx); return h != null && h >= c.forSec; }
     case "attrition": return attritionLoss(c, ctx) >= c.minLossPct - 1e-9;
     case "time_limit": return ctx.simTimeSec >= ctx.scenario.durationSec;
@@ -118,7 +120,7 @@ function sideEn(scenario: Scenario, id: SideId): string {
 }
 
 function evaluate(cond: VictoryCondition, idx: number, ctx: Ctx): EvalHit | null {
-  const { units, scenario, simTimeSec } = ctx;
+  const { live: units, scenario, simTimeSec } = ctx;
   switch (cond.kind) {
     case "preserve_unit": {
       const u = units[cond.unitId];

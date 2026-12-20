@@ -460,7 +460,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **FLST（`logistics_depot`）**：糧食（人日份）/ 輕彈藥（箱）/ 油料（L）庫存、補給車數（預設 4）、服務半徑（預設 60 km）、派車門檻（預設 70%）。
   - 服務對象：飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 機動雷達車 / 自走砲 / 步兵 / 醫療站。存量 `Unit.sustain {food, lightAmmo}`（0–1，基本攜行量比例）+ 油料沿用 `distanceTravelledKm`（1 L/km）。
   - 基本攜行量：糧食 = 乘員 × `provisionDays`（地面預設 3 天）人日份、輕彈藥 = 乘員 × 1.5 箱；乘員 = `extensions.crewSize` 或依類型預設。
-  - **消耗（每 60 秒結算，所有單位）**：糧秣每日 `extensions.foodPerDay` 份（省略 = 編制人數 × 1）；油料每日 `extensions.fuelPerDay` L 駐止消耗（省略 = `DEFAULT_FUEL_PER_DAY`：飛彈車 60、海岸 SAM 150、愛國者 400、雷達車 250、自走砲 80、步兵 150、醫療 100、特戰 5；空中 / 不動單位 0）+ 行駛 1 L/km，油料 0 = 無法移動；輕彈藥**只依實際交戰** — 每開火一次扣 4%、被命中一次扣 25%，不交戰不消耗。主武器彈藥依實際開火扣彈艙。糧秣 / 輕彈藥見底目前只顯示，不影響戰鬥。
+  - **消耗（每 60 秒結算，所有單位）**：糧秣每日 `extensions.foodPerDay` 份（省略 = 編制人數 × 1）；油料每日 `extensions.fuelPerDay` L 駐止消耗（省略 = `DEFAULT_FUEL_PER_DAY`：飛彈車 / 火箭車 60、海岸 SAM 100、愛國者 50、雷達車 120、自走砲 60、步兵 50、醫療 80、特戰 5 — 讓單位只靠自身油箱（`movementRangeKm` 公升）可駐止 ≥ 4 天；空中 / 不動單位 0）+ 行駛 1 L/km，油料 0 = 無法移動；輕彈藥**只依實際交戰** — 每開火一次扣 4%、被命中一次扣 25%，不交戰不消耗。主武器彈藥依實際開火扣彈艙。糧秣 / 輕彈藥見底目前只顯示，不影響戰鬥。
   - 設定每日消耗：右鍵 → 屬性「每日糧秣 / 每日油料」（攜行上限天數依每日消耗換算）；單位 CSV 後勤欄 `每日糧秣 6；每日油料 80L`（`unitCsv.ts` `UNIT_LOGI_FIELDS`）；或後勤 → 壓力測試「依類型批次設定」。
   - 每 5 秒檢查：任一項 < 門檻、半徑內、沒有車正在前往、距上次整補 ≥ 30 分 → 有空車就派（最缺的先）。出發即從庫存扣貨（缺多少裝多少）。
   - 補給車 `SimulationState.convoys`（`SupplyConvoy`，不是 Unit：不可選取 / 攻擊）：去程 30 kn → 卸載（5 分 + 0.3 秒/L）→ 回程。目標開走 → 追；目標被毀 → 載貨回庫；FLST 被毀 → 車隊移除。
@@ -680,6 +680,7 @@ Plan Mode → 地面單位（雙方皆可放）：國軍 M109A7 自走砲 / 機�
 引擎：`src/wargame/sim/victory.ts` + `src/wargame/sim/strength.ts`（純函式）。開場把每個單位的陣營 / 類型 / HP 上限記進 `SimulationState.roster`（`RosterEntry`；Plan Mode 增刪單位會同步，多人快照與回合制狀態檔都帶），陣亡單位也算在分母。
 
 - **聯盟**：彼此不敵對、有共同敵人的陣營合併計算（例：H 時場景 blue + us）。`coalitions(scn)`。
+- **登載中的特戰**（從 `units` 移進載具 `cargo`）仍算存活（`withCargo`，戰力 / preserve / destroy / eliminate / 目標 HUD 共用），載具被毀才一起損失；回合制計畫卡新增的單位也加進 `roster`。
 - **`time_limit`（時限）**：不再比「剩餘 HP 絕對值」，改比**戰力保存率**（剩餘 HP ÷ 開場 HP）。勝方須 ① 領先 ≥ `minLeadPct`（預設 25 個百分點）且 ② 每個敵對聯盟損失 ≥ `minEnemyLossPct`（預設 60%），否則**平手**。任務目標 HUD 顯示「若現在結算：…」預估（天平圖示），簡報頁附上規則。
 - **`attrition`**：`sideId` 讓 `targetSideId` 損失 ≥ `minLossPct`（`measure: "hp"` 預設 / `"count"` 依單位數，可用 `kinds` 限定類型，例：擊沉 2 艘以上運補艦）。
 - **`all_of`**：子條件全部達成才勝（子條件可為 preserve / destroy / eliminate / hold_area / attrition / time_limit；time_limit 子條件 = 撐到時限）。

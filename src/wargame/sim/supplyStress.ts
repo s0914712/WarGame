@@ -342,6 +342,9 @@ function findingsOf(
   units: StressUnitRow[], depots: StressDepotRow[], s: StressResult["summary"], opts: StressOptions, nFlst: number, nAst: number,
 ): StressFinding[] {
   const out: StressFinding[] = [];
+  if (units.length === 0) {
+    return [{ level: "warn", zh: "此方沒有存活的地面單位，無可測試的對象。", en: "This side has no surviving ground units — nothing to test." }];
+  }
   const names = (list: StressUnitRow[]) => list.slice(0, 6).map((r) => r.callsign).join("、") + (list.length > 6 ? ` 等 ${list.length} 個` : "");
   const namesEn = (list: StressUnitRow[]) => list.slice(0, 6).map((r) => r.callsign).join(", ") + (list.length > 6 ? ` +${list.length - 6} more` : "");
   if (nFlst === 0) out.push({ level: "bad", zh: "沒有 FLST 後勤整補點：糧秣 / 油料 / 輕彈藥無人補給，只能靠單位攜行量。", en: "No FLST logistics point: food / fuel / light ammo are never resupplied — units live on their basic load." });

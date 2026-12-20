@@ -34,10 +34,14 @@ export const AST_RELOAD_PER_SEC = 1 / 20;          // 每輛每 20 秒裝 1 枚
 export const AST_MISSILE_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs", "sam_coastal", "sam_patriot"];
 export const AST_SERVED_KINDS: readonly UnitKind[] = [...AST_MISSILE_KINDS, "artillery", "infantry"];
 export const FLST_SERVED_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs", "sam_coastal", "sam_patriot", "mobile_radar", "artillery", "infantry", "medical"];
-/** 每日油料消耗預設（公升 / 日；駐止 / 發電機 / 怠速），未列 = 0（只算移動耗油） */
+/**
+ * 每日油料消耗預設（公升 / 日；駐止 / 發電機 / 怠速），未列 = 0（只算移動耗油）。
+ * 油箱 = movementRangeKm 公升（1 L/km）→ 預設值讓單位只靠自身油箱駐止 ≥ 4 天
+ * （例：愛國者油箱 200 L ÷ 50 = 4 天）；更耗油的編成在屬性 / CSV 自行設定 fuelPerDay。
+ */
 export const DEFAULT_FUEL_PER_DAY: Partial<Record<UnitKind, number>> = {
-  missile_launcher: 60, mlrs: 60, sam_coastal: 150, sam_patriot: 400, mobile_radar: 250,
-  artillery: 80, infantry: 150, medical: 100, sof: 5,
+  missile_launcher: 60, mlrs: 60, sam_coastal: 100, sam_patriot: 50, mobile_radar: 120,
+  artillery: 60, infantry: 50, medical: 80, sof: 5,
 };
 export const LIGHT_AMMO_PER_SHOT = 0.04;           // 每次開火消耗基本攜行輕彈藥的 4%
 export const AMMO_TRUCK_MISSILES = 8;              // 一輛彈藥車最多載 8 枚飛彈

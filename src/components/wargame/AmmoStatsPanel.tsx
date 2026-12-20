@@ -21,7 +21,7 @@ import { formatSimClock } from "../../wargame/sim/schedule";
 import { flagStore } from "../../wargame/editor/flagStore";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { formatStressCsv } from "../../wargame/sim/supplyStress";
-import { SupplyStressView, stressResultStore } from "./SupplyStressView";
+import { SupplyStressView, stressResultFor, stressResultStore } from "./SupplyStressView";
 import type { Domain } from "../../wargame/types";
 
 // ── 開關狀態 ───────────────────────────────────────────────
@@ -73,14 +73,15 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   const shortLabel = (c: AmmoClass) => (c === "hf2" ? (en ? "HF-2" : "雄二") : c === "hf3" ? (en ? "HF-3" : "雄三") : (en ? "Other" : "其他"));
 
   const panelView = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.getView);
-  const stress = useSyncExternalStore(stressResultStore.subscribe, stressResultStore.get);
-  const stressReady = !!stress && stress.result.opts.sideId === sideId;
+  useSyncExternalStore(stressResultStore.subscribe, stressResultStore.get);
+  const stress = stressResultFor(sideId);
+  const stressReady = !!stress;
   const exportCsv = () => {
     if (panelView === "stress" && !stressReady) return;
     const text = panelView === "roster"
       ? formatUnitRosterCsv(computeUnitRoster(scenarioStore.getState(), sideId, flagStore.getFlags()), sideName, wargameClock.getSimTime())
       : panelView === "stress"
-        ? formatStressCsv(stress!.result, sideName, en)
+        ? formatStressCsv(stress!, sideName, en)
         : formatAmmoStatsCsv(stats, sideName, wargameClock.getSimTime());
     const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
