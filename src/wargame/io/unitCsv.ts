@@ -131,6 +131,11 @@ function detectDelimiter(text: string): string {
   return cands.reduce((best, d) => (count(d) > count(best) ? d : best), ",");
 }
 
+/** 通用 CSV 斷表（自動判斷分隔符號、去 # 註解與空行）—— 圖形 / 隱蔽地點 CSV 共用 */
+export function parseCsvTable(text: string): { line: number; cells: string[] }[] {
+  return splitRows(text, detectDelimiter(text));
+}
+
 // ─────────────── 名稱對照 ───────────────
 
 const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s_\-()（）［］\[\]]/g, "");

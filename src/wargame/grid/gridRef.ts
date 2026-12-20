@@ -104,3 +104,22 @@ export function lngLatToGrid(lng: number, lat: number): GridCell | null {
 export function gridRefOf(lng: number, lat: number): string {
   return lngLatToGrid(lng, lat)?.child ?? "";
 }
+
+/**
+ * 方格名 → 中心經緯度：「CA127」→ 3′ 格中心、「CA127-6」→ 1′ 子格中心；
+ * 不分大小寫、容許空白（CA 127 - 6）；格名不合法或超出範圍回 null。
+ */
+export function gridRefToLngLat(ref: string): LngLat | null {
+  const m = ref.normalize("NFKC").toUpperCase().replace(/\s+/g, "").match(/^([A-Z])([A-Z])(\d{1,3})(?:-([1-9]))?$/);
+  if (!m) return null;
+  const col = (m[1]!.charCodeAt(0) - 65) * 26 + (m[2]!.charCodeAt(0) - 65) + 1;
+  const row = Number(m[3]);
+  if (col < 1 || col > GRID_COLS || row < 1 || row > GRID_ROWS) return null;
+  let lng = colCenterLng(col), lat = rowCenterLat(row);
+  if (m[4]) {
+    const s = Number(m[4]) - 1;
+    lng += ((s % 3) - 1) * GRID_SUB_MIN / 60;
+    lat += (1 - Math.floor(s / 3)) * GRID_SUB_MIN / 60;
+  }
+  return [lng, lat];
+}

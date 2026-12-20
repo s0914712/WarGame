@@ -157,8 +157,8 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
             {children}
           </BarButton>
         )} />
-        <BarButton accent="#f472b6" active={rulerActive}
-          title={lang === "en" ? "Ruler — measure distance / bearing, draw lines, rectangles, circles, polygons, sectors in your own layers" : "尺規：量測距離與方位、畫線段 / 矩形 / 圓 / 多邊形 / 扇形（自訂圖層）"}
+        <BarButton accent="#f472b6" active={rulerActive} testId="topbar-ruler"
+          title={lang === "en" ? "Ruler & layers — measure distance / bearing; draw points, lines, rectangles, circles, polygons, sectors, arcs in your own layers; import GeoJSON / KML / CSV shapes and potential hide sites" : "尺規 / 圖層：量測距離與方位；畫點 / 線段 / 矩形 / 圓 / 多邊形 / 扇形 / 弧線（自訂圖層）；匯入 GeoJSON / KML / CSV 圖形與潛在隱蔽地點"}
           onClick={() => { if (rulerActive) { rulerStore.setActive(false); drawStore.setOpen(false); } else rulerStore.setActive(true); }}>
           <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler" : " 尺規")}
         </BarButton>
