@@ -252,7 +252,7 @@ export function LandingScreen({ map }: Props) {
       {/* 語言切換（右上） */}
       <LangPicker isMobile={isMobile} />
 
-      {/* 標題（左上）：WarGame / of Taiwan */}
+      {/* 標題（左上）：Commander's / Sketchpad（指揮官的小畫家） */}
       <div className="wg-ld-in" style={{
         position: "absolute",
         left: isMobile ? 20 : "7%", top: isMobile ? "calc(env(safe-area-inset-top, 0px) + 56px)" : "5%",
@@ -261,17 +261,17 @@ export function LandingScreen({ map }: Props) {
           fontSize: isMobile ? 44 : "clamp(52px, 5.6vw, 92px)", fontWeight: 900, lineHeight: 0.95,
           letterSpacing: isMobile ? 1 : 3, textShadow: "0 4px 24px rgba(0,0,0,0.6)",
         }}>
-          WarGame
+          Commander&rsquo;s
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6 }}>
           <span style={{ height: 3, width: isMobile ? 28 : 56, background: ACCENT, borderRadius: 2, boxShadow: `0 0 12px ${ACCENT}` }} />
           <span style={{
             fontSize: isMobile ? 20 : "clamp(22px, 2.2vw, 36px)", fontWeight: 700, color: ACCENT,
             letterSpacing: isMobile ? 4 : 8, textTransform: "uppercase",
-          }}>of Taiwan</span>
+          }}>Sketchpad</span>
         </div>
         <div style={{ marginTop: 10, fontSize: isMobile ? 13 : 16, color: "#94a3b8", letterSpacing: 2 }}>
-          {lang === "en" ? "Taiwan Strait Wargame Platform" : "台灣兵棋推演平台"}
+          {lang === "en" ? "Commander's Sketchpad · Taiwan Strait wargame" : "指揮官的小畫家 · 台灣兵棋推演平台"}
         </div>
       </div>
 
