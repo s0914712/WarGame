@@ -213,7 +213,7 @@ export const IRAN_HORMUZ_2030: Scenario = {
 勝利條件：
 • 伊朗 — 在荷莫茲海峽核心區（56.4°E, 26.4°N，半徑 30 km）維持 hold 20 分 = 封鎖成立 = 紅勝
 • 美國 — 殲滅伊朗所有 兵力（快艇 + SSK + ASBM） = 藍勝
-• 90 分時限 — 比殘存戰力`,
+• 90 分時限 — 比戰力保存率`,
     en: `H-Hour: Iran launches asymmetric attack on US 5th Fleet to close the Strait of Hormuz (~20% of global oil shipping transits here).
 
 【Iran】4 anti-ship ballistic missiles (incl. 2 strategic Khorramshahr) / 3 coastal Noor-Qader batteries / 12 IRGCN fast attack craft / 3 Kilo SSK / 6 Shahed-136 kamikaze drones / F-14A + MiG-29 fighters + 2 airbases + 2 radars. Doctrine: saturation strike on CSG.
@@ -244,6 +244,6 @@ Victory conditions:
     { kind: "eliminate_side", targetSideId: "red", sideId: "us",
       label: "美方殲滅伊朗全部兵力", labelEn: "US eliminates all Iranian forces" },
     // 時限結束 fallback
-    { kind: "time_limit", label: "90 分時限 — 比殘存戰力", labelEn: "90-min time limit — compare remaining strength" },
+    { kind: "time_limit", label: "90 分時限 — 比戰力保存率", labelEn: "90-min time limit — compare strength retained" },
   ],
 };

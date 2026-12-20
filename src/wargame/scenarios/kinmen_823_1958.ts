@@ -236,7 +236,7 @@ export const KINMEN_823_1958: Scenario = {
       "本場景聚焦 9 月 1–2 日「九二海戰」（料羅灣海戰）：美堅號 LSM-249 載「彈道測向儀」雷達與美軍顧問搶運料羅，" +
       "由海軍副總司令黎玉璽指揮、姚道義旗艦維源號率沱江、柳江護航。解放軍張逸民魚雷快艇大隊（174 等 6 艇）與" +
       "魏垣武 55 甲型砲艇（556/557/558）夜襲船團——魚雷因定深過深、誤判目標全脫靶，砲艇與沱江近距對轟（沱江主砲卡彈、" +
-      "彈孔 70 餘、10 餘殉職、重創除役），撤退中共軍 174、180 艇相撞 / 遭砲火擊沉。把運補艦安全送進料羅灣卸載，即為勝利。",
+      "彈孔 70 餘、10 餘殉職、重創除役），撤退中共軍 174、180 艇相撞 / 遭砲火擊沉。至少 2 艘運補艦同時在料羅灣卸載 10 分鐘即為勝利；中海艦被擊沉、或 3 艘運補艦沉 2 艘即敗。",
     en: "23 Aug 1958, 17:30 — PLA shore batteries (Xiamen, Weitou, Lianhe, Dadeng) open a surprise " +
       "bombardment of Kinmen: ~57,000 shells in two hours, killing deputy commanders Zhao Jiaxiang and Zhang Jie. " +
       "Kinmen needs ~300 tons of supply a day.\n" +
@@ -245,10 +245,10 @@ export const KINMEN_823_1958: Scenario = {
       "with Tuojiang (PC-1247) and Liujiang (PC-461) under VADM Li Yuxi. Zhang Yimin's torpedo-boat squadron (boat 174 " +
       "and five others) and Wei Yuanwu's 55-type gunboats (556/557/558) ambush at night — the torpedoes all miss " +
       "(set too deep, wrong target), the gunboats trade fire with Tuojiang (jammed main gun, 70+ holes, crippled), " +
-      "and PLA boats 174 and 180 are lost in the retreat. Land the supply ship at Liaoluo to win.",
+      "and PLA boats 174 and 180 are lost in the retreat. Win by getting at least 2 supply ships to unload together in Liaoluo Bay for 10 min; lose if Chung Hai is sunk or 2 of the 3 supply ships go down.",
   },
   startSimTimeSec: 0,
-  durationSec: 2400, // 40 分鐘
+  durationSec: 2700, // 45 分鐘（船團約 t=1800 抵料羅灣 + 卸載 10 分鐘）
   sides: SIDES,
   units: [...BLUE_UNITS, ...RED_UNITS],
   pendingCommands: [],
@@ -265,15 +265,19 @@ export const KINMEN_823_1958: Scenario = {
       centerLngLat: [118.42, 24.40], // 料羅灣
       radiusKm: 4,
       sideId: "blue",
-      forSec: 300,
+      forSec: 600,
       requireKinds: ["supply_ship"], // 必須是運補艦抵達卸載（岸砲/護航艦在區內不算）
-      label: "運補成功 — 補給船團進入料羅灣卸載 5 分鐘", labelEn: "Resupply success — convoy unloads in Liaoluo Bay for 5 min",
+      minUnits: 2,                   // 至少 2 艘運補艦同時卸載（舊版 1 艘 5 分鐘、不下指令也會自動達成）
+      label: "運補成功 — 至少 2 艘運補艦在料羅灣同時卸載 10 分鐘", labelEn: "Resupply success — at least 2 supply ships unload together in Liaoluo Bay for 10 min",
     },
     // 紅方勝：擊沉運補旗艦中海艦
     { kind: "destroy_unit", unitId: "BLUE-LST-01", sideId: "red", label: "共軍擊沉運補旗艦中海艦", labelEn: "PLA sinks the convoy flagship ROCS Chung Hai" },
+    // 紅方勝：擊沉 2 艘以上運補艦（3 艘中）→ 運補量不足
+    { kind: "attrition", targetSideId: "blue", sideId: "red", kinds: ["supply_ship"], measure: "count", minLossPct: 66,
+      label: "共軍擊沉 2 艘以上運補艦", labelEn: "PLA sinks 2 or more supply ships" },
     // 紅方勝（保底）：殲滅金門守軍與船團
     { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "共軍殲滅金門守軍與船團", labelEn: "PLA eliminates the Kinmen garrison and convoy" },
-    // 時限結束比殘存戰力
-    { kind: "time_limit", label: "時限結束 — 比殘存戰力", labelEn: "Time limit — compare remaining strength" },
+    // 時限結束比戰力保存率
+    { kind: "time_limit", label: "時限結束 — 比戰力保存率", labelEn: "Time limit — compare strength retained" },
   ],
 };

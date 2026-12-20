@@ -22,6 +22,7 @@ import type { SideId, VictoryCondition } from "../wargame/types";
 import { t, useLang } from "../wargame/i18n/lang";
 import { netStore } from "../wargame/net/netStore";
 import { conditionLabel, scenarioName, sideName } from "../wargame/i18n/names";
+import { TIME_LIMIT_MIN_ENEMY_LOSS_PCT, TIME_LIMIT_MIN_LEAD_PCT } from "../wargame/sim/strength";
 
 function getScenarioId(): string {
   return scenarioStore.getState().scenario.id;
@@ -293,23 +294,35 @@ function Section({ icon, title, children }: {
   );
 }
 
+function timeRule(c: Extract<VictoryCondition, { kind: "time_limit" }>, en: boolean): string {
+  const lead = c.minLeadPct ?? TIME_LIMIT_MIN_LEAD_PCT;
+  const loss = c.minEnemyLossPct ?? TIME_LIMIT_MIN_ENEMY_LOSS_PCT;
+  return en
+    ? `strength retained (remaining ÷ starting HP, allies pooled): win needs a lead of ≥ ${lead} pts and enemy losses ≥ ${loss}%, otherwise draw`
+    : `比戰力保存率（剩餘 ÷ 開局 HP，友軍合計）：須領先 ≥ ${lead} 個百分點且敵方損失 ≥ ${loss}%，否則平手`;
+}
+
 function formatCondition(c: VictoryCondition, en: boolean): string {
   const label = conditionLabel(c, en);
-  if (label) return label;
+  if (label) return c.kind === "time_limit" ? `${label}${en ? " — " : "　"}${timeRule(c, en)}` : label;
   if (en) {
     switch (c.kind) {
       case "preserve_unit":   return `${c.sideId} preserves ${c.unitId}`;
       case "destroy_unit":    return `${c.sideId} destroys ${c.unitId}`;
       case "eliminate_side":  return `${c.sideId} eliminates all ${c.targetSideId} forces`;
-      case "hold_area":       return `${c.sideId} holds the objective area for ${c.forSec} s`;
-      case "time_limit":      return "Time limit → higher surviving strength wins (< 20% gap is a draw)";
+      case "hold_area":       return `${c.sideId} holds the objective area for ${c.forSec} s${(c.minUnits ?? 1) > 1 ? ` with ${c.minUnits} units` : ""}`;
+      case "attrition":       return `${c.sideId} inflicts ≥ ${c.minLossPct}% losses on ${c.targetSideId}`;
+      case "all_of":          return `${c.sideId} meets all of: ${c.conditions.map((x) => formatCondition(x, en)).join(" + ")}`;
+      case "time_limit":      return `Time limit → ${timeRule(c, en)}`;
     }
   }
   switch (c.kind) {
     case "preserve_unit":   return `${c.sideId} 方守住 ${c.unitId}`;
     case "destroy_unit":    return `${c.sideId} 方擊毀 ${c.unitId}`;
     case "eliminate_side":  return `${c.sideId} 方殲滅 ${c.targetSideId} 全部兵力`;
-    case "hold_area":       return `${c.sideId} 方控制目標區 ${c.forSec} 秒`;
-    case "time_limit":      return "時限結束 → 殘存戰力高者勝（差距 < 20% 為平手）";
+    case "hold_area":       return `${c.sideId} 方${(c.minUnits ?? 1) > 1 ? ` ${c.minUnits} 個單位` : ""}控制目標區 ${c.forSec} 秒`;
+    case "attrition":       return `${c.sideId} 方使 ${c.targetSideId} 方損失 ≥ ${c.minLossPct}%`;
+    case "all_of":          return `${c.sideId} 方同時達成：${c.conditions.map((x) => formatCondition(x, en)).join("＋")}`;
+    case "time_limit":      return `時限結束 → ${timeRule(c, en)}`;
   }
 }

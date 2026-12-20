@@ -72,27 +72,32 @@ export function convoyStatusText(state: SimulationState, c: SupplyConvoy, en = l
   const target = state.units[c.targetId];
   const depot = state.units[c.depotId];
   const tName = target?.callsign ?? "?";
-  const dName = depot?.callsign ?? "FLST";
+  const dName = depot?.callsign ?? (c.cargo.ammo ? "AST" : "FLST");
+  const truck = c.cargo.ammo ? (en ? "Ammo truck" : "彈藥車") : (en ? "Truck" : "補給車");
   let title: string;
   if (c.phase === "outbound") {
     const km = target ? remainingKm(c, [target.position.lng, target.position.lat]) : 0;
     const eta = km / (c.speedKnots * 1.852 / 3600 || 1);
-    title = en ? `Truck ${c.truckNo} → ${tName} · ${km.toFixed(1)} km · ETA ${mmss(eta)}`
-               : `補給車 ${c.truckNo} → ${tName} · 去程 ${km.toFixed(1)} km · 約 ${mmss(eta)}`;
+    title = en ? `${truck} ${c.truckNo} → ${tName} · ${km.toFixed(1)} km · ETA ${mmss(eta)}`
+               : `${truck} ${c.truckNo} → ${tName} · 去程 ${km.toFixed(1)} km · 約 ${mmss(eta)}`;
   } else if (c.phase === "unloading") {
     const left = (c.unloadDoneSimSec ?? state.simTimeSec) - state.simTimeSec;
-    title = en ? `Truck ${c.truckNo} @ ${tName} · unloading ${mmss(left)}`
-               : `補給車 ${c.truckNo} @ ${tName} · 卸載中 剩 ${mmss(left)}`;
+    title = en ? `${truck} ${c.truckNo} @ ${tName} · unloading ${mmss(left)}`
+               : `${truck} ${c.truckNo} @ ${tName} · 卸載中 剩 ${mmss(left)}`;
   } else {
     const km = depot ? remainingKm(c, [depot.position.lng, depot.position.lat]) : 0;
-    title = en ? `Truck ${c.truckNo} → ${dName} (return) · ${km.toFixed(1)} km`
-               : `補給車 ${c.truckNo} 回程 → ${dName} · ${km.toFixed(1)} km`;
+    title = en ? `${truck} ${c.truckNo} → ${dName} (return) · ${km.toFixed(1)} km`
+               : `${truck} ${c.truckNo} 回程 → ${dName} · ${km.toFixed(1)} km`;
   }
-  const { food, lightAmmo, fuel } = c.cargo;
+  const { food, lightAmmo, fuel, ammo } = c.cargo;
   const items = [
     food > 0 ? (en ? `Food ${food}` : `糧食 ${food} 份`) : "",
     lightAmmo > 0 ? (en ? `Lt ammo ${lightAmmo}` : `輕彈藥 ${lightAmmo} 箱`) : "",
     fuel > 0 ? (en ? `Fuel ${fuel.toLocaleString()} L` : `油料 ${fuel.toLocaleString()} L`) : "",
+    (ammo?.stockHf2 ?? 0) > 0 ? (en ? `HF-2 ×${ammo!.stockHf2}` : `雄二 ${ammo!.stockHf2} 枚`) : "",
+    (ammo?.stockHf3 ?? 0) > 0 ? (en ? `HF-3 ×${ammo!.stockHf3}` : `雄三 ${ammo!.stockHf3} 枚`) : "",
+    (ammo?.stockMissiles ?? 0) > 0 ? (en ? `Missiles ×${ammo!.stockMissiles}` : `飛彈 ${ammo!.stockMissiles} 枚`) : "",
+    (ammo?.stockShells ?? 0) > 0 ? (en ? `Shells ×${ammo!.stockShells}` : `砲彈 ${ammo!.stockShells} 發`) : "",
   ].filter(Boolean);
   const cargo = items.length === 0 ? (en ? "empty" : "空車") : items.join(" · ");
   return { title, cargo };
@@ -110,13 +115,22 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
   const lns: GeoJSON.Feature[] = [];
   for (const u of Object.values(state.units)) {
     if ((u.kind !== "ammo_depot" && u.kind !== "logistics_depot") || u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
-    const r = depotParams(u).radiusKm;
+    const dp = depotParams(u);
+    const r = dp.radiusKm;
     if (r <= 0) continue;
     lns.push({
       type: "Feature",
       properties: { kind: "ring", color: colors.get(u.sideId) ?? "#94a3b8" },
       geometry: { type: "LineString", coordinates: circle([u.position.lng, u.position.lat], r) },
     });
+    // AST 有彈藥車 → 再畫配送半徑
+    if (u.kind === "ammo_depot" && dp.truckCount > 0 && dp.deliveryRadiusKm > r) {
+      lns.push({
+        type: "Feature",
+        properties: { kind: "ring", color: colors.get(u.sideId) ?? "#94a3b8" },
+        geometry: { type: "LineString", coordinates: circle([u.position.lng, u.position.lat], dp.deliveryRadiusKm, 96) },
+      });
+    }
   }
   for (const c of state.convoys ?? []) {
     if (!visibleSide(c.sideId)) continue;

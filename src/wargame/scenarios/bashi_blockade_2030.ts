@@ -215,6 +215,6 @@ export const BASHI_BLOCKADE_2030: Scenario = {
       sideId: "blue",
       label: "聯軍 — 殲滅紅方所有兵力", labelEn: "Coalition — eliminate all Red forces",
     },
-    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
+    { kind: "time_limit", label: "時限結束比戰力保存率", labelEn: "Time limit — compare strength retained" },
   ],
 };

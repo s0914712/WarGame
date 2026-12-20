@@ -136,6 +136,8 @@ export function filterStateForSide(state: SimulationState, sideId: SideId): Simu
     ...(state.passiveContacts ? { passiveContacts: state.passiveContacts.filter((p) => p.observerSideId === sideId) } : {}),
     tmaTracks: tma,
     crossFixTimers: state.crossFixTimers?.[sideId] ? { [sideId]: state.crossFixTimers[sideId] } : {},
+    // 開局兵力表只留本方 / 盟軍（敵方編成不外洩）
+    ...(state.roster ? { roster: Object.fromEntries(Object.entries(state.roster).filter(([, r]) => !hostile(r.sideId))) } : {}),
   };
 }
 

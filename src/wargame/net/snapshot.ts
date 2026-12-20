@@ -35,6 +35,7 @@ export interface StateSnapshot {
   convoys?: SimulationState["convoys"];
   passiveContacts?: SimulationState["passiveContacts"];
   holdProgress: SimulationState["holdProgress"];
+  roster?: SimulationState["roster"];
   outcome: SimulationState["outcome"];
   /** events 陣列從 eventsAll 的哪個 index 開始 */
   eventsFrom: number;
@@ -65,6 +66,7 @@ export function buildSnapshot(
     convoys: state.convoys,
     passiveContacts: state.passiveContacts,
     holdProgress: state.holdProgress,
+    roster: state.roster,
     outcome: state.outcome,
     eventsFrom,
     events: state.eventsAll.slice(eventsFrom),
@@ -104,6 +106,7 @@ export function restoreFullState(snap: StateSnapshot): void {
     convoys: snap.convoys,
     passiveContacts: snap.passiveContacts,
     holdProgress: snap.holdProgress,
+    ...(snap.roster ? { roster: snap.roster } : {}),
     outcome: snap.outcome,
     eventsThisTick: [],
     eventsAll: snap.eventsFrom === 0 ? snap.events : cur.eventsAll,
@@ -174,6 +177,7 @@ function frame() {
     convoys: cur.convoys,
     passiveContacts: cur.passiveContacts,
     holdProgress: cur.holdProgress,
+    ...(cur.roster ? { roster: cur.roster } : {}),
     outcome: cur.outcome,
     eventsThisTick: [],
     eventsAll: authEvents,

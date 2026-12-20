@@ -122,6 +122,7 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
     afterReplen.simTimeSec,
     afterReplen.holdProgress,
     afterReplen.outcome,
+    afterReplen.roster,
   );
 
   if (victory.outcome !== afterReplen.outcome ||

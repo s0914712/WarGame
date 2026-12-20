@@ -12,7 +12,9 @@ import { flagStore } from "../../wargame/editor/flagStore";
 import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "../../wargame/catalog/units";
-import { fuelFrac, provisionDaysLeft, provisionDaysOf, sustainOf } from "../../wargame/sim/depotLogistics";
+import {
+  crewOf, foodCapDays, foodPerDayOf, fuelDaysLeft, fuelFrac, fuelPerDayOf, provisionDaysLeft, sustainOf,
+} from "../../wargame/sim/depotLogistics";
 import { effectiveSchedule, formatSimClock } from "../../wargame/sim/schedule";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
 import { dialogBox, dialogBtn, dialogInput } from "./ScheduleDialog";
@@ -93,8 +95,9 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
   const done = sched.filter((s) => s.reachedSimSec !== undefined).length;
   const now = scenarioStore.getState().simTimeSec;
 
-  // ── 糧秣 ──
-  const cap = provisionDaysOf(unit);
+  // ── 糧秣（cap = 以目前每日消耗量算的攜行天數）──
+  const cap = foodCapDays(unit);
+  const foodPerDay = foodPerDayOf(unit);
   const left = provisionDaysLeft(unit);
   const setSupply = (patch: Parameters<typeof scenarioStore.updateUnitSupply>[1], label: string) => {
     if (blocked) return;
@@ -109,19 +112,31 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
   };
   const setCap = (newCap: number, keepDays = left ?? newCap) => {
     if (blocked || cap === null) return;
-    const prevCap = cap;
+    // provisionDays 以「每人每日 1 份」計 → 換算：攜行份數 = 天數 × 每日消耗
+    const toProvision = (d: number) => (d * foodPerDay) / crewOf(unit);
+    const prevProvision = toProvision(cap);
     const prevSustain = unit.sustain;
-    scenarioStore.updateUnitExtension(unit.id, "provisionDays", newCap);
+    scenarioStore.updateUnitExtension(unit.id, "provisionDays", toProvision(newCap));
     scenarioStore.updateUnitSupply(unit.id, { sustain: { ...sustainOf(unit), food: Math.min(1, keepDays / newCap) } });
     undoStore.recordCustom(en ? "Edit provisions" : "編輯糧秣", () => {
-      scenarioStore.updateUnitExtension(unit.id, "provisionDays", prevCap);
+      scenarioStore.updateUnitExtension(unit.id, "provisionDays", prevProvision);
       scenarioStore.updateUnitSupply(unit.id, { sustain: prevSustain });
     });
+  };
+  /** 每日消耗量（份 / 日、L / 日）；復原 = 寫回修改前的有效值 */
+  const setRate = (key: "foodPerDay" | "fuelPerDay", v: number, prev: number) => {
+    if (blocked || v === prev) return;
+    scenarioStore.updateUnitExtension(unit.id, key, v);
+    undoStore.recordCustom(key === "foodPerDay" ? (en ? "Edit daily provisions" : "編輯每日糧秣") : (en ? "Edit daily fuel" : "編輯每日油料"),
+      () => { scenarioStore.updateUnitExtension(unit.id, key, prev); });
   };
 
   // ── 油料 ──
   const hasFuel = unit.core.movementRangeKm > 0;
   const fuel = hasFuel ? fuelFrac(unit) : 1;
+  const idleFuel = hasFuel && cat?.domain === "land";
+  const fuelPerDay = fuelPerDayOf(unit);
+  const fuelDays = fuelDaysLeft(unit);
 
   const flags = flagStore.forUnit(unit.id);
   const showAmmo = (unit.weapons?.length ?? 0) > 0 || canMountHf(unit);
@@ -211,6 +226,14 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
               {left <= 1 && <span style={{ color: left <= 0 ? "#f87171" : "#fbbf24" }}>{left <= 0 ? (en ? "out" : "已斷糧") : (en ? "low" : "偏低")}</span>}
             </div>
           )}
+          {cap !== null && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 14, marginBottom: 8 }}>
+              <span style={{ width: 92, color: "#cbd5e1" }}>{en ? "Daily rations" : "每日糧秣"}</span>
+              <NumField testId="attr-food-per-day" value={r1(foodPerDay)} min={0.1} max={5000} step={1} disabled={blocked}
+                onCommit={(v) => setRate("foodPerDay", v, foodPerDay)} />
+              <span style={{ color: "#94a3b8" }}>{en ? `rations / day (crew ${crewOf(unit)})` : `份 / 日（編制 ${crewOf(unit)} 人）`}</span>
+            </div>
+          )}
           {hasFuel && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 14 }}>
               <span style={{ width: 92, color: "#cbd5e1" }}>{en ? "Fuel" : "油料"}</span>
@@ -219,9 +242,20 @@ export function UnitAttributesDialog({ unitId }: { unitId: string }) {
               <span style={{ color: "#94a3b8" }}>% · {en ? "range left" : "剩餘航程"} {Math.round(fuel * unit.core.movementRangeKm)} km</span>
             </div>
           )}
+          {idleFuel && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 14, marginTop: 8 }}>
+              <span style={{ width: 92, color: "#cbd5e1" }}>{en ? "Daily fuel" : "每日油料"}</span>
+              <NumField testId="attr-fuel-per-day" value={Math.round(fuelPerDay)} min={0} max={20000} step={10} disabled={blocked}
+                onCommit={(v) => setRate("fuelPerDay", v, fuelPerDay)} />
+              <span style={{ color: "#94a3b8" }}>
+                {en ? "L / day idle (generators, heaters)" : "L / 日（駐止：發電機、暖車）"}
+                {fuelDays !== null && <> · {en ? "lasts" : "可撐"} {r1(fuelDays)} {en ? "days" : "天"}</>}
+              </span>
+            </div>
+          )}
           <div style={{ fontSize: 12, color: "#64748b", marginTop: 6, lineHeight: 1.5 }}>
-            {en ? "Provisions are eaten continuously (1 day per day). Running out only shows a warning. FLST trucks refill missile / radar vehicles."
-                : "糧秣隨時間消耗（每天 1 天份）；見底目前只顯示警示。地面飛彈車 / 雷達車可由 FLST 補給車補回。"}
+            {en ? "Rations are eaten at the daily rate; fuel burns at the daily idle rate plus 1 L per km driven (fuel 0 = cannot move). Light ammo is used only by actual firing / hits. FLST trucks refill missile, radar, artillery, infantry and medical units. Test it under Logistics → Stress test."
+                : "糧秣依每日消耗量扣；油料 = 每日駐止消耗 + 每行駛 1 km 1 L（油料 0 = 無法移動）；輕彈藥只依實際交戰（開火 / 被擊中）消耗。飛彈車 / 雷達車 / 自走砲 / 步兵 / 醫療站可由 FLST 補給車補回。可到「後勤 → 壓力測試」檢驗。"}
           </div>
         </Section>
       )}

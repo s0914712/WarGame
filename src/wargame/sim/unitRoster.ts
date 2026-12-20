@@ -6,7 +6,7 @@ import type { Domain, SideId, SimulationState, Unit, UnitId } from "../types";
 import { UNIT_CATALOG, UNIT_KIND_DISPLAY_EN } from "../catalog/units";
 import { formatAmmoCell } from "../io/unitCsv";
 import { csvCell } from "../io/csvCell";
-import { fuelFrac, provisionDaysLeft, provisionDaysOf } from "./depotLogistics";
+import { foodCapDays, fuelFrac, provisionDaysLeft } from "./depotLogistics";
 import { formatSimClock } from "./schedule";
 import { withPendingSchedule } from "./schedule";
 
@@ -51,7 +51,7 @@ export function rosterRow(u: Unit, nowSimSec: number, flags: readonly RosterFlag
     ammoCur: Math.floor(u.ammoCurrent + 1e-6),
     ammoMax: Math.round(u.ammoMax),
     foodDays: provisionDaysLeft(u),
-    foodCap: provisionDaysOf(u),
+    foodCap: foodCapDays(u),
     fuel: u.core.movementRangeKm > 0 ? fuelFrac(u) : null,
     stopsTotal: sched.length,
     stopsDone: sched.filter((s) => s.reachedSimSec !== undefined).length,

@@ -15,7 +15,10 @@
  * 「已發射」「隨車損失」才不會在單位陣亡後消失。
  */
 import type { SideId, SimulationState, Unit, UnitKind, WeaponMagazine } from "../types";
-import { astStockKey, depotParams, isAstServed } from "./depotLogistics";
+import { AST_MISSILE_KINDS, astStockKey, depotParams } from "./depotLogistics";
+
+/** 飛彈統計只看飛彈類服務對象（自走砲 / 步兵的砲彈不算「其他飛彈」） */
+const isAstServed = (u: Pick<Unit, "kind">) => AST_MISSILE_KINDS.includes(u.kind);
 import { haversineKm } from "./geo";
 import { formatSimClock } from "./schedule";
 import { csvCell } from "../io/csvCell";
@@ -83,7 +86,7 @@ function isMissileCarrier(u: Pick<Unit, "kind" | "weapons">): boolean {
 /** 累加一個彈艙到分彈種載量（非 AST 單位身上的「其他」武器不算 — 只統計雄風） */
 function addMag(load: Record<AmmoClass, Load>, served: boolean, weaponId: string, cur: number, max: number, fired: number) {
   const c = ammoClassOf(weaponId);
-  if (c === "other" && !served) return;
+  if (c === "other" && (!served || astStockKey(weaponId) === "stockShells")) return;
   load[c].cur += cur;
   load[c].max += max;
   load[c].fired += fired;

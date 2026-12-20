@@ -337,7 +337,9 @@ export const STRAIT_2030: Scenario = {
   },
   victoryConditions: [
     { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方殲滅紅方艦隊", labelEn: "Blue eliminates the Red fleet" },
+    // 藍方開局 HP 約為紅方 1.9 倍：舊版「時限比殘存 HP」不下指令也會贏 → 改成要實際打掉紅方 70% 戰力
+    { kind: "attrition", targetSideId: "red", sideId: "blue", minLossPct: 70, label: "藍方擊毀紅方 70% 戰力", labelEn: "Blue destroys 70% of Red strength" },
     { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方艦隊", labelEn: "Red eliminates the Blue fleet" },
-    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
+    { kind: "time_limit", label: "時限結束比戰力保存率", labelEn: "Time limit — compare strength retained" },
   ],
 };

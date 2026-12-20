@@ -84,8 +84,8 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
   },
   {
     scenario: KINMEN_823_1958,
-    shortDescription: "823 砲戰運補突圍 · 廈門/圍頭岸砲 vs 金門 · 九二海戰 + 中海/臺生衝料羅灣 · 史實場景 · 40 分鐘",
-    shortDescriptionEn: "823 Bombardment resupply run · Xiamen / Weitou guns vs Kinmen · Sept 2 naval battle + Chung Hai / Tai Sheng dash to Liaoluo Bay · historical · 40 min",
+    shortDescription: "823 砲戰運補突圍 · 廈門/圍頭岸砲 vs 金門 · 九二海戰 + 中海/臺生衝料羅灣 · 史實場景 · 45 分鐘",
+    shortDescriptionEn: "823 Bombardment resupply run · Xiamen / Weitou guns vs Kinmen · Sept 2 naval battle + Chung Hai / Tai Sheng dash to Liaoluo Bay · historical · 45 min",
     tags: ["歷史", "1958", "ROC", "PLA", "運補", "岸砲", "九二海戰"],
   },
   {

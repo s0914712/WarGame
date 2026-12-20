@@ -18,6 +18,7 @@ import { EMPTY_SCENARIO } from "./scenarios/empty";
 import { UNIT_CATALOG } from "./catalog/units";
 import { initUnitWeapons } from "./catalog/weapons";
 import { formatScenarioJson } from "./io/scenarioJson";
+import { rosterFromUnits, rosterOf } from "./sim/strength";
 
 type Listener = () => void;
 
@@ -193,7 +194,7 @@ export const scenarioStore = {
   /** Plan Mode：放置新單位（立即插入 state，不走指令佇列） */
   addUnit(unit: Unit): void {
     const u = initUnitWeapons(unit, UNIT_CATALOG[unit.kind].defaultLoadout);
-    state = { ...state, units: { ...state.units, [u.id]: u } };
+    state = { ...state, units: { ...state.units, [u.id]: u }, roster: { ...rosterOf(state), ...rosterFromUnits([u]) } };
     notify();
   },
 
@@ -201,11 +202,13 @@ export const scenarioStore = {
   addUnits(units: Unit[]): void {
     if (units.length === 0) return;
     const next = { ...state.units };
+    const added: Unit[] = [];
     for (const unit of units) {
       const u = initUnitWeapons(unit, UNIT_CATALOG[unit.kind].defaultLoadout);
       next[u.id] = u;
+      added.push(u);
     }
-    state = { ...state, units: next };
+    state = { ...state, units: next, roster: { ...rosterOf(state), ...rosterFromUnits(added) } };
     notify();
   },
 
@@ -213,8 +216,9 @@ export const scenarioStore = {
   removeUnits(unitIds: UnitId[]): void {
     if (unitIds.length === 0) return;
     const next = { ...state.units };
-    for (const id of unitIds) delete next[id];
-    state = { ...state, units: next };
+    const roster = { ...rosterOf(state) };
+    for (const id of unitIds) { delete next[id]; delete roster[id]; }
+    state = { ...state, units: next, roster };
     if (selectedUnitId && !next[selectedUnitId]) selectedUnitId = null;
     notify();
   },
@@ -244,7 +248,9 @@ export const scenarioStore = {
     if (!state.units[unitId]) return;
     const { [unitId]: _, ...rest } = state.units;
     void _;
-    state = { ...state, units: rest };
+    const roster = { ...rosterOf(state) };
+    delete roster[unitId];
+    state = { ...state, units: rest, roster };
     if (selectedUnitId === unitId) selectedUnitId = null;
     notify();
   },

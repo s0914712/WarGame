@@ -197,6 +197,7 @@ export const AMMO_TEST_2030: Scenario = {
       kind: "destroy_unit", unitId: "BLUE-PAC-02", sideId: "red",
       label: "紅方 — 摧毀新北 PAC-3", labelEn: "Red — destroy the New Taipei PAC-3",
     },
-    { kind: "time_limit", label: "30 分時限結束比殘存戰力", labelEn: "30-min time limit — compare remaining strength" },
+    // 本場景的勝利 = 全數攔截；時限到還有波次未攔下 → 平手（不再因藍方 HP 高就判勝）
+    { kind: "time_limit", minEnemyLossPct: 100, label: "30 分時限：未全數攔截 = 平手", labelEn: "30-min time limit: any wave left = draw" },
   ],
 };

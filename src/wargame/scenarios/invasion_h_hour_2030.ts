@@ -687,6 +687,6 @@ export const INVASION_H_HOUR_2030: Scenario = {
     { kind: "eliminate_side", targetSideId: "red", sideId: "blue",
       label: "藍方殲滅紅方全部兵力（兩棲登陸失敗）", labelEn: "Blue eliminates all Red forces (landing fails)" },
     // 時限結束 fallback
-    { kind: "time_limit", label: "90 分時限 — 比殘存戰力", labelEn: "90-min time limit — compare remaining strength" },
+    { kind: "time_limit", label: "90 分時限 — 比戰力保存率", labelEn: "90-min time limit — compare strength retained" },
   ],
 };

@@ -7,6 +7,7 @@ import type { Scenario, SimulationState, Unit, UnitId } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
 import { initUnitWeapons } from "../catalog/weapons";
 import { applyUnitOverride } from "../catalog/assetOverrides";
+import { rosterFromUnits } from "./strength";
 
 export function prepareScenarioUnit(scenarioId: string, u: Unit): Unit {
   const cat = UNIT_CATALOG[u.kind];
@@ -35,6 +36,7 @@ export function buildInitialState(scenario: Scenario, opts: { rngSeed?: number }
     // 預置海上雷區（Plan Mode 地形 / 場景作者佈設）
     ...(scenario.mines?.length ? { mines: scenario.mines.map((m) => ({ ...m, preset: true })) } : {}),
     holdProgress: {},
+    roster: rosterFromUnits(Object.values(units)),
     outcome: null,
     ...(opts.rngSeed != null ? { rngSeed: opts.rngSeed } : {}),
   };

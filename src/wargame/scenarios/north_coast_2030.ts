@@ -194,6 +194,6 @@ export const NORTH_COAST_2030: Scenario = {
     { kind: "hold_area", centerLngLat: [121.67, 25.27], radiusKm: 6, sideId: "red", forSec: 600, requireKinds: ["landing_ship"], label: "紅方登陸金山灘頭", labelEn: "Red lands at Jinshan beach" },
     { kind: "eliminate_side", targetSideId: "red", sideId: "blue", label: "藍方擊退所有紅方兵力", labelEn: "Blue repels all Red forces" },
     { kind: "eliminate_side", targetSideId: "blue", sideId: "red", label: "紅方殲滅藍方岸防", labelEn: "Red eliminates Blue coastal defence" },
-    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
+    { kind: "time_limit", label: "時限結束比戰力保存率", labelEn: "Time limit — compare strength retained" },
   ],
 };

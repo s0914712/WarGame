@@ -19,6 +19,7 @@ import { loadoutOf, weaponCanHit } from "../catalog/weapons";
 import { describeProfile } from "../sim/targetPriority";
 import { haversineKm, bearingDeg } from "../sim/geo";
 import { formatTPlus } from "../clock";
+import { coalitionOf, rosterOf, strengthOf, timeLimitVerdict } from "../sim/strength";
 import type { LngLat, SideId, Unit } from "../types";
 import type { LlmCommandResult } from "./schema";
 
@@ -179,21 +180,38 @@ export function buildAdversaryBrief(sideId: SideId) {
       }
       case "eliminate_side":
         return { type: "eliminate_side", forSide: vc.sideId, mine, label: vc.label, targetSide: vc.targetSideId };
+      case "attrition": {
+        const st = strengthOf(rosterOf(state), state.units, [vc.targetSideId], { kinds: vc.kinds, measure: vc.measure });
+        return {
+          type: "attrition", forSide: vc.sideId, mine, label: vc.label, targetSide: vc.targetSideId, minLossPct: vc.minLossPct,
+          ...(vc.kinds ? { kinds: vc.kinds } : {}), lossPct: Math.round(st.initial > 0 ? st.lossPct : 0),
+        };
+      }
+      case "all_of":
+        return { type: "all_of", forSide: vc.sideId, mine, label: vc.label, conditions: vc.conditions.map((c) => ({ type: c.kind, ...("unitId" in c ? { unitId: c.unitId } : {}), ...("targetSideId" in c ? { targetSide: c.targetSideId } : {}), ...(c.kind === "attrition" ? { minLossPct: c.minLossPct } : {}) })) };
       case "time_limit":
-        return { type: "time_limit", label: vc.label ?? "time limit: side with more surviving units wins" };
+        return { type: "time_limit", label: vc.label ?? "time limit: compare strength retained", minLeadPct: vc.minLeadPct ?? 25, minEnemyLossPct: vc.minEnemyLossPct ?? 60 };
       default:
         return { type: (vc as { kind: string }).kind };
     }
   });
 
-  // 時限判定預估：time_limit 比存活單位數。敵方用「已知下限」（偵測到的）與「開局數 − 已確認擊毀」兩個數字
-  const hasTimeLimit = sc.victoryConditions.some((v) => v.kind === "time_limit");
-  const enemyAliveEstimate = [...hostile].reduce((n, h) => n + all.filter((u) => u.sideId === h && u.hpCurrent > 0).length, 0);
-  const outlook = hasTimeLimit
-    ? (own.length > enemyAliveEstimate
-      ? `若現在時間到：你領先（你 ${own.length} vs 敵約 ${enemyAliveEstimate}）→ 可採保守、保存兵力`
-      : `若現在時間到：你會輸（你 ${own.length} vs 敵約 ${enemyAliveEstimate}）→ 必須主動擊殺敵人才有勝算，保守等待等於輸`)
-    : undefined;
+  // 時限判定預估：time_limit 比各陣線戰力保存率（剩餘 ÷ 開局 HP），須領先且敵損達門檻才勝，否則平手
+  const tl = sc.victoryConditions.find((v) => v.kind === "time_limit");
+  let outlook: string | undefined;
+  if (tl && tl.kind === "time_limit") {
+    const v = timeLimitVerdict(sc, rosterOf(state), state.units, tl);
+    const mineSides = coalitionOf(sc, sideId);
+    const me = v.standings.find((x) => x.sides.includes(sideId));
+    const foe = v.standings.find((x) => !x.sides.some((id) => mineSides.includes(id)));
+    const pct = (n: number | undefined) => `${Math.round(n ?? 0)}%`;
+    const head = `若現在時間到：戰力保存率 你 ${pct(me?.strength.remainingPct)} vs 敵約 ${pct(foe?.strength.remainingPct)}（勝方須領先 ≥ ${v.minLeadPct} 個百分點且敵方損失 ≥ ${v.minEnemyLossPct}%）`;
+    outlook = v.winner && mineSides.includes(v.winner)
+      ? `${head} → 你會勝，可採保守、保存兵力`
+      : v.winner
+        ? `${head} → 你會輸，必須主動擊殺敵人`
+        : `${head} → 平手；要勝必須讓敵方損失 ≥ ${v.minEnemyLossPct}% 並保存自己的兵力`;
+  }
 
   const briefing = typeof sc.briefing === "string" ? sc.briefing : sc.briefing.zh;
   const count = (side: SideId) => all.filter((u) => u.sideId === side && u.hpCurrent > 0).length;
@@ -250,7 +268,7 @@ const RULES_ZH = `# 你的角色
 # 任務
 - objectives 中 mine=true 的是你的勝利條件；hold_area 要讓（requireKinds 指定的）單位進入圓心半徑內並停留 holdSec 秒。
 - mine=false 是敵方勝利條件 → 阻止它（攔截、守住該區域）。
-- remainingSec 是剩餘時間；time_limit 時存活單位多的一方勝。
+- remainingSec 是剩餘時間；time_limit 比戰力保存率（剩餘 ÷ 開局 HP，友軍合計）：須領先 minLeadPct 個百分點且敵方損失 ≥ minEnemyLossPct% 才勝，否則平手。attrition = 讓 targetSide 開局兵力損失 ≥ minLossPct%；all_of = conditions 全部同時成立。
 
 # 輸出（只輸出一個 JSON 物件，不要 markdown）
 {

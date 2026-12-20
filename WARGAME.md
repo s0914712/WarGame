@@ -453,17 +453,23 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.4 地面後勤：AST 彈藥補給點 / FLST 後勤整補點 + 054A
 
-引擎：`src/wargame/sim/depotLogistics.ts`（純函式，tick 第 6b 步、通用 RAS 之後）。兩種都是固定設施、無武器、不走通用 `supplyRangeKm`（避免變成「什麼都補」的基地）。參數全放 `Unit.extensions`（新增 7 個 `ExtensionKey`：`stockMissiles / stockFood / stockLightAmmo / stockFuel / truckCount / supplyRadiusKm / resupplyThresholdPct`）。
+引擎：`src/wargame/sim/depotLogistics.ts`（純函式，tick 第 6b 步、通用 RAS 之後）。兩種都是固定設施、無武器、不走通用 `supplyRangeKm`（避免變成「什麼都補」的基地）。參數全放 `Unit.extensions`（`ExtensionKey`：`stockMissiles / stockHf2 / stockHf3 / stockShells / stockFood / stockLightAmmo / stockFuel / truckCount / supplyRadiusKm / deliveryRadiusKm / resupplyThresholdPct`；一般單位另有 `foodPerDay / fuelPerDay / provisionDays / crewSize`）。
 
-- **AST（`ammo_depot`）**：庫存分彈種 — 雄風二型 `stockHf2` / 雄風三型 `stockHf3`（各 0–500，預設 100）/ 其他飛彈 `stockMissiles`（預設 200）；裝填半徑（預設 3 km）。半徑內同陣營飛彈車 / 火箭車 / 海岸 SAM / 愛國者自動裝填，每輛每 20 秒 1 枚，各彈艙依彈種扣對應庫存（`astStockKey`）。
+- **AST（`ammo_depot`）**：庫存分彈種 — 雄風二型 `stockHf2` / 雄風三型 `stockHf3`（各 0–500，預設 100）/ 其他飛彈 `stockMissiles`（預設 200）/ 砲彈與輕兵器 `stockShells`（0–20000）；裝填半徑（預設 3 km）。半徑內同陣營飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 自走砲 / 步兵自動裝填，飛彈每輛每 20 秒 1 枚、砲彈快 20 倍，各彈艙依彈種扣對應庫存（`astStockKey`：howitzer / small_arms / gun → `stockShells`）。
+  - **彈藥車**（`truckCount`，AST 預設 0 = 不派車，單位要自己開回裝填半徑）：配送半徑 `deliveryRadiusKm`（預設 40 km）內、裝填半徑外、彈量 < 門檻（AST 預設 50%）的單位 → 派彈藥車（`SupplyConvoy.cargo.ammo`），每趟最多 8 枚飛彈或 300 發砲彈，卸載 90 s/枚、0.5 s/發，裝不下的載回庫。
 - **FLST（`logistics_depot`）**：糧食（人日份）/ 輕彈藥（箱）/ 油料（L）庫存、補給車數（預設 4）、服務半徑（預設 60 km）、派車門檻（預設 70%）。
-  - 服務對象：飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 機動雷達車。存量 `Unit.sustain {food, lightAmmo}`（0–1，基本攜行量比例）+ 油料沿用 `distanceTravelledKm`（1 L/km）。
-  - 基本攜行量：糧食 = 乘員 × 3 天、輕彈藥 = 乘員 × 1.5 箱；乘員 = `extensions.crewSize` 或依類型預設。消耗：糧食 3 天吃完、輕彈藥警戒 5 天、被命中一次再扣 25%。**只在該陣營有 FLST 時才消耗**（舊場景結果不變）。見底目前只顯示，不影響戰鬥。
+  - 服務對象：飛彈車 / 火箭車 / 海岸 SAM / 愛國者 / 機動雷達車 / 自走砲 / 步兵 / 醫療站。存量 `Unit.sustain {food, lightAmmo}`（0–1，基本攜行量比例）+ 油料沿用 `distanceTravelledKm`（1 L/km）。
+  - 基本攜行量：糧食 = 乘員 × `provisionDays`（地面預設 3 天）人日份、輕彈藥 = 乘員 × 1.5 箱；乘員 = `extensions.crewSize` 或依類型預設。
+  - **消耗（每 60 秒結算，所有單位）**：糧秣每日 `extensions.foodPerDay` 份（省略 = 編制人數 × 1）；油料每日 `extensions.fuelPerDay` L 駐止消耗（省略 = `DEFAULT_FUEL_PER_DAY`：飛彈車 60、海岸 SAM 150、愛國者 400、雷達車 250、自走砲 80、步兵 150、醫療 100、特戰 5；空中 / 不動單位 0）+ 行駛 1 L/km，油料 0 = 無法移動；輕彈藥**只依實際交戰** — 每開火一次扣 4%、被命中一次扣 25%，不交戰不消耗。主武器彈藥依實際開火扣彈艙。糧秣 / 輕彈藥見底目前只顯示，不影響戰鬥。
+  - 設定每日消耗：右鍵 → 屬性「每日糧秣 / 每日油料」（攜行上限天數依每日消耗換算）；單位 CSV 後勤欄 `每日糧秣 6；每日油料 80L`（`unitCsv.ts` `UNIT_LOGI_FIELDS`）；或後勤 → 壓力測試「依類型批次設定」。
   - 每 5 秒檢查：任一項 < 門檻、半徑內、沒有車正在前往、距上次整補 ≥ 30 分 → 有空車就派（最缺的先）。出發即從庫存扣貨（缺多少裝多少）。
   - 補給車 `SimulationState.convoys`（`SupplyConvoy`，不是 Unit：不可選取 / 攻擊）：去程 30 kn → 卸載（5 分 + 0.3 秒/L）→ 回程。目標開走 → 追；目標被毀 → 載貨回庫；FLST 被毀 → 車隊移除。
   - 道路：`setConvoyRouter` 由 `src/map/autoRoute.ts` 注入（有地圖資料包道路 + 自動路徑開啟時沿路、避開道路阻絕），否則直線（MCP / 無資料包）。
   - 多人：`convoys` 在 host 快照內同步（`net/snapshot.ts`）。
 - 顯示：`src/map/wargameConvoyLayer.ts` 卡車圖示（陣營色 SDF）+ 剩餘路線虛線 + 標籤（車號 → 目標、去程距離 / ETA、卸載倒數、回程、貨量）+ 後勤點半徑虛線圓；戰爭迷霧下只看得到己方。底部控制台 chip（庫存、出勤車數、每輛車狀態 / 服務對象的糧食輕彈藥與來車）；「屬性」彈出層有庫存 / 參數 slider（`components/wargame/LogisticsSection.tsx`）。
+- **後勤壓力測試**（頂部「後勤」→「壓力測試」分頁，`src/components/wargame/SupplyStressView.tsx` + 純函式 `src/wargame/sim/supplyStress.ts` `runSupplyStress`）：從目前狀態複製一方的地面單位與 AST / FLST，**只跑後勤**快轉 1–14 天（不移動、不交戰，直接呼叫 `runDepotLogistics`，不改動實際兵推）。
+  - 參數：天數、消耗倍率（×1 / ×1.5 / ×2 / ×3，乘在每日糧秣 / 油料）、每日機動 km（+1 L/km）、彈藥模式 — 依實際交戰外推（各單位開戰至今彈艙 `fired` ÷ 經過時間 × 86400；尚未交戰 = 0）/ 假設每單位每日 N 發 / 不計。
+  - 結果：摘要（FLST / AST 範圍外、曾斷糧 / 斷油 / 彈盡、首次斷補、派車趟數）、研判（沒有 FLST / AST、範圍外單位、庫存見底日、車輛出勤率 ≥ 80%、最早斷補單位）、斷補單位數折線圖（hover 十字線 + 表格切換）、後勤點表（涵蓋單位 / 車數 / 趟數 / 出勤率 / 庫存期初 → 期末 / 見底日）、各單位表（最先斷補的排前面，點列選取）。右上 CSV 匯出結果（`formatStressCsv`）。
 - **054A（`frigate`）**：解放軍限定（`sideCatalog` 紅方「054A 護衛艦」）。27 kn、HHQ-16 ×32（50 km）、YJ-83 ×8（180 km）、730 近迫、魚雷 ×6、拖曳 / 變深聲納（`createUnit` 設 `hasTowedArray`）。CSV「054A / 護衛艦 / 江凱」→ frigate；國軍寫「護衛艦」會改歸一般水面艦。
 - **Plan Mode 面板**：單位分四個分頁（艦船 / 地面單位 / 無人機 / 航空器 — 戰機 / 預警機等不屬於前三類，另成一類），換分頁自動改選該頁第一種。桌面版右下角拖拉縮放（CSS `resize: both`，寬高記 localStorage `wargame.paletteSize.v1`）、標題列「－」摺疊。
 
@@ -509,12 +515,12 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - 換場景清空；場景 JSON 匯出 / 匯入帶 `flags`（單位不在場景 → 改為不指定並警告）。Ctrl+Z 可復原插旗 / 改名 / 移動 / 刪除。
 - 多人連線：旗子是本機規劃標記，不同步給其他玩家。
 
-**單位屬性對話框**（`UnitAttributesDialog.tsx`）：名稱、行程（下一站 / 到達時間 / 已到站數 → 編輯行程表）、目的地旗子（編輯 / 前往 / 插旗）、彈藥（`AmmoEditor`）、糧秣天數（剩餘 / 攜行上限）、油料 %。
+**單位屬性對話框**（`UnitAttributesDialog.tsx`）：名稱、行程（下一站 / 到達時間 / 已到站數 → 編輯行程表）、目的地旗子（編輯 / 前往 / 插旗）、彈藥（`AmmoEditor`）、糧秣天數（剩餘 / 攜行上限）、每日糧秣（份 / 日）、油料 %、每日油料（L / 日，地面單位，顯示可撐天數）。
 每項改完即生效、Ctrl+Z 復原最後一項（undo 本來就是單層）。多人連線的 client 端唯讀。
 
-**糧秣天數**（`sim/depotLogistics.ts`：`provisionDaysOf` / `provisionDaysLeft`）
-- 攜行上限 = `extensions.provisionDays`（新增的 ExtensionKey），省略 → 地面 3 天、海上 / 水下 30 天；空中單位與 AST / FLST 不計。
-- 剩餘 = `sustain.food`（0–1）× 上限。所有地面 / 海上單位每 60 sim 秒結算一次（每天扣 1 天份）；FLST 服務對象照舊逐 tick 計並由補給車補回。見底只顯示警示，不影響戰鬥。
+**糧秣天數**（`sim/depotLogistics.ts`：`provisionDaysOf` / `foodCapDays` / `provisionDaysLeft`）
+- 攜行量 = 編制人數 × `extensions.provisionDays`（每人每日 1 份計；省略 → 地面 3 天、海上 / 水下 30 天）人日份；空中單位與 AST / FLST 不計。
+- 攜行上限天數 `foodCapDays` = 攜行量 ÷ 每日糧秣 `foodPerDay`（省略 = 編制人數）；剩餘 = `sustain.food`（0–1）× 上限天數。所有地面 / 海上單位每 60 sim 秒依每日消耗量結算，FLST 服務對象由補給車補回。見底只顯示警示，不影響戰鬥。
 - 屬性對話框把剩餘天數設得比上限大 → 上限一起拉高（例：外島預囤 30 天）。
 
 **後勤單位總表**（頂部列「後勤」→「單位總表」；純函式 `sim/unitRoster.ts`）
@@ -668,3 +674,15 @@ Plan Mode → 地面單位（雙方皆可放）：國軍 M109A7 自走砲 / 機�
 - AI 角色：砲兵 = striker、步兵 = defender、醫療 = static；攻擊優序類別：砲兵 → 飛彈發射車類、步兵 → 地面部隊、醫療 → 基地後勤。
 - 軍隊符號（SIDC）：砲兵 `UCFHE`、步兵 `UCI`、醫療 `USM`。
 - 單位 CSV 類型別名：砲兵 / 自走砲 / 榴彈砲 / M109 / howitzer、步兵 / 機步 / 陸戰隊 / infantry、醫療 / 野戰醫院 / 救護站 / 衛勤 / medical。
+
+### 8.17 勝利條件：戰力保存率 / 消耗戰 / 複合條件
+
+引擎：`src/wargame/sim/victory.ts` + `src/wargame/sim/strength.ts`（純函式）。開場把每個單位的陣營 / 類型 / HP 上限記進 `SimulationState.roster`（`RosterEntry`；Plan Mode 增刪單位會同步，多人快照與回合制狀態檔都帶），陣亡單位也算在分母。
+
+- **聯盟**：彼此不敵對、有共同敵人的陣營合併計算（例：H 時場景 blue + us）。`coalitions(scn)`。
+- **`time_limit`（時限）**：不再比「剩餘 HP 絕對值」，改比**戰力保存率**（剩餘 HP ÷ 開場 HP）。勝方須 ① 領先 ≥ `minLeadPct`（預設 25 個百分點）且 ② 每個敵對聯盟損失 ≥ `minEnemyLossPct`（預設 60%），否則**平手**。任務目標 HUD 顯示「若現在結算：…」預估（天平圖示），簡報頁附上規則。
+- **`attrition`**：`sideId` 讓 `targetSideId` 損失 ≥ `minLossPct`（`measure: "hp"` 預設 / `"count"` 依單位數，可用 `kinds` 限定類型，例：擊沉 2 艘以上運補艦）。
+- **`all_of`**：子條件全部達成才勝（子條件可為 preserve / destroy / eliminate / hold_area / attrition / time_limit；time_limit 子條件 = 撐到時限）。
+- **`hold_area.minUnits`**：區內至少 N 個單位同時在場才計時。
+- 場景調整（藍方被動不下令時不再自動獲勝）：台海 2030 加「藍方擊毀紅方 70% 戰力」；彈藥測試「未全數攔截 = 平手」；金門 823 改「≥ 2 艘運補艦同時在料羅灣卸載 10 分鐘」+ 共軍「擊沉 2 艘以上運補艦」+ 45 分時限；反潛護航改「補給艦存活到時限且擊沉至少 1 艘敵潛艦」（`all_of`）。
+- LLM 指揮官（`llm/adversary.ts`）的戰場摘要用同一套 `timeLimitVerdict` 預估時限勝負。

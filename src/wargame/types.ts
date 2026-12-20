@@ -169,6 +169,10 @@ export type ExtensionKey =
   | "supplyRadiusKm"       // AST 裝填半徑 / FLST 派車服務半徑（km）
   | "resupplyThresholdPct" // FLST 派車門檻：任一項低於此百分比就派車（%）
   | "provisionDays"        // 糧秣基本攜行天數（滿載可吃幾天；省略 = 地面 3 / 海上 30，空中不計）
+  | "foodPerDay"           // 每日糧秣消耗（人日份 / 日；省略 = 編制人數，每人每日 1 份）
+  | "fuelPerDay"           // 每日油料消耗（公升 / 日：駐止 / 發電機 / 怠速；移動另計 1 L/km；省略 = 依類型預設）
+  | "stockShells"          // AST 砲彈 / 輕兵器彈藥庫存（發）：榴砲、步兵輕兵器
+  | "deliveryRadiusKm"     // AST 彈藥車配送半徑（km；需 truckCount > 0）
   // 特戰 / 無人艇
   | "minesLoaded"          // 布雷無人艇剩餘水雷數
   | "demoCharges";         // 特戰小組剩餘爆破器材（敵後道路阻絕次數）
@@ -420,8 +424,11 @@ export interface SupplyConvoy {
   path?: LngLat[];
   headingDeg: number;
   speedKnots: number;
-  /** 載貨（出發時已從 FLST 庫存扣除；目標毀損 → 原車載回、回庫） */
-  cargo: { food: number; lightAmmo: number; fuel: number };
+  /**
+   * 載貨（出發時已從後勤點庫存扣除；目標毀損 → 原車載回、回庫）。
+   * ammo = AST 彈藥車載的彈（依庫存欄：雄二 / 雄三 / 其他飛彈 / 砲彈）。
+   */
+  cargo: { food: number; lightAmmo: number; fuel: number; ammo?: Partial<Record<"stockHf2" | "stockHf3" | "stockMissiles" | "stockShells", number>> };
   /** 卸載完成的 sim sec（phase = unloading 時有效） */
   unloadDoneSimSec?: number;
   dispatchedSimSec: number;
@@ -536,9 +543,33 @@ export type VictoryCondition =
    * requireKinds 設了 → 只有這些 kind 的單位算數（如運補需 supply_ship 抵達卸載，
    * 避免岸砲/護航艦本來就在區內就誤判控制）。
    */
-  | { kind: "hold_area"; centerLngLat: LngLat; radiusKm: number; sideId: SideId; forSec: number; requireKinds?: UnitKind[]; label?: string; labelEn?: string }
-  /** 時限到時：誰存活單位多、誰勝（中性條件，每場景建議加一條當 fallback） */
-  | { kind: "time_limit"; label?: string; labelEn?: string };
+  | { kind: "hold_area"; centerLngLat: LngLat; radiusKm: number; sideId: SideId; forSec: number; requireKinds?: UnitKind[];
+      /** 區內同時至少幾個合格單位（省略 = 1）；如運補需 2 艘運補艦同時卸載 */
+      minUnits?: number; label?: string; labelEn?: string }
+  /**
+   * sideId 方勝：targetSideId 的開局兵力（場景初始單位表）損失 ≥ minLossPct %。
+   * kinds 設了 → 只算這些 kind；measure "count" = 依單位數，省略 / "hp" = 依 HP 加權。
+   */
+  | { kind: "attrition"; sideId: SideId; targetSideId: SideId; minLossPct: number; kinds?: UnitKind[]; measure?: "hp" | "count"; label?: string; labelEn?: string }
+  /**
+   * sideId 方勝：conditions 全部同時成立（不可巢狀 all_of）。子條件語意：
+   * preserve_unit = 目前存活、destroy_unit / eliminate_side / attrition = 已達成、
+   * hold_area = 已連續控制滿 forSec、time_limit = 時限已到（用來把勝利限定在時限結算）。
+   */
+  | { kind: "all_of"; sideId: SideId; conditions: VictoryCondition[]; label?: string; labelEn?: string }
+  /**
+   * 時限到時：比「戰力保存率」（剩餘 HP ÷ 開局 HP，同一陣線的友軍合計）。
+   * 勝方須領先 ≥ minLeadPct 個百分點（預設 25）且敵方損失 ≥ minEnemyLossPct %（預設 60），否則平手。
+   * 中性條件，每場景建議加一條當 fallback。見 sim/strength.ts。
+   */
+  | { kind: "time_limit"; minLeadPct?: number; minEnemyLossPct?: number; label?: string; labelEn?: string };
+
+/** 開局兵力表一筆（戰力保存率的分母） */
+export interface RosterEntry {
+  sideId: SideId;
+  kind: UnitKind;
+  hpMax: number;
+}
 
 export interface Scenario {
   id: string;
@@ -757,6 +788,11 @@ export interface SimulationState {
    * 不在區域內 → null。達到 forSec 即勝。
    */
   holdProgress: Record<number, number | null>;
+  /**
+   * 開局兵力表（time_limit / attrition 的分母）：loadScenario 由場景單位建立，
+   * Plan Mode 增刪單位同步更新。省略（舊存檔）→ 用 scenario.units。見 sim/strength.ts。
+   */
+  roster?: Record<UnitId, RosterEntry>;
   /** FLST 補給車（後勤視覺化）；省略 = 無 */
   convoys?: SupplyConvoy[];
   /** 水雷區（U5）；省略 = 無 */
