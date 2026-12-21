@@ -11,7 +11,7 @@
 import type { Command, SideId, SimulationState, Unit, UnitId } from "../types";
 import type { TargetPriorityProfile } from "../sim/targetPriority";
 import { UNIT_CATALOG } from "../catalog/units";
-import { rosterFromUnits, rosterOf } from "../sim/strength";
+import { rosterFromUnits, rosterOf, withCargo } from "../sim/strength";
 
 export const TURN_STATE_FORMAT = "wargame-turn-state-v1";
 export const PLAN_CARD_FORMAT = "wargame-plan-card-v1";
@@ -113,8 +113,15 @@ export function filterStateForSide(state: SimulationState, sideId: SideId): Simu
     units[u.id] = redactHostile(u);
   }
   const ownUnit = (id: UnitId | undefined) => !!id && !!state.units[id] && mine.has(state.units[id]!.sideId);
+  // 事件的單位可能已被擊毀（從 units 移除）或登載在載具艙內 → 陣營改從兵力表 / 載員 / 事件本身查
+  const roster = rosterOf(state);
+  const live = withCargo(state.units);
+  const sideOfId = (id: UnitId | undefined): SideId | undefined => (id ? live[id]?.sideId ?? roster[id]?.sideId : undefined);
+  const ownId = (id: UnitId | undefined) => { const s = sideOfId(id); return !!s && mine.has(s); };
   const keepEvent = (e: SimulationState["eventsAll"][number]) =>
-    ownUnit(e.attackerId) || (ownUnit(e.targetId) && e.kind !== "detection") || (!e.attackerId && !e.targetId);
+    ownId(e.attackerId)
+    || ((ownId(e.targetId) || (!!e.targetSideId && mine.has(e.targetSideId))) && e.kind !== "detection")
+    || (!e.attackerId && !e.targetId);
   const tma: NonNullable<SimulationState["tmaTracks"]> = {};
   for (const [sid, v] of Object.entries(state.tmaTracks ?? {})) if (ownUnit(sid)) tma[sid] = v;
   return {

@@ -20,6 +20,8 @@ import {
   applyPlanCard, buildPlanCard, buildTurnStateFile, controlledSides, parsePlanCard, parseTurnStateFile,
   turnFileName, type PlanCard,
 } from "../io/turnFiles";
+import { briefPlanCard, briefState } from "../io/turnBrief";
+import { turnBriefStore } from "./turnBriefStore";
 
 export type TurnRole = "player" | "umpire";
 export type TurnPhase = "await-state" | "planning" | "submitted" | "adjudicating";
@@ -210,6 +212,7 @@ export const turnStore = {
 
   stop(): void {
     session = null;
+    turnBriefStore.clear();
     wargameClock.setStopAt(null);
     wargameClock.setLocked(false);
     notify();
@@ -265,6 +268,9 @@ export const turnStore = {
       if (!confirm((langStore.get() === "en" ? warnEn : warn).join("\n"))) return;
     }
     if (f.state.scenario.id !== scenarioStore.getState().scenario.id) uiStore.setSuppressBriefingOnce();
+    // 變更說明的比較基準：玩家 = 上一份匯入的狀態檔（含本回合自己下的指令）；第一份 → 戰場概況
+    const prevState = session.role === "umpire" || session.stateId ? scenarioStore.getState() : null;
+    const prevBlocks = roadblockStore.getBlocks().map((b) => ({ ...b }));
     wargameClock.setLocked(true);
     scenarioStore.setState(f.state);
     wargameClock.seek(f.simTimeSec);
@@ -275,6 +281,13 @@ export const turnStore = {
       phase: "planning", turnStartSimSec: f.simTimeSec,
     });
     snapshotBase();
+    try {
+      turnBriefStore.publish(briefState(prevState, f.state, {
+        pov: session.side, omniscient: f.forSide === null, turn: f.turn,
+        kind: session.role === "umpire" ? "full" : "state",
+        prevRoadblocks: prevBlocks, nextRoadblocks: f.roadblocks,
+      }));
+    } catch (e) { console.warn("[turn] brief failed", e); }
     if (warn.length) say(`已匯入第 ${f.turn} 回合狀態 — ${warn.join("；")}`, `Imported turn ${f.turn} state — ${warnEn.join("; ")}`, "warn");
     else say(`已匯入第 ${f.turn} 回合狀態（T+${Math.round(f.simTimeSec / 60)} 分），開始規劃`, `Imported turn ${f.turn} state (T+${Math.round(f.simTimeSec / 60)} min) — start planning`);
   },
@@ -302,7 +315,8 @@ export const turnStore = {
     const card = p.value;
     const key = `${card.side}|${card.turn}|${card.createdAt}`;
     if (session.received.some((r) => r.key === key)) { say("這張計畫卡已經匯入過", "This plan card was already imported", "warn"); return; }
-    const res = applyPlanCard(scenarioStore.getState(), card, {
+    const beforeState = scenarioStore.getState();
+    const res = applyPlanCard(beforeState, card, {
       turn: session.turn,
       stateId: card.side === session.side ? null : session.stateId,
       existingRoadblockIds: new Set(roadblockStore.getBlocks().map((b) => b.id)),
@@ -321,6 +335,7 @@ export const turnStore = {
         rejected: res.rejected, warnings: res.warnings,
       }],
     });
+    try { turnBriefStore.publish(briefPlanCard(beforeState, card, res, { turn: session.turn })); } catch (e) { console.warn("[turn] brief failed", e); }
     const bad = res.rejected.length + res.warnings.length;
     say(`已匯入 ${sideLabel(card.side, false)} 計畫卡：${res.applied} 道指令${res.addedUnits ? `、新增 ${res.addedUnits} 個單位` : ""}${bad ? `（${res.rejected.length} 拒收、${res.warnings.length} 警告）` : ""}`,
       `Imported ${sideLabel(card.side, true)} plan card: ${res.applied} orders${res.addedUnits ? `, ${res.addedUnits} new units` : ""}${bad ? ` (${res.rejected.length} rejected, ${res.warnings.length} warnings)` : ""}`,

@@ -57,6 +57,11 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
   const alive = (id: string) => { const u = live[id]; return !!u && u.hpCurrent > 0; };
   const winner = state.outcome?.winner;
   const roster = rosterOf(state);
+  /**
+   * 敵方編成不明：回合制玩家狀態檔把敵方開局兵力表 / 場景單位表拿掉了（不洩漏編成）→
+   * 殲滅 / 損失 % / 戰力保存率 無法計算，不能把「看不到」當成「已殲滅」或「損失 0%」。
+   */
+  const obUnknown = (sid: SideId) => !scn.units.some((u) => u.sideId === sid) && !Object.values(roster).some((r) => r.sideId === sid);
   const lossOf = (c: Extract<VictoryCondition, { kind: "attrition" }>) => {
     const st = strengthOf(roster, units, [c.targetSideId], { kinds: c.kinds, measure: c.measure });
     return st.initial > 0 ? st.lossPct : 0;
@@ -79,9 +84,9 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
     switch (c.kind) {
       case "preserve_unit": return alive(c.unitId);
       case "destroy_unit": return !alive(c.unitId);
-      case "eliminate_side": return !Object.values(live).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
+      case "eliminate_side": return !obUnknown(c.targetSideId) && !Object.values(live).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
       case "hold_area": { const t = state.holdProgress?.[subHoldKey(idx, j)]; return t != null && simSec - t >= c.forSec; }
-      case "attrition": return lossOf(c) >= c.minLossPct - 1e-9;
+      case "attrition": return !obUnknown(c.targetSideId) && lossOf(c) >= c.minLossPct - 1e-9;
       case "time_limit": return simSec >= scn.durationSec;
       case "all_of": return false;
     }
@@ -118,6 +123,15 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
       case "eliminate_side": {
         const total = scn.units.filter((u) => u.sideId === c.targetSideId).length;
         const left = Object.values(live).filter((u) => u.sideId === c.targetSideId && u.hpCurrent > 0).length;
+        if (obUnknown(c.targetSideId)) {
+          return {
+            idx, kind: c.kind, sideId: c.sideId,
+            label: lbl(c) ?? (en ? `Eliminate ${sideName(c.targetSideId)}` : `殲滅 ${sideName(c.targetSideId)}`),
+            progress: winner === c.sideId ? 1 : null,
+            detail: en ? `Enemy order of battle unknown · ${left} known contacts` : `敵方編成不明 · 已知接觸 ${left}`,
+            state: winner === c.sideId ? "done" : "active",
+          };
+        }
         return {
           idx, kind: c.kind, sideId: c.sideId,
           label: lbl(c) ?? (en ? `Eliminate ${sideName(c.targetSideId)}` : `殲滅 ${sideName(c.targetSideId)}`),
@@ -152,6 +166,16 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
         };
       }
       case "attrition": {
+        if (obUnknown(c.targetSideId)) {
+          const what = c.kinds ? (en ? " (target types)" : "（指定類型）") : "";
+          return {
+            idx, kind: c.kind, sideId: c.sideId,
+            label: lbl(c) ?? (en ? `Inflict ≥ ${c.minLossPct}% losses on ${short(c.targetSideId)}${what}` : `使${short(c.targetSideId)}${what}損失 ≥ ${c.minLossPct}%`),
+            progress: winner === c.sideId ? 1 : null,
+            detail: en ? `Enemy losses unknown (order of battle withheld) / ${c.minLossPct}%` : `敵方損失不明（編成保密）/ ${c.minLossPct}%`,
+            state: winner === c.sideId ? "done" : "active",
+          };
+        }
         const loss = lossOf(c);
         const done = loss >= c.minLossPct - 1e-9;
         const what = c.kinds ? (en ? " (target types)" : "（指定類型）") : "";
@@ -180,9 +204,13 @@ export function computeObjectives(state: SimulationState, simSec: number, pov: S
       case "time_limit": {
         const left = scn.durationSec - simSec;
         const v = timeLimitVerdict(scn, roster, units, c);
-        const parts = v.standings.map((st) => `${st.sides.map(short).join("+")} ${Math.round(st.strength.remainingPct)}%`).join(" / ");
+        const unknownSides = scn.sides.filter((s) => obUnknown(s.id) && scn.sides.some((o) => o.isHostileTo.includes(s.id) || s.isHostileTo.includes(o.id)));
+        const known = v.standings.filter((st) => !st.sides.some((sid) => unknownSides.some((u) => u.id === sid)));
+        const parts = (unknownSides.length ? known : v.standings).map((st) => `${st.sides.map(short).join("+")} ${Math.round(st.strength.remainingPct)}%`).join(" / ");
         const winName = v.winner ? short(v.winner) : null;
-        const verdict = v.standings.length < 2 ? undefined : en
+        const verdict = unknownSides.length
+          ? (known.length ? (en ? `Strength retained ${parts}; enemy order of battle withheld — no forecast` : `戰力保存率 ${parts}；敵方編成保密，無法預判勝負`) : undefined)
+          : v.standings.length < 2 ? undefined : en
           ? `If time ran out now: ${winName ? `${winName} wins` : "draw"} (strength retained ${parts}; win needs lead ≥ ${v.minLeadPct} pts and enemy losses ≥ ${v.minEnemyLossPct}%)`
           : `若現在結算：${winName ? `${winName}勝` : "平手"}（戰力保存率 ${parts}；勝方須領先 ≥ ${v.minLeadPct} 個百分點且敵方損失 ≥ ${v.minEnemyLossPct}%）`;
         return {

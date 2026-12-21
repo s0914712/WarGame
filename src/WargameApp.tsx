@@ -48,6 +48,7 @@ import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
 import { AmmoStatsPanel } from "./components/wargame/AmmoStatsPanel";
 import { FirePanel } from "./components/wargame/FirePanel";
 import { TurnPanel } from "./components/wargame/TurnPanel";
+import { TurnBriefModal } from "./components/wargame/TurnBriefModal";
 import { unitMenuStore } from "./wargame/editor/unitMenuStore";
 import { netStore } from "./wargame/net/netStore";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
@@ -574,6 +575,7 @@ export default function WargameApp() {
       <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       <TurnPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
+      <TurnBriefModal map={mapRef.current} isMobile={isMobile} />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
       {!demoMode && !llmOpen && (
         <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />

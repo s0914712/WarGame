@@ -3,7 +3,8 @@
  * 狀態在 wargame/turn/turnStore.ts，檔案格式在 wargame/io/turnFiles.ts。
  */
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Swords, X, Upload, Download, Play, FileJson, Save, Lock } from "lucide-react";
+import { Swords, X, Upload, Download, Play, FileJson, Save, Lock, ClipboardList } from "lucide-react";
+import { turnBriefStore } from "../../wargame/turn/turnBriefStore";
 import { turnStore, sideLabel, type TurnRole } from "../../wargame/turn/turnStore";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { wargameClock, formatTPlus } from "../../wargame/clock";
@@ -121,6 +122,8 @@ function Setup({ L, en }: { L: LFn; en: boolean }) {
 
 function Session({ L, en }: { L: LFn; en: boolean }) {
   const s = turnStore.get()!;
+  useSyncExternalStore(turnBriefStore.subscribe, turnBriefStore.getVersion, turnBriefStore.getVersion);
+  const hasBrief = turnBriefStore.get() !== null;
   const stateInput = useRef<HTMLInputElement>(null);
   const planInput = useRef<HTMLInputElement>(null);
   const plan = s.phase === "await-state" || s.phase === "adjudicating" ? null : turnStore.previewPlan();
@@ -259,6 +262,10 @@ function Session({ L, en }: { L: LFn; en: boolean }) {
             </button>
           </>
         )}
+        <button className="wg-btn" data-testid="turn-brief-open" style={smallBtn} disabled={!hasBrief}
+          title={L("重新打開最近一次載入的變更說明", "Reopen the change summary of the last load")} onClick={() => turnBriefStore.open()}>
+          <ClipboardList size={12} /> {L("變更說明", "Changes")}
+        </button>
         <span style={{ flex: 1 }} />
         <button className="wg-btn" data-testid="turn-stop" style={{ ...smallBtn, color: "#fca5a5" }}
           onClick={() => { if (confirm(L("結束回合制？（時鐘解鎖，戰場保留）", "End turn-based play? (clock unlocks, battlefield kept)"))) turnStore.stop(); }}>
