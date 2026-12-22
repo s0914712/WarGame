@@ -15,6 +15,7 @@ import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
+import { CivilLayerControls } from "./CivilLayerControls";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
@@ -245,7 +246,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
 
   return (
     <div ref={ref} style={{ position: "relative", flexShrink: 0 }}>
-      <BarButton active={open} title={en ? "Menu" : "選單"} onClick={() => setOpen((o) => !o)}>
+      <BarButton active={open} title={en ? "Menu" : "選單"} testId="topbar-menu" onClick={() => setOpen((o) => !o)}>
         <Menu size={16} />
       </BarButton>
       {open && (
@@ -259,6 +260,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <MenuLabel icon={<MapIcon size={13} />}>{en ? "Basemap" : "底圖"}</MenuLabel>
           <div style={{ padding: "2px 6px 8px" }}>
             <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+            <CivilLayerControls />
             <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
           </div>
           <div style={{ padding: "0 6px 8px" }}><ScheduleCsvButton onDone={() => setOpen(false)} /></div>

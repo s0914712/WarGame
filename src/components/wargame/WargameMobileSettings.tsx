@@ -9,6 +9,7 @@ import { Bot, Swords, GraduationCap, HelpCircle, Monitor, Menu, Hexagon, Crossha
 import { hexStore } from "../../wargame/hex/hexStore";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
+import { CivilLayerControls } from "./CivilLayerControls";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
@@ -43,6 +44,7 @@ export function WargameMobileSettings({
 
       <Section label={L("底圖", "Basemap")}>
         <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+        <CivilLayerControls />
         <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
       </Section>
 
