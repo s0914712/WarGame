@@ -9,9 +9,13 @@
  * 「火協流程」分頁（TargetingCycleView）：聯合目標作業循環六階段（指導 → JTL/NSL/RTL → 能力分析 →
  * Weaponeering/CDE/核准 → HPTL/TSS/AGM/動態目標 → BDA）。火協管制開啟時，本頁只排核准目標
  * （targeting/targetingCycle.ts applyTargeting：HPTL 優序、每目標射手數 = 所需彈數）。
+ *
+ * 「GRG」分頁（GrgView）：網格參考圖。火力分配表的目標註明 GRG 參考（C4-7 · #12）、禁射區塊內目標不排、
+ * 可限定只排目標區塊內目標、「射擊任務」輸入 GRG 參考 → 該處目標自動配空閒射手（sim/grgFire.ts）。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Crosshair, Plus, RotateCcw, Trash2, X, Check, Ban, SlidersHorizontal } from "lucide-react";
+import { Crosshair, Plus, RotateCcw, Trash2, X, Check, Ban, SlidersHorizontal, Send } from "lucide-react";
+import type { Map as MapboxMap } from "mapbox-gl";
 import type { SideId, SimulationState, UnitId } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
@@ -30,15 +34,19 @@ import { targetingStore } from "../../wargame/editor/targetingStore";
 import { applyTargeting } from "../../wargame/targeting/targetingCycle";
 import { TargetingCycleView } from "./TargetingCycleView";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
+import { grgStore } from "../../wargame/editor/grgStore";
+import { applyGrg, grgFireMission } from "../../wargame/sim/grgFire";
+import { grgLocationCell, grgLocationRing, grgRefAt, hasTargetCells, parseGrgRef } from "../../wargame/grid/grg";
+import { GrgView } from "./GrgView";
 
 const ACCENT = "#f97316";
 
-export function FirePanel({ top = 70, isMobile = false }: { top?: number; isMobile?: boolean }) {
+export function FirePanel({ top = 70, isMobile = false, map = null }: { top?: number; isMobile?: boolean; map?: MapboxMap | null }) {
   const isOpen = useSyncExternalStore(firePlanStore.subscribe, firePlanStore.isOpen, firePlanStore.isOpen);
   // 開火力就收後勤（同一位置）
   useEffect(() => { if (isOpen) ammoStatsStore.setOpen(false); }, [isOpen]);
   if (!isOpen) return null;
-  return <Panel top={top} isMobile={isMobile} />;
+  return <Panel top={top} isMobile={isMobile} map={map} />;
 }
 
 function defaultSide(): SideId {
@@ -75,7 +83,7 @@ function contextSig(ctx: WtaContext): string {
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const km = (d: number) => (Number.isFinite(d) ? d < 10 ? d.toFixed(1) : d.toFixed(0) : "—");
 
-function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
+function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: MapboxMap | null }) {
   const en = useLang() === "en";
   const L = (zh: string, e: string) => (en ? e : zh);
   const pov = useSyncExternalStore(viewStore.subscribe, () => viewStore.getActiveSideId());
@@ -83,6 +91,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   useSyncExternalStore(firePlanStore.subscribe, firePlanStore.getVersion, firePlanStore.getVersion);
   useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
   const tv = useSyncExternalStore(targetingStore.subscribe, targetingStore.getVersion, targetingStore.getVersion);
+  const gv = useSyncExternalStore(grgStore.subscribe, grgStore.getVersion, grgStore.getVersion);
   // 點地圖選位置（NSL / 手動目標…）時面板變淡、讓滑鼠穿透，地圖才點得到
   const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel, unitMenuStore.pickLabel);
   const tab = targetingStore.getTab();
@@ -96,8 +105,19 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   const cycle = targetingStore.get(sideId);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const applied = useMemo(() => (cycle.enforce ? applyTargeting(st, rawCtx, cycle) : null), [st, rawCtx, tv, sideId]);
-  const ctx = applied?.ctx ?? rawCtx;
+  const ctx0 = applied?.ctx ?? rawCtx;
+  // GRG：禁射區塊內目標不排；勾「只排目標區塊」→ 只留目標區塊內目標
+  const grgs = grgStore.list(sideId);
+  const areaOnly = grgStore.getAreaOnly();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const grgApplied = useMemo(() => applyGrg(st, ctx0, grgs, areaOnly), [st, ctx0, gv, sideId, areaOnly]);
+  const ctx = grgApplied.ctx;
   const maxFor = applied?.maxFor;
+  const grgRef = (id: UnitId) => {
+    const u = st.units[id];
+    return u && grgs.length ? grgRefAt(grgs, u.position.lng, u.position.lat)?.text ?? null : null;
+  };
+  const [missionText, setMissionText] = useState("");
   const tnOf = new Map(cycle.jtl.filter((e) => e.unitId).map((e) => [e.unitId!, e.tn]));
   const settings = firePlanStore.getSettings();
   const draft = firePlanStore.getDraft(sideId);
@@ -182,6 +202,30 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
       ? L(`已下達 ${ok} 筆接戰命令，${failed} 筆失敗（無指揮權）`, `${ok} engage orders issued, ${failed} failed (no command authority)`)
       : L(`已下達 ${ok} 筆接戰命令 —— 地圖上的橘線為接戰線`, `${ok} engage orders issued — orange lines on the map are the engagements`));
   };
+  // 射擊任務：GRG 參考 → 該區塊 / 子區 / 編號點附近的目標配給空閒射手
+  const fireMission = () => {
+    const loc = parseGrgRef(grgs, missionText);
+    if (!loc) { say(L("看不懂此 GRG 參考（例：C4、C4-7、#12）", "GRG reference not understood (e.g. C4, C4-7, #12)")); return; }
+    grgStore.setHighlight(grgLocationRing(loc));
+    if (map) map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(map.getZoom(), 13.5), duration: 700 });
+    const r = grgFireMission(st, ctx0, loc, rows, grgs, { ...settings, maxFor });
+    if (r.targetIds.length === 0) {
+      say(r.blocked > 0
+        ? L(`${loc.label}：${r.blocked} 個目標在禁射區塊內，不排入`, `${loc.label}: ${r.blocked} target(s) are in a no-fire block — not paired`)
+        : L(`${loc.label}：沒有已定位的可接戰目標`, `${loc.label}: no located, engageable targets there`));
+      return;
+    }
+    // 只排目標區塊時，把任務所在區塊加進目標區（否則配對會被過濾掉）
+    const cell = grgLocationCell(loc);
+    if (areaOnly && hasTargetCells(grgs) && cell && !loc.grg.targetCells.includes(cell)) {
+      grgStore.update(sideId, loc.grg.id, (g) => ({ ...g, targetCells: [...g.targetCells, cell] }));
+    }
+    if (r.added.length > 0) setRows([...rows, ...r.added]);
+    setMissionText("");
+    say(r.added.length > 0
+      ? L(`射擊任務 ${loc.label}：${r.targetIds.length} 個目標，新增 ${r.added.length} 筆配對 —— 確認後按「核准開火」`, `Fire mission ${loc.label}: ${r.targetIds.length} target(s), ${r.added.length} pairing(s) added — press Approve`)
+      : L(`射擊任務 ${loc.label}：${r.targetIds.length} 個目標，但沒有空閒且射程內的射手`, `Fire mission ${loc.label}: ${r.targetIds.length} target(s) but no free shooter in range`));
+  };
   const cancel = () => {
     const n = firePlanStore.cancelApproved(sideId);
     say(L(`已撤銷 ${n} 筆接戰，射手回到自動交戰`, `Cancelled ${n} engagements; shooters back to auto-engage`));
@@ -235,6 +279,8 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
             onClick={() => targetingStore.setTab("cycle")}>{isMobile ? L("火協流程", "Targeting") : L("火協流程（目標作業循環）", "Targeting cycle")}</button>
           <button type="button" role="tab" aria-selected={tab === "wta"} className="wg-btn" data-testid="fire-tab-wta" style={tabBtn(tab === "wta")}
             onClick={() => targetingStore.setTab("wta")}>{isMobile ? L("火力分配", "Fire plan") : L("火力分配（武器—目標配對）", "Fire plan (weapon–target)")}</button>
+          <button type="button" role="tab" aria-selected={tab === "grg"} className="wg-btn" data-testid="fire-tab-grg" style={tabBtn(tab === "grg")}
+            onClick={() => targetingStore.setTab("grg")} title={L("網格參考圖（Gridded Reference Graphic）", "Gridded Reference Graphic")}>GRG</button>
         </span>
         {locked || sides.length <= 1
           ? <span style={{ fontSize: 13, color: "#94a3b8" }}>{sideLabel}</span>
@@ -253,6 +299,19 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
         <>
           <div style={{ overflow: "auto", flex: 1, minHeight: 80 }}>
             <TargetingCycleView st={st} sideId={sideId} ctx={rawCtx} en={en} canControl={canControl} isMobile={isMobile} say={say} goWta={goWta} />
+          </div>
+          {flash && (
+            <div style={{ padding: "6px 12px 8px", borderTop: "1px solid rgba(148,163,184,0.15)" }}>
+              <span data-testid="fire-flash" style={{ fontSize: 12.5, color: "#fdba74" }}>{flash}</span>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "grg" && (
+        <>
+          <div style={{ overflow: "auto", flex: 1, minHeight: 80 }}>
+            <GrgView sideId={sideId} en={en} map={map} isMobile={isMobile} say={say} canEdit={canControl} />
           </div>
           {flash && (
             <div style={{ padding: "6px 12px 8px", borderTop: "1px solid rgba(148,163,184,0.15)" }}>
@@ -306,12 +365,51 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
         </button>
       </div>
 
+      {/* GRG：目標區塊 / 禁射 / 射擊任務 */}
+      <div data-testid="fire-grg" style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 12px 8px", flexWrap: "wrap", fontSize: 12.5, color: "#cbd5e1" }}>
+        <span style={{ fontWeight: 700, color: "#e2e8f0" }}>GRG</span>
+        {grgs.length === 0 ? (
+          <>
+            <span style={{ color: "#94a3b8" }}>{L("未建立網格參考圖 —— 建立後目標會標區塊 / 編號（例 C4-7 · #12），並可下射擊任務。", "No GRG yet — with one, targets are labelled by block / number (e.g. C4-7 · #12) and you can call fire missions.")}</span>
+            <button type="button" className="wg-btn" style={{ ...btn(), padding: "1px 8px", fontSize: 12 }} onClick={() => targetingStore.setTab("grg")} data-testid="fire-grg-setup">{L("建立 GRG", "Set up GRG")}</button>
+          </>
+        ) : (
+          <>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: hasTargetCells(grgs) ? "pointer" : "default", opacity: hasTargetCells(grgs) ? 1 : 0.55 }}
+              title={hasTargetCells(grgs) ? "" : L("GRG 分頁尚未設定目標區塊", "No target blocks set in the GRG tab")}>
+              <input type="checkbox" checked={areaOnly} disabled={!hasTargetCells(grgs)} data-testid="fire-grg-area"
+                onChange={(e) => grgStore.setAreaOnly(e.target.checked)} />
+              {L(`只排目標區塊（${grgs.reduce((n, g) => n + g.targetCells.length, 0)}）`, `Target blocks only (${grgs.reduce((n, g) => n + g.targetCells.length, 0)})`)}
+            </label>
+            {grgApplied.outsideArea > 0 && <span style={{ color: "#94a3b8" }}>{L(`區塊外 ${grgApplied.outsideArea} 個未排`, `${grgApplied.outsideArea} outside blocks`)}</span>}
+            {grgApplied.noFire.size > 0 && (
+              <span data-testid="fire-grg-nfa" style={{ color: "#fca5a5" }}
+                title={[...grgApplied.noFire].map(([id, c]) => `${st.units[id]?.callsign ?? id} → ${c}`).join("\n")}>
+                {L(`⛔ 禁射區塊內 ${grgApplied.noFire.size} 個目標不排`, `⛔ ${grgApplied.noFire.size} target(s) in no-fire blocks excluded`)}
+              </span>
+            )}
+            <span style={{ flex: 1 }} />
+            <span style={{ color: "#94a3b8" }}>{L("射擊任務", "Fire mission")}</span>
+            <input value={missionText} onChange={(e) => setMissionText(e.target.value)} placeholder={L("C4 / C4-7 / #12", "C4 / C4-7 / #12")}
+              onKeyDown={(e) => { if (e.key === "Enter" && missionText.trim()) fireMission(); }} data-testid="fire-mission-input"
+              style={{ ...sel, width: 110, fontFamily: "ui-monospace, monospace" }} />
+            <button type="button" className="wg-btn" style={{ ...btn("plain", !missionText.trim()), padding: "3px 9px", fontSize: 12 }} disabled={!missionText.trim()}
+              onClick={fireMission} data-testid="fire-mission" title={L("找出該 GRG 區塊 / 子區 / 編號點附近的目標，配給空閒射手", "Find targets in that GRG block / keypad / near that point and pair free shooters")}>
+              <Send size={12} /> {L("呼叫火力", "Call for fire")}
+            </button>
+            <button type="button" className="wg-btn" style={{ ...btn(), padding: "1px 8px", fontSize: 12 }} onClick={() => targetingStore.setTab("grg")}>{L("編輯 GRG", "Edit GRG")}</button>
+          </>
+        )}
+      </div>
+
       {/* 配對表 */}
       <div style={{ overflow: "auto", padding: "0 12px", flex: 1, minHeight: 80 }}>
         {ctx.shooters.length === 0 || ctx.targets.length === 0 ? (
           <div data-testid="fire-empty" style={{ padding: "18px 4px", color: "#94a3b8", fontSize: 14, lineHeight: 1.6 }}>
             {ctx.shooters.length === 0
               ? L("本方沒有可射擊的單位（無攻擊武器或彈藥耗盡）。", "No friendly unit can shoot (no attack weapons or out of ammo).")
+              : ctx0.targets.length > 0 && (grgApplied.noFire.size > 0 || grgApplied.outsideArea > 0)
+              ? L("GRG 過濾後沒有目標：目標都在禁射區塊或目標區塊外 —— 可取消「只排目標區塊」或到 GRG 分頁調整。", "No targets after GRG filtering: all are in no-fire blocks or outside the target blocks — untick “Target blocks only” or adjust the GRG tab.")
               : cycle.enforce && rawCtx.targets.length > 0
               ? L("火協管制中：尚無可交付的核准目標 —— 請至「火協流程」第二階段提名 JTL、第四階段由指揮官核准。", "Fires control on: no released targets yet — nominate to the JTL (phase 2) and approve in phase 4 of the targeting cycle.")
               : L("尚無可接戰目標：敵方單位需先被偵測並分類（≥ 已分類）且已定位，才能排入火力分配。", "No engageable targets yet: enemy units must be detected, classified and located before they can be paired.")}
@@ -374,6 +472,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
                       {t && <div style={{ fontSize: 11, color: "#64748b", marginTop: 1 }}>
                         {tnOf.has(r.targetId) && <b style={{ color: "#fca5a5", marginRight: 4 }}>{tnOf.get(r.targetId)}</b>}
                         {en ? CAT_TEXT[t.category].en : CAT_TEXT[t.category].zh}
+                        {first && grgRef(r.targetId) && <span data-testid="fire-grg-ref" style={{ color: "#e2e8f0", marginLeft: 6, fontFamily: "ui-monospace, monospace" }}>GRG {grgRef(r.targetId)}</span>}
                       </div>}
                     </td>
                     <td style={td}>

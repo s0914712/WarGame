@@ -3,6 +3,8 @@ import mapboxgl from "mapbox-gl";
 import { CursorCoordControl } from "./map/cursorCoordControl";
 import { attachGridLayer } from "./map/gridLayer";
 import { attachCivilDefenseLayer } from "./map/civilDefenseLayer";
+import { attachWargameGrgLayer } from "./map/wargameGrgLayer";
+import { grgStore } from "./wargame/editor/grgStore";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
 import { LLMPanel } from "./components/LLMPanel";
@@ -268,6 +270,7 @@ export default function WargameApp() {
       attachGridLayer(map),         // 3′ 方格座標線（地圖選單開關）：壓在所有兵棋圖層下
       attachCivilDefenseLayer(map), // 防空避難處所 / 下水道參考圖層（地圖選單開關）
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
+      attachWargameGrgLayer(map),   // GRG 網格參考圖（火力面板 GRG 分頁）：區塊 / 編號點 / 目標區 / 禁射
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
       attachWargameFlagLayer(map),       // 目的地旗子（右鍵單位 → 插旗）
@@ -372,6 +375,8 @@ export default function WargameApp() {
         }
         // 行程表「地圖選點」：點擊 → 回填該項次的座標
         if (unitMenuStore.deliverPick(e.lngLat.lng, e.lngLat.lat)) return;
+        // GRG 點選模式：點區塊設目標區 / 禁射、放編號點
+        if (grgStore.handleMapClick(e.lngLat.lng, e.lngLat.lat)) return;
         const mode = editorStore.getMode();
         if (mode === "planRoute") {
           editorStore.appendWaypoint(e.lngLat.lng, e.lngLat.lat);
@@ -422,6 +427,7 @@ export default function WargameApp() {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
         if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
+        if (grgStore.getMapMode()) { e.preventDefault(); grgStore.setMapMode(null); return; }
         // 右鍵點到己方單位 → 單位選單（屬性 / 行程表 / 重新命名 / 插旗）；點到目的地旗子 → 旗子選單
         if (editorStore.getMode() === "view" || editorStore.getMode() === "placeUnit") {
           const pov = handoffViewStore.getActiveSideId();
@@ -575,7 +581,7 @@ export default function WargameApp() {
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
       <UnitContextMenu />
       <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
-      <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
+      <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} map={mapRef.current} />
       <TurnPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       <TurnBriefModal map={mapRef.current} isMobile={isMobile} />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}

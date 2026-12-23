@@ -736,3 +736,21 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
 **離線單檔版**：`file://` 抓不到檔案 → 勾選時提示「載入圖層檔…」；按鈕選 `wg_air_raid_shelters.geojson` / `wg_sewers.geojson`（`.gz` 或解壓後的 `.geojson` 都可，可一次選兩個，依檔內 `name` 判斷是哪一層；`build:offline` 會把 .gz 複製到 `dist-offline/WarGame-offline/layers/`），存進 IndexedDB，下次開啟自動還原。兩檔合計 3.5 MB，可跟離線版一起寄。
 
 **程式**：狀態 / 載入 `src/wargame/civil/civilLayerStore.ts`（開關 localStorage `wargame.civilLayers.v1`、IndexedDB key `civil:shelters` / `civil:sewers`，與地圖資料包共用 DB `wargame-offline`）；地圖 `src/map/civilDefenseLayer.ts`（掛在方格線之上、所有兵棋圖層之下，換底圖重掛時用快取資料）；選單 `src/components/wargame/CivilLayerControls.tsx`（中英雙語、圖例、載入圖層檔）。
+
+### 8.19 GRG 網格參考圖（Gridded Reference Graphic）× 火力分配
+
+頂部「火力」面板第三個分頁「GRG」。GRG = 作戰區切成等大區塊的共同參考圖，讓觀測、射手、指揮所用同一套「區塊 / 編號」喊目標位置。
+
+- **格制**：北邊對齊正北的矩形；欄 A、B…Z、AA…（西→東，最多 52）× 列 1、2…（北→南，最多 99）→ 區塊名 `C4`；區塊內九宮格（同 3′ 方格的電話鍵盤碼：1 西北 2 北 3 東北 / 4 西 5 中 6 東 / 7 西南 8 南 9 東南）→ `C4-7`；編號點（建築物 / 檢查點 / 目標物）→ `#12`。區塊邊長 100 m – 2 km（範圍太大會自動放大邊長）。
+- **建立**：「新增 GRG（點地圖兩角）」或「以目前畫面建立」；可多張，選單切換。名稱、區塊邊長可改（改邊長保留範圍、清掉已不存在的區塊名）。
+- **區塊**：點地圖切換「目標區塊」（橘）/「禁射區塊 NFA」（紅），或輸入 `C4 D4`、範圍 `C4-E6`。
+- **編號點**：點地圖連續放置（右鍵 / Esc 結束）、CSV 匯入（同潛在隱蔽地點 CSV：名稱 + 緯度 / 經度，度分秒、小數或 3′ 方格皆可）、「帶入防空避難處所」（§8.18 圖層在 GRG 範圍內的建築，上限 600）、「依位置重新編號」（由北而南、由西而東）。
+- **地圖**：外框 + 區塊線；區塊在畫面上 ≥ 40 px 標區塊名，較小時只在上緣標欄字母、左緣標列號；≥ 200 px 加九宮格虛線；目標區 / NFA 著色；編號點圓圈內編號。右下游標座標附 `GRG C4-7 · #12`。
+- **火力分配整合**（「火力分配」分頁的 GRG 列）：
+  - 配對表每個目標下方標 GRG 參考（`GRG V12-5 · #3`；在編號點 = 區塊邊長 ¼、夾 40–150 m 內才標編號）。
+  - **禁射區塊**內的目標不排入自動 / 手動配對，列出被排除的數量（滑過看是哪些）。
+  - **只排目標區塊**（勾選，有設目標區塊才可用）：只排目標區塊內的目標，顯示區塊外略過數。
+  - **射擊任務**：輸入 `C4` / `C4-7` / `#12`（多張 GRG 時可加名稱前綴，例 `新竹 C4`）→ 地圖飛過去並以青框標出範圍，該範圍內的可接戰目標依優序配給**目前沒有任務的射手**（含累積 Pk 補射；該類別優序為 0 也照打），再按「核准開火」。勾「只排目標區塊」時，自動把任務所在區塊加進目標區。禁射區塊內的目標不排。
+  - 火協管制（§8.15）開啟時先套火協再套 GRG；JTL / NSL 表的位置欄也附 GRG 參考。
+- **分享**：「匯出 GRG 檔」= JSON（`kind: "wargame-grg"`），同一方其他玩家 / 統裁「匯入 GRG 檔…」（同 id 取代）；另可匯出 GeoJSON（區塊 + 編號點）與編號點 CSV。
+- **程式**：純函式 `src/wargame/grid/grg.ts`（區塊 / 九宮格 / 編號點換算、`parseGrgRef`、`grgRefAt`、`normalizeGrg`）、`src/wargame/sim/grgFire.ts`（`applyGrg` / `grgFireMission`）；狀態 `src/wargame/editor/grgStore.ts`（每「場景 × 陣營」，localStorage `wargame.grg.v1`；地圖點選模式由 `WargameApp` 點擊處理呼叫 `handleMapClick`）；圖層 `src/map/wargameGrgLayer.ts`；UI `components/wargame/GrgView.tsx` + `FirePanel.tsx`。純 UI 狀態，不進 SimulationState（回合檔不帶，用 GRG 檔交換）。

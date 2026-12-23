@@ -9,6 +9,8 @@
  */
 import type { IControl, Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
 import { gridRefOf } from "../wargame/grid/gridRef";
+import { grgRefAt } from "../wargame/grid/grg";
+import { grgStore } from "../wargame/editor/grgStore";
 
 /** 22.695 → 22°41.70′N（分兩位小數 ≈ 18 m） */
 export function formatDegMin(value: number, axis: "lat" | "lng"): string {
@@ -28,7 +30,8 @@ export class CursorCoordControl implements IControl {
     if (!this.el) return;
     const { lng, lat } = e.lngLat.wrap();
     const grid = gridRefOf(lng, lat);   // 3′ 方格 + 1′ 子格（範圍外空白）
-    this.el.textContent = `${formatDegMin(lat, "lat")}  ${formatDegMin(lng, "lng")}${grid ? `  ·  ${grid}` : ""}`;
+    const grg = grgStore.getShowOnMap() ? grgRefAt(grgStore.visible(), lng, lat) : null;   // GRG 區塊 / 編號點
+    this.el.textContent = `${formatDegMin(lat, "lat")}  ${formatDegMin(lng, "lng")}${grid ? `  ·  ${grid}` : ""}${grg ? `  ·  GRG ${grg.text}` : ""}`;
     this.el.style.display = "block";
   };
 

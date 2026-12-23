@@ -20,6 +20,8 @@ import { scenarioStore } from "../../wargame/scenarioStore";
 import { assetPanelStore, CAT_TEXT } from "./AssetPanel";
 import { unitKindName } from "../../wargame/i18n/names";
 import { gridRefOf } from "../../wargame/grid/gridRef";
+import { grgRefAt } from "../../wargame/grid/grg";
+import { grgStore } from "../../wargame/editor/grgStore";
 import { formatDegMin } from "../../map/cursorCoordControl";
 import { loadoutOf } from "../../wargame/catalog/weapons";
 import { haversineKm } from "../../wargame/sim/geo";
@@ -345,9 +347,11 @@ function PhaseHeader({ env, p }: { env: Env; p: PhaseId }) {
 
 function PosCell({ lng, lat }: { lng: number; lat: number }) {
   const g = gridRefOf(lng, lat);
+  const grg = grgRefAt(grgStore.visible(), lng, lat);
   return (
     <td style={{ ...td, fontFamily: "ui-monospace, monospace", lineHeight: 1.25 }}>
       <div style={{ fontSize: 12.5, fontWeight: 700, color: "#e2e8f0" }}>{g || "—"}</div>
+      {grg && <div style={{ fontSize: 11.5, fontWeight: 700, color: "#fdba74" }}>GRG {grg.text}</div>}
       <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{formatDegMin(lat, "lat")} {formatDegMin(lng, "lng")}</div>
     </td>
   );
