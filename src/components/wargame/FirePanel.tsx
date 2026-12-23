@@ -12,6 +12,8 @@
  *
  * 「GRG」分頁（GrgView）：網格參考圖。火力分配表的目標註明 GRG 參考（C4-7 · #12）、禁射區塊內目標不排、
  * 可限定只排目標區塊內目標、「射擊任務」輸入 GRG 參考 → 該處目標自動配空閒射手（sim/grgFire.ts）。
+ *
+ * 「TOT」分頁（TotView）：同時彈著計算器 —— 單位 / 速度 / 距離 / 準備時間 → TOT，或 TOT → 反推發射時間（sim/tot.ts）。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Crosshair, Plus, RotateCcw, Trash2, X, Check, Ban, SlidersHorizontal, Send } from "lucide-react";
@@ -38,6 +40,7 @@ import { grgStore } from "../../wargame/editor/grgStore";
 import { applyGrg, grgFireMission } from "../../wargame/sim/grgFire";
 import { grgLocationCell, grgLocationRing, grgRefAt, hasTargetCells, parseGrgRef } from "../../wargame/grid/grg";
 import { GrgView } from "./GrgView";
+import { TotView } from "./TotView";
 
 const ACCENT = "#f97316";
 
@@ -281,6 +284,8 @@ function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: Ma
             onClick={() => targetingStore.setTab("wta")}>{isMobile ? L("火力分配", "Fire plan") : L("火力分配（武器—目標配對）", "Fire plan (weapon–target)")}</button>
           <button type="button" role="tab" aria-selected={tab === "grg"} className="wg-btn" data-testid="fire-tab-grg" style={tabBtn(tab === "grg")}
             onClick={() => targetingStore.setTab("grg")} title={L("網格參考圖（Gridded Reference Graphic）", "Gridded Reference Graphic")}>GRG</button>
+          <button type="button" role="tab" aria-selected={tab === "tot"} className="wg-btn" data-testid="fire-tab-tot" style={tabBtn(tab === "tot")}
+            onClick={() => targetingStore.setTab("tot")} title={L("TOT 同時彈著計算器（Time on Target）", "Time-on-target calculator")}>TOT</button>
         </span>
         {locked || sides.length <= 1
           ? <span style={{ fontSize: 13, color: "#94a3b8" }}>{sideLabel}</span>
@@ -312,6 +317,19 @@ function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: Ma
         <>
           <div style={{ overflow: "auto", flex: 1, minHeight: 80 }}>
             <GrgView sideId={sideId} en={en} map={map} isMobile={isMobile} say={say} canEdit={canControl} />
+          </div>
+          {flash && (
+            <div style={{ padding: "6px 12px 8px", borderTop: "1px solid rgba(148,163,184,0.15)" }}>
+              <span data-testid="fire-flash" style={{ fontSize: 12.5, color: "#fdba74" }}>{flash}</span>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "tot" && (
+        <>
+          <div style={{ overflow: "auto", flex: 1, minHeight: 80 }}>
+            <TotView st={st} sideId={sideId} ctx={rawCtx} en={en} canControl={canControl} isMobile={isMobile} say={say} draft={rows} />
           </div>
           {flash && (
             <div style={{ padding: "6px 12px 8px", borderTop: "1px solid rgba(148,163,184,0.15)" }}>

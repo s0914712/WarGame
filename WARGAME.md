@@ -754,3 +754,23 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
   - 火協管制（§8.15）開啟時先套火協再套 GRG；JTL / NSL 表的位置欄也附 GRG 參考。
 - **分享**：「匯出 GRG 檔」= JSON（`kind: "wargame-grg"`），同一方其他玩家 / 統裁「匯入 GRG 檔…」（同 id 取代）；另可匯出 GeoJSON（區塊 + 編號點）與編號點 CSV。
 - **程式**：純函式 `src/wargame/grid/grg.ts`（區塊 / 九宮格 / 編號點換算、`parseGrgRef`、`grgRefAt`、`normalizeGrg`）、`src/wargame/sim/grgFire.ts`（`applyGrg` / `grgFireMission`）；狀態 `src/wargame/editor/grgStore.ts`（每「場景 × 陣營」，localStorage `wargame.grg.v1`；地圖點選模式由 `WargameApp` 點擊處理呼叫 `handleMapClick`）；圖層 `src/map/wargameGrgLayer.ts`；UI `components/wargame/GrgView.tsx` + `FirePanel.tsx`。純 UI 狀態，不進 SimulationState（回合檔不帶，用 GRG 檔交換）。
+
+### 8.20 TOT 計算器（Time on Target，同時彈著）
+
+頂部「火力」面板第四個分頁「TOT」。每「場景 × 陣營」一張表，存 localStorage（離線版可用）。時間一律為場景時間 `T+時:分:秒`，輸入可寫 `01:30`、`T+01:30:15`、`45m`（`parseSimClock`）。
+
+| 欄位 | 說明 |
+|---|---|
+| 單位 | 選己方射手（或「自訂」自填名稱）。選了 → 武器速度自動帶入（`speedKnots`，未設依飛行剖面 `PROFILE_SPEED_KNOTS`） |
+| 武器 / 目標 | 選填。選目標 → 距離 = 目前射手到目標直線距離，武器改用打該目標最合適的（`evaluatePair`）；「更新距離」依目前位置重算 |
+| 速度 | kn / km/h / Mach（海平面 1,225 km/h）/ m/s，切換單位自動換算 |
+| 距離 | km / 浬 |
+| 準備時間 | 分鐘（下令 → 發射） |
+| 偏移（反推才有） | 相對共同 TOT 的秒數（波次 / 連續彈著） |
+
+- **① 由發射算 TOT（順算）**：共同下令時間（空白 = 現在，隨時鐘走）+ 準備 = 發射；+ 飛行時間（距離 ÷ 速度）= TOT。下方顯示彈著散布（最早–最晚、相差多久）。
+- **② 由 TOT 反推發射**：輸入 TOT（或「最早同時彈著」= 現在立刻下令時各列都趕得上的最早時間）→ 每列發射時間與**最晚下令時間**，標示「尚餘 / 來不及」。
+- **排程發射**（反推模式）：對「選了單位 + 目標、來得及」的列，在發射時間下 `engage`（指令的 `simAtSec` 設在未來，到時才套用）。勾「發射前武器管制」→ 先把這些射手設 `weapons_hold`（避免提早自動開火），到發射時間接戰並恢復原 ROE。發射後該射手照一般接戰規則持續射擊到目標摧毀。
+- 「由火力分配帶入」= 火力分配草稿的射手 → 目標配對（準備時間預設 5 分）；CSV 匯出。
+- 驗證：headless 實測排程射手在計算的發射秒數開火；模擬中飛彈速度 = 武器 `speedKnots`（實測 601 kn vs 600 kn），故彈著 ≈ 計算 TOT（目標移動 / 被攔截另計）。
+- **程式**：純函式 `src/wargame/sim/tot.ts`（`flightSec` / `forwardTot` / `reverseTot` / `earliestCommonTot` / `totSpread` / `totCsv`）、狀態 `src/wargame/editor/totStore.ts`（localStorage `wargame.tot.v1`）、UI `components/wargame/TotView.tsx`。

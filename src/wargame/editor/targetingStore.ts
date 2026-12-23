@@ -12,7 +12,7 @@ import { contactStatus, emptyCycle, normalizeCycle, type PhaseId, type Targeting
 const LS_KEY = "wargame.targeting.v1";
 const LS_UI = "wargame.targeting.ui.v1";
 
-export type FireTab = "cycle" | "wta" | "grg";
+export type FireTab = "cycle" | "wta" | "grg" | "tot";
 
 let cycles: Record<string, TargetingCycle> = {};
 let tab: FireTab = "cycle";
@@ -33,7 +33,7 @@ try {
     }
   }
   const ui = JSON.parse(localStorage.getItem(LS_UI) ?? "null") as { tab?: FireTab; showOnMap?: boolean } | null;
-  if (ui?.tab === "cycle" || ui?.tab === "wta" || ui?.tab === "grg") tab = ui.tab;
+  if (ui?.tab === "cycle" || ui?.tab === "wta" || ui?.tab === "grg" || ui?.tab === "tot") tab = ui.tab;
   if (typeof ui?.showOnMap === "boolean") showOnMap = ui.showOnMap;
 } catch { /* 無痕模式 / 壞檔 → 從空白開始 */ }
 

@@ -234,3 +234,8 @@ button.wg-btn:disabled:not(.is-busy) { opacity: 0.55; }
   .wg-tap { display: none; }
   .wg-spin { animation-duration: 1.6s; }
 }
+
+/* TOT 計算器：數字欄位不顯示上下箭頭（欄寬有限，箭頭會吃掉數字） */
+.wg-tot-num::-webkit-inner-spin-button,
+.wg-tot-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.wg-tot-num { -moz-appearance: textfield; appearance: textfield; }
