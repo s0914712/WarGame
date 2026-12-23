@@ -1,0 +1,269 @@
+{
+ "exp": "B",
+ "runs": 80,
+ "generatedSec": 307,
+ "data": {
+  "x": "第一架 MOWA 發射時間（相對第一枚飛彈彈著 T，分）",
+  "xEn": "First MOWA launch relative to impact T (min)",
+  "series": [
+   {
+    "name": "MOWA ×16 + 雄二 ×6",
+    "nameEn": "MOWA ×16 + HF-2 ×6",
+    "points": [
+     {
+      "x": -32,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -30,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -28,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -26,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -24,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -22,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -21,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -20.5,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -20,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": -19.5,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 2,
+      "n": 80
+     },
+     {
+      "x": -19,
+      "pKill": 0.338,
+      "ciLo": 0.243,
+      "ciHi": 0.446,
+      "mslHits": 1.025,
+      "mslLeaked": 1.663,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 7,
+      "n": 80
+     },
+     {
+      "x": -18.5,
+      "pKill": 0.05,
+      "ciLo": 0.02,
+      "ciHi": 0.122,
+      "mslHits": 0.188,
+      "mslLeaked": 0.288,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 12,
+      "n": 80
+     },
+     {
+      "x": -18,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.013,
+      "mslLeaked": 0.025,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 17,
+      "n": 80
+     },
+     {
+      "x": -17.5,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 22,
+      "n": 80
+     },
+     {
+      "x": -17,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 27,
+      "n": 80
+     },
+     {
+      "x": -16.5,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": -16,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": -15,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": -14,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": -12,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": -10,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 32,
+      "n": 80
+     }
+    ]
+   }
+  ]
+ }
+}

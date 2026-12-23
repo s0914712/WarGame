@@ -80,19 +80,19 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   sam_ship: {
     id: "sam_ship", name: "艦載 SAM", nameEn: "Shipborne SAM", rangeKm: 45, pKill: 0.55,
     targetDomains: ["air"], interceptProfiles: ["cruise", "sea_skim", "pop_up"],
-    cooldownSec: 6, speedKnots: 2400,
+    cooldownSec: 6, salvoPerThreat: 2, speedKnots: 2400,
   },
   // 海岸 SAM
   sam_coast: {
     id: "sam_coast", name: "中程 SAM", nameEn: "Medium-range SAM", rangeKm: "core", pKill: 0.5,
     targetDomains: ["air"], interceptProfiles: ["cruise", "sea_skim"],
-    cooldownSec: 6, speedKnots: 2200,
+    cooldownSec: 6, salvoPerThreat: 2, speedKnots: 2200,
   },
   // 愛國者長程 / 反彈道 SAM
   sam_patriot: {
     id: "sam_patriot", name: "愛國者 SAM", nameEn: "Patriot SAM", rangeKm: "core", pKill: 0.55,
     targetDomains: ["air"], interceptProfiles: ["cruise", "ballistic", "pop_up"],
-    cooldownSec: 8, speedKnots: 4200,
+    cooldownSec: 8, salvoPerThreat: 2, speedKnots: 4200,
   },
   // 一次性攻擊無人機彈頭（SOWA / MOWA）：無人機本身就是彈體，可被點防禦 / SAM 攔截（cruise）
   owa_small: {

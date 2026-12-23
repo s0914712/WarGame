@@ -774,3 +774,10 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
 - 「由火力分配帶入」= 火力分配草稿的射手 → 目標配對（準備時間預設 5 分）；CSV 匯出。
 - 驗證：headless 實測排程射手在計算的發射秒數開火；模擬中飛彈速度 = 武器 `speedKnots`（實測 601 kn vs 600 kn），故彈著 ≈ 計算 TOT（目標移動 / 被攔截另計）。
 - **程式**：純函式 `src/wargame/sim/tot.ts`（`flightSec` / `forwardTot` / `reverseTot` / `earliestCommonTot` / `totSpread` / `totCsv`）、狀態 `src/wargame/editor/totStore.ts`（localStorage `wargame.tot.v1`）、UI `components/wargame/TotView.tsx`。
+
+### 8.21 防空射擊紀律 / 威脅評估 + 無人機飽和研究
+
+- **射擊紀律**（`WeaponSpec.salvoPerThreat`）：艦載 / 岸置 / 愛國者 SAM = 2 —— 同一來襲目標，本陣營 SAM 在途最多 2 枚，滿了就改打下一個（兩發齊射 → 看結果 → 未擊落再補射）。近迫砲不限。之前每 6 秒對「最近的一個」來襲目標再發一枚，攔截彈未到前就疊 5–6 枚，一波無人機能把 32 枚 SAM 倒光（北部場景 1 小時 1,040 枚 → 128 枚，擊落數反而 35 → 44；各場景勝負不變）。
+- **威脅評估**（`Side.adThreatEval`）：省略 / `"nearest"` = 最近者優先；`"time_to_go"` = 最快抵達目標者優先（距離 ÷ 速度）。目前只能在場景檔設定。
+- **研究**：`scripts/sim/drone-saturation-study.ts` 用引擎跑 054A（SAM + CIWS）vs MOWA / SOWA + 雄二 / 雄三 的蒙地卡羅，結果與建議發射表見 `docs/research/drone-saturation/README.md`。主要結論：無人機的作用是耗光 SAM（約 2.6–2.9 枚換 1 架，12–14 架耗盡），第一架 MOWA 要在雄二彈著前 ≥ 19.5 分鐘發射，雄二要同時彈著（間隔 ≤ 1 s）。
+- 程式：`src/wargame/sim/airDefense.ts`（`planInterceptors(units, missiles, simSec, sides)`、`threatTimeToGoSec`）。

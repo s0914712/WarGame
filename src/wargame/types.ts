@@ -201,6 +201,12 @@ export interface WeaponSpec {
   interceptProfiles?: MissileProfile[];
   /** 射擊冷卻（sim sec） */
   cooldownSec?: number;
+  /**
+   * 防空射擊紀律（shoot-shoot-look）：同一個來襲目標，本陣營此類攔截彈同時在途最多幾枚。
+   * 省略 = 不限（近迫砲持續射擊同一目標）。艦載 / 岸置 SAM = 2：兩發齊射 → 看結果 → 未擊落再補射，
+   * 不會把整個彈艙倒在最近的一個目標上。
+   */
+  salvoPerThreat?: number;
   /** 命中傷害（target.hpMax 比例）；省略 = 0.6 */
   damageFrac?: number;
   /** 一次性攻擊（自殺無人機）：發射即載台本身撲向目標 — 載台從戰場移除、飛行速度 = 載台最大速度 */
@@ -523,6 +529,12 @@ export interface Side {
   isHostileTo: SideId[];
   /** 陣營預設 ROE；省略 → "weapons_free"。可被 unit.roe 覆寫 */
   roe?: RoeMode;
+  /**
+   * 防空威脅評估（攔截武器先打哪個來襲目標）：
+   *   "nearest"（省略）= 離防空單位最近者優先；
+   *   "time_to_go" = 預估最快抵達目標者優先（距離 ÷ 速度）—— 較先進的作戰系統，慢速無人機較難吸走火力。
+   */
+  adThreatEval?: "nearest" | "time_to_go";
   /**
    * 攻擊優序（每類目標 0–5 分 + 優序 / 距離權衡）。省略 → 自動交戰打最近目標（原行為）。
    * 見 sim/targetPriority.ts。

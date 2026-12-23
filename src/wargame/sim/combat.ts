@@ -266,7 +266,7 @@ export function runCombat(
 
   // ── 2.5 分層防空：守方發射攔截彈 ──
   {
-    const plan = planInterceptors(units, missiles, simSec);
+    const plan = planInterceptors(units, missiles, simSec, state.scenario.sides);
     if (plan.interceptors.length > 0) {
       missiles = [...missiles, ...plan.interceptors];
       for (const [uid, patched] of Object.entries(plan.unitPatches)) {
