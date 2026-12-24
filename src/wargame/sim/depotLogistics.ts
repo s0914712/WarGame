@@ -2,18 +2,24 @@
  * 地面後勤點 — AST 彈藥補給點 + FLST 後勤整補點（補給車）。
  *
  * AST（kind = "ammo_depot"）：
- *   - 半徑 supplyRadiusKm 內、同陣營、有飛彈彈艙的地面單位（飛彈車 / 火箭車 / SAM）自動裝填
- *   - 每輛每秒 AST_RELOAD_PER_SEC 枚，依彈種扣庫存：雄二 stockHf2 / 雄三 stockHf3 / 其他飛彈 stockMissiles；庫存 0 即停
+ *   - 半徑 supplyRadiusKm 內、同陣營、有彈艙的地面單位（飛彈車 / 火箭車 / SAM / 自走砲 / 步兵）自動裝填
+ *   - 每輛每秒 AST_RELOAD_PER_SEC 枚，依彈種扣庫存：雄二 stockHf2 / 雄三 stockHf3 / 砲彈與輕兵器 stockShells /
+ *     其他飛彈 stockMissiles；庫存 0 即停
+ *   - 彈藥車（truckCount > 0 才有；預設 0）：配送半徑 deliveryRadiusKm 內、彈量低於門檻的分散單位 → 派車送彈
  *
  * FLST（kind = "logistics_depot"）：
- *   - 服務對象：同陣營、半徑 supplyRadiusKm 內的地面飛彈車 / 雷達車（FLST_SERVED_KINDS）
+ *   - 服務對象：同陣營、半徑 supplyRadiusKm 內的地面飛彈車 / 雷達車 / 自走砲 / 步兵 / 醫療站（FLST_SERVED_KINDS）
  *   - 對象的三項存量：糧食 / 輕彈藥（Unit.sustain，0–1）+ 油料（distanceTravelledKm）
  *   - 任一項低於 resupplyThresholdPct → 有空車就派一輛：出發時從庫存扣貨（缺多少裝多少、庫存不足裝剩的）
  *   - 補給車（SupplyConvoy）：去程 → 卸載（依油量計時）→ 回程；目標被毀 / 失去目標 → 載貨回庫
  *   - 補給車不是 Unit：不可選取、不會被攻擊（v1 只做流程與視覺化）
  *
- * 消耗：糧食 3 天吃完、輕彈藥警戒消耗 5 天用完、單位被命中一次再扣 25% 輕彈藥（自衛戰鬥）；
- * 油料沿用移動耗油。存量見底目前只顯示警示，不影響戰鬥。
+ * 消耗（每 60 秒結算）：
+ *   - 糧秣：每日 foodPerDay 人日份（省略 = 編制人數 × 1 份）
+ *   - 油料：移動 1 L/km + 每日 fuelPerDay 公升（駐止 / 發電機；省略 = 依類型預設 DEFAULT_FUEL_PER_DAY）。油料見底 → 無法移動
+ *   - 輕彈藥：依實際交戰 — 每開火一次扣 LIGHT_AMMO_PER_SHOT、被命中一次扣 25%（自衛戰鬥）；不交戰不消耗
+ *   - 主武器彈藥（飛彈 / 砲彈）依實際開火扣彈艙，由 AST 裝填 / 彈藥車補回
+ * 糧秣 / 輕彈藥見底目前只顯示警示，不影響戰鬥。
  *
  * 純函式、零 browser 依賴（engine / MCP server 共用）。道路路徑由前端以 setConvoyRouter 注入，
  * 沒注入（MCP / 沒載入地圖資料包）就走直線。
@@ -24,15 +30,30 @@ import { UNIT_CATALOG } from "../catalog/units";
 
 // ── 參數 ───────────────────────────────────────────────────
 export const AST_RELOAD_PER_SEC = 1 / 20;          // 每輛每 20 秒裝 1 枚
-export const AST_SERVED_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs", "sam_coastal", "sam_patriot"];
-export const FLST_SERVED_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs", "sam_coastal", "sam_patriot", "mobile_radar"];
+/** 飛彈類服務對象（「飛彈彈藥」統計頁用） */
+export const AST_MISSILE_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs", "sam_coastal", "sam_patriot"];
+export const AST_SERVED_KINDS: readonly UnitKind[] = [...AST_MISSILE_KINDS, "artillery", "infantry"];
+export const FLST_SERVED_KINDS: readonly UnitKind[] = ["missile_launcher", "mlrs", "sam_coastal", "sam_patriot", "mobile_radar", "artillery", "infantry", "medical"];
+/**
+ * 每日油料消耗預設（公升 / 日；駐止 / 發電機 / 怠速），未列 = 0（只算移動耗油）。
+ * 油箱 = movementRangeKm 公升（1 L/km）→ 預設值讓單位只靠自身油箱駐止 ≥ 4 天
+ * （例：愛國者油箱 200 L ÷ 50 = 4 天）；更耗油的編成在屬性 / CSV 自行設定 fuelPerDay。
+ */
+export const DEFAULT_FUEL_PER_DAY: Partial<Record<UnitKind, number>> = {
+  missile_launcher: 60, mlrs: 60, sam_coastal: 100, sam_patriot: 50, mobile_radar: 120,
+  artillery: 60, infantry: 50, medical: 80, sof: 5,
+};
+export const LIGHT_AMMO_PER_SHOT = 0.04;           // 每次開火消耗基本攜行輕彈藥的 4%
+export const AMMO_TRUCK_MISSILES = 8;              // 一輛彈藥車最多載 8 枚飛彈
+export const AMMO_TRUCK_SHELLS = 300;              // 或 300 發砲彈 / 輕兵器彈藥
+const AMMO_UNLOAD_SEC_PER_MISSILE = 90;
+const AMMO_UNLOAD_SEC_PER_SHELL = 0.5;
 
 export const TRUCK_SPEED_KN = 30;                 // ≈ 55 km/h
 export const FUEL_L_PER_KM = 1;                   // 重型輪車約 1 L/km
 const FOOD_DAYS = 3;                              // 基本攜行糧 3 天（地面預設）
 const SEA_FOOD_DAYS = 30;                         // 艦艇預設 30 天
 const PROVISION_TICK_SEC = 60;                    // 一般單位糧秣每 60 秒結算一次（減少每 tick 重建物件）
-const LIGHT_AMMO_DAYS = 5;                        // 警戒消耗 5 天
 const HIT_LIGHT_AMMO_COST = 0.25;
 const RESUPPLY_COOLDOWN_SEC = 1800;               // 剛補完 30 分鐘內不再派車
 const ARRIVE_KM = 0.15;
@@ -59,13 +80,39 @@ export function provisionDaysOf(u: Pick<Unit, "kind" | "extensions">): number | 
   const d = UNIT_CATALOG[u.kind]?.domain;
   return d === "land" ? FOOD_DAYS : d === "sea" || d === "subsurface" ? SEA_FOOD_DAYS : null;
 }
+export function crewOf(u: Pick<Unit, "kind" | "extensions">): number {
+  return Math.max(1, Math.round(num(u.extensions.crewSize, DEFAULT_CREW[u.kind] ?? 4)));
+}
+/** 每日糧秣消耗（人日份 / 日）：extensions.foodPerDay，省略 = 編制人數（每人每日 1 份） */
+export function foodPerDayOf(u: Pick<Unit, "kind" | "extensions">): number {
+  const v = u.extensions.foodPerDay;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : crewOf(u);
+}
+/** 每日油料消耗（公升 / 日，不含移動）：extensions.fuelPerDay，省略 = DEFAULT_FUEL_PER_DAY；不動 / 空中單位 = 0 */
+export function fuelPerDayOf(u: Pick<Unit, "kind" | "extensions" | "core">): number {
+  if (u.core.movementRangeKm <= 0) return 0;
+  const d = UNIT_CATALOG[u.kind]?.domain;
+  if (d === "air") return 0;
+  const v = u.extensions.fuelPerDay;
+  if (typeof v === "number" && Number.isFinite(v) && v >= 0) return v;
+  return DEFAULT_FUEL_PER_DAY[u.kind] ?? 0;
+}
+/** 糧秣滿載可撐幾天（依每日消耗；不計糧秣 → null） */
+export function foodCapDays(u: Unit): number | null {
+  const cap = provisionDaysOf(u);
+  if (cap === null) return null;
+  return (crewOf(u) * cap) / foodPerDayOf(u);
+}
 /** 糧秣剩餘天數（不計糧秣的單位 → null） */
 export function provisionDaysLeft(u: Unit): number | null {
-  const cap = provisionDaysOf(u);
+  const cap = foodCapDays(u);
   return cap === null ? null : sustainOf(u).food * cap;
 }
-export function crewOf(u: Unit): number {
-  return Math.max(1, Math.round(num(u.extensions.crewSize, DEFAULT_CREW[u.kind] ?? 4)));
+/** 油料剩餘天數（只算駐止消耗；不耗油 → null） */
+export function fuelDaysLeft(u: Unit): number | null {
+  const perDay = fuelPerDayOf(u);
+  if (perDay <= 0) return null;
+  return Math.max(0, u.core.movementRangeKm - u.distanceTravelledKm) * FUEL_L_PER_KM / perDay;
 }
 /** 基本攜行量：糧食（人日份）/ 輕彈藥（箱）/ 油料（公升） */
 export function basicLoad(u: Unit): { food: number; lightAmmo: number; fuel: number } {
@@ -73,12 +120,18 @@ export function basicLoad(u: Unit): { food: number; lightAmmo: number; fuel: num
   return { food: crew * (provisionDaysOf(u) ?? FOOD_DAYS), lightAmmo: Math.ceil(crew * 1.5), fuel: Math.max(0, u.core.movementRangeKm) * FUEL_L_PER_KM };
 }
 export function isFlstServed(u: Unit): boolean { return FLST_SERVED_KINDS.includes(u.kind); }
-/** 彈艙對應的 AST 庫存欄：雄二 / 雄三各自庫存，其餘飛彈共用 stockMissiles */
-export type AstStockKey = "stockHf2" | "stockHf3" | "stockMissiles";
+/** 彈艙對應的 AST 庫存欄：雄二 / 雄三各自庫存，砲彈與輕兵器 stockShells，其餘飛彈共用 stockMissiles */
+export type AstStockKey = "stockHf2" | "stockHf3" | "stockMissiles" | "stockShells";
+export const AST_STOCK_KEYS: readonly AstStockKey[] = ["stockHf2", "stockHf3", "stockMissiles", "stockShells"];
+const SHELL_WEAPONS = new Set(["howitzer", "small_arms", "gun"]);
 export function astStockKey(weaponId: string): AstStockKey {
-  return weaponId === "hf2" ? "stockHf2" : weaponId === "hf3" ? "stockHf3" : "stockMissiles";
+  return weaponId === "hf2" ? "stockHf2" : weaponId === "hf3" ? "stockHf3" : SHELL_WEAPONS.has(weaponId) ? "stockShells" : "stockMissiles";
 }
 export function isAstServed(u: Pick<Unit, "kind">): boolean { return AST_SERVED_KINDS.includes(u.kind); }
+/** 彈艙總量比例（0–1；沒有彈艙 = 1） */
+export function ammoFrac(u: Unit): number {
+  return u.ammoMax > 0 ? Math.max(0, u.ammoCurrent / u.ammoMax) : 1;
+}
 export function sustainOf(u: Unit): UnitSustain {
   return u.sustain ?? { food: 1, lightAmmo: 1 };
 }
@@ -96,12 +149,15 @@ export function depotParams(d: Unit) {
     stockMissiles: num(e.stockMissiles, 0),
     stockHf2: num(e.stockHf2, 0),
     stockHf3: num(e.stockHf3, 0),
+    stockShells: num(e.stockShells, 0),
     stockFood: num(e.stockFood, 0),
     stockLightAmmo: num(e.stockLightAmmo, 0),
     stockFuel: num(e.stockFuel, 0),
-    truckCount: Math.max(0, Math.round(num(e.truckCount, 4))),
+    // AST 預設沒有彈藥車（單位自行進入裝填半徑）；FLST 預設 4 輛補給車
+    truckCount: Math.max(0, Math.round(num(e.truckCount, d.kind === "ammo_depot" ? 0 : 4))),
     radiusKm: num(e.supplyRadiusKm, d.kind === "ammo_depot" ? 3 : 60),
-    thresholdPct: num(e.resupplyThresholdPct, 70),
+    deliveryRadiusKm: num(e.deliveryRadiusKm, 40),
+    thresholdPct: num(e.resupplyThresholdPct, d.kind === "ammo_depot" ? 50 : 70),
   };
 }
 
@@ -145,25 +201,33 @@ function drive(c: SupplyConvoy, dest: LngLat, km: number): { position: LngLat; p
 }
 
 // ── 主流程 ─────────────────────────────────────────────────
+const isAmmoConvoy = (c: SupplyConvoy) => !!c.cargo.ammo;
+const ammoRounds = (a: SupplyConvoy["cargo"]["ammo"]) => {
+  let missiles = 0, shells = 0;
+  for (const k of AST_STOCK_KEYS) { const n = a?.[k] ?? 0; if (k === "stockShells") shells += n; else missiles += n; }
+  return { missiles, shells };
+};
+
 export function runDepotLogistics(state: SimulationState, dtSec: number): SimulationState {
   const all = Object.values(state.units);
   const asts = all.filter((u) => u.kind === "ammo_depot" && u.hpCurrent > 0);
   const flsts = all.filter((u) => u.kind === "logistics_depot" && u.hpCurrent > 0);
   const hasConvoys = (state.convoys?.length ?? 0) > 0;
   const now = state.simTimeSec;
-  // 一般單位糧秣：每跨過一個 PROVISION_TICK_SEC 整數倍結算一次
+  // 一般單位糧秣 / 油料：每跨過一個 PROVISION_TICK_SEC 整數倍結算一次
   const provTicks = Math.floor(now / PROVISION_TICK_SEC) - Math.floor((now - dtSec) / PROVISION_TICK_SEC);
-  if (asts.length === 0 && flsts.length === 0 && !hasConvoys && provTicks <= 0) return state;
+  const combatEvents = state.eventsThisTick.some((e) => e.kind === "weapon_release" || e.kind === "hit");
+  if (asts.length === 0 && flsts.length === 0 && !hasConvoys && provTicks <= 0 && !combatEvents) return state;
 
   const units: Record<UnitId, Unit> = { ...state.units };
   let changed = false;
   const put = (u: Unit) => { units[u.id] = u; changed = true; };
 
-  // 1) AST 裝填飛彈：每輛每秒 AST_RELOAD_PER_SEC 枚（各彈艙依彈種從對應庫存扣）
+  // 1) AST 裝填：每輛每秒 AST_RELOAD_PER_SEC 枚（各彈艙依彈種從對應庫存扣）
   for (const ast of asts) {
     const p0 = depotParams(ast);
-    const stock: Record<AstStockKey, number> = { stockHf2: p0.stockHf2, stockHf3: p0.stockHf3, stockMissiles: p0.stockMissiles };
-    if (stock.stockHf2 + stock.stockHf3 + stock.stockMissiles <= 0) continue;
+    const stock: Record<AstStockKey, number> = { stockHf2: p0.stockHf2, stockHf3: p0.stockHf3, stockMissiles: p0.stockMissiles, stockShells: p0.stockShells };
+    if (AST_STOCK_KEYS.every((k) => stock[k] <= 0)) continue;
     const r = p0.radiusKm;
     for (const u of Object.values(units)) {
       if (u.sideId !== ast.sideId || u.hpCurrent <= 0 || !isAstServed(u)) continue;
@@ -175,47 +239,57 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
       for (const m of weapons) {
         if (budget <= 0) break;
         const key = astStockKey(m.weaponId);
-        const add = Math.min(m.ammoMax - m.ammoCurrent, budget, stock[key]);
+        // 砲彈 / 輕兵器裝填快 20 倍（一次一箱）
+        const rate = key === "stockShells" ? 20 : 1;
+        const add = Math.min(m.ammoMax - m.ammoCurrent, budget * rate, stock[key]);
         if (add <= 0) continue;
-        m.ammoCurrent += add; budget -= add; added += add; stock[key] -= add;
+        m.ammoCurrent += add; budget -= add / rate; added += add; stock[key] -= add;
       }
       if (added <= 0) continue;
       put({ ...u, weapons, ammoCurrent: Math.min(u.ammoMax, weapons.reduce((s, m) => s + m.ammoCurrent, 0)) });
     }
     const ext = { ...units[ast.id]!.extensions };
     let dirty = false;
-    for (const k of ["stockHf2", "stockHf3", "stockMissiles"] as const) {
+    for (const k of AST_STOCK_KEYS) {
       if (stock[k] !== p0[k]) { ext[k] = Math.max(0, stock[k]); dirty = true; }
     }
     if (dirty) put({ ...units[ast.id]!, extensions: ext });
   }
 
-  // 2) FLST 服務對象的糧食 / 輕彈藥消耗（只在場上有 FLST 時才計，舊場景完全不變）
-  const sidesWithFlst = new Set(flsts.map((d) => d.sideId));
-  if (sidesWithFlst.size > 0) {
-    const hits = new Map<UnitId, number>();
+  // 2) 輕彈藥：依實際交戰（開火 / 被命中）扣，不交戰不消耗
+  if (combatEvents) {
+    const use = new Map<UnitId, number>();
     for (const ev of state.eventsThisTick) {
-      if (ev.kind === "hit" && ev.targetId) hits.set(ev.targetId, (hits.get(ev.targetId) ?? 0) + 1);
+      if (ev.kind === "weapon_release" && ev.attackerId) use.set(ev.attackerId, (use.get(ev.attackerId) ?? 0) + LIGHT_AMMO_PER_SHOT);
+      else if (ev.kind === "hit" && ev.targetId) use.set(ev.targetId, (use.get(ev.targetId) ?? 0) + HIT_LIGHT_AMMO_COST);
     }
-    for (const u of Object.values(units)) {
-      if (!sidesWithFlst.has(u.sideId) || u.hpCurrent <= 0 || !isFlstServed(u)) continue;
+    for (const [id, cost] of use) {
+      const u = units[id];
+      if (!u || u.hpCurrent <= 0 || !isFlstServed(u)) continue;
       const s = sustainOf(u);
-      const food = Math.max(0, s.food - dtSec / ((provisionDaysOf(u) ?? FOOD_DAYS) * 86400));
-      const lightAmmo = Math.max(0, s.lightAmmo - dtSec / (LIGHT_AMMO_DAYS * 86400) - (hits.get(u.id) ?? 0) * HIT_LIGHT_AMMO_COST);
-      put({ ...u, sustain: { ...s, food, lightAmmo } });
+      put({ ...u, sustain: { ...s, lightAmmo: Math.max(0, s.lightAmmo - cost) } });
     }
   }
 
-  // 2b) 其他地面 / 海上單位只扣糧秣（不派車；見底只是警示）。FLST 服務對象已在上面逐 tick 計
+  // 2b) 糧秣（每日 foodPerDay）+ 駐止油料（每日 fuelPerDay），每 60 秒結算
   if (provTicks > 0) {
     const sec = provTicks * PROVISION_TICK_SEC;
     for (const u of Object.values(units)) {
-      if (u.hpCurrent <= 0 || (sidesWithFlst.has(u.sideId) && isFlstServed(u))) continue;
-      const cap = provisionDaysOf(u);
-      if (cap === null) continue;
-      const s = sustainOf(u);
-      if (s.food <= 0) continue;
-      put({ ...u, sustain: { ...s, food: Math.max(0, s.food - sec / (cap * 86400)) } });
+      if (u.hpCurrent <= 0) continue;
+      let next: Unit | null = null;
+      if (provisionDaysOf(u) !== null) {
+        const s = sustainOf(u);
+        const load = basicLoad(u).food;
+        if (s.food > 0 && load > 0) {
+          next = { ...u, sustain: { ...s, food: Math.max(0, s.food - (sec * foodPerDayOf(u)) / (86400 * load)) } };
+        }
+      }
+      const fpd = fuelPerDayOf(u);
+      if (fpd > 0 && u.distanceTravelledKm < u.core.movementRangeKm) {
+        const km = (sec * fpd) / 86400 / FUEL_L_PER_KM;
+        next = { ...(next ?? u), distanceTravelledKm: Math.min(u.core.movementRangeKm, u.distanceTravelledKm + km) };
+      }
+      if (next) put(next);
     }
   }
 
@@ -227,9 +301,16 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
     const d = units[depotId];
     if (!d || d.hpCurrent <= 0) return;
     const p = depotParams(d);
-    put({ ...d, extensions: { ...d.extensions,
-      stockFood: p.stockFood + cargo.food, stockLightAmmo: p.stockLightAmmo + cargo.lightAmmo, stockFuel: p.stockFuel + cargo.fuel } });
+    const ext = { ...d.extensions };
+    if (cargo.ammo) {
+      for (const k of AST_STOCK_KEYS) if (cargo.ammo[k]) ext[k] = p[k] + cargo.ammo[k]!;
+    } else {
+      ext.stockFood = p.stockFood + cargo.food; ext.stockLightAmmo = p.stockLightAmmo + cargo.lightAmmo; ext.stockFuel = p.stockFuel + cargo.fuel;
+    }
+    put({ ...d, extensions: ext });
   };
+  const hasCargo = (cargo: SupplyConvoy["cargo"]) =>
+    cargo.food + cargo.lightAmmo + cargo.fuel > 0 || AST_STOCK_KEYS.some((k) => (cargo.ammo?.[k] ?? 0) > 0);
   for (const c0 of state.convoys ?? []) {
     convoysChanged = true;
     const depot = units[c0.depotId];
@@ -246,7 +327,9 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
       const m = drive(c, pos(target!), truckKm);
       c = { ...c, position: m.position, path: m.path, headingDeg: m.headingDeg, speedKnots: TRUCK_SPEED_KN };
       if (m.arrived) {
-        const unload = UNLOAD_BASE_SEC + c.cargo.fuel * UNLOAD_SEC_PER_L;
+        const r = ammoRounds(c.cargo.ammo);
+        const unload = UNLOAD_BASE_SEC + c.cargo.fuel * UNLOAD_SEC_PER_L
+          + r.missiles * AMMO_UNLOAD_SEC_PER_MISSILE + r.shells * AMMO_UNLOAD_SEC_PER_SHELL;
         c = { ...c, phase: "unloading", speedKnots: 0, path: undefined, unloadDoneSimSec: now + unload };
       }
     } else if (c.phase === "unloading") {
@@ -256,7 +339,20 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
         c = { ...c, phase: "outbound", unloadDoneSimSec: undefined };
       } else {
         c = { ...c, position: tp, speedKnots: 0 };
-        if (now >= (c.unloadDoneSimSec ?? now)) {
+        if (now >= (c.unloadDoneSimSec ?? now) && c.cargo.ammo) {
+          // 彈藥車：依彈種裝進彈艙；裝不下的載回 AST
+          const t = units[c.targetId]!;
+          const left = { ...c.cargo.ammo };
+          const weapons = (t.weapons ?? []).map((m) => ({ ...m }));
+          for (const m of weapons) {
+            const k = astStockKey(m.weaponId);
+            const add = Math.min(m.ammoMax - m.ammoCurrent, left[k] ?? 0);
+            if (add > 0) { m.ammoCurrent += add; left[k] = (left[k] ?? 0) - add; }
+          }
+          put({ ...t, weapons, ammoCurrent: Math.min(t.ammoMax, weapons.reduce((n, m) => n + m.ammoCurrent, 0)) });
+          c = { ...c, phase: "return", cargo: { food: 0, lightAmmo: 0, fuel: 0, ammo: left }, unloadDoneSimSec: undefined,
+            path: planPath(c.position, pos(depot)) };
+        } else if (now >= (c.unloadDoneSimSec ?? now)) {
           const t = units[c.targetId]!;
           const bl = basicLoad(t);
           const s = sustainOf(t);
@@ -277,7 +373,7 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
       const m = drive(c, pos(depot), truckKm);
       c = { ...c, position: m.position, path: m.path, headingDeg: m.headingDeg, speedKnots: TRUCK_SPEED_KN };
       if (m.arrived) {
-        if (c.cargo.food + c.cargo.lightAmmo + c.cargo.fuel > 0) returnCargo(c.depotId, c.cargo);
+        if (hasCargo(c.cargo)) returnCargo(c.depotId, c.cargo);
         continue;                                               // 回庫 → 車可再派
       }
     }
@@ -288,7 +384,7 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
   const prevSlot = Math.floor((now - dtSec) / DISPATCH_EVERY_SEC);
   const slot = Math.floor(now / DISPATCH_EVERY_SEC);
   if (flsts.length > 0 && slot !== prevSlot) {
-    const busyTargets = new Set(convoys.filter((c) => c.phase !== "return").map((c) => c.targetId));
+    const busyTargets = new Set(convoys.filter((c) => c.phase !== "return" && !isAmmoConvoy(c)).map((c) => c.targetId));
     for (const d0 of flsts) {
       const d = units[d0.id]!;
       const p = depotParams(d);
@@ -336,6 +432,63 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
       if (stockFood !== p.stockFood || stockLightAmmo !== p.stockLightAmmo || stockFuel !== p.stockFuel) {
         put({ ...d, extensions: { ...d.extensions, stockFood, stockLightAmmo, stockFuel } });
       }
+    }
+  }
+
+  // 5) AST 彈藥車：配送半徑內、不在裝填半徑內、彈量低於門檻的單位（彈最少的先送）
+  if (asts.length > 0 && slot !== prevSlot) {
+    const busyAmmo = new Set(convoys.filter((c) => c.phase !== "return" && isAmmoConvoy(c)).map((c) => c.targetId));
+    for (const d0 of asts) {
+      const d = units[d0.id]!;
+      const p = depotParams(d);
+      if (p.truckCount <= 0) continue;
+      const mine = convoys.filter((c) => c.depotId === d.id);
+      let free = p.truckCount - mine.length;
+      if (free <= 0) continue;
+      const stock: Record<AstStockKey, number> = { stockHf2: p.stockHf2, stockHf3: p.stockHf3, stockMissiles: p.stockMissiles, stockShells: p.stockShells };
+      if (AST_STOCK_KEYS.every((k) => stock[k] <= 0)) continue;
+      const thr = Math.min(1, Math.max(0, p.thresholdPct / 100));
+      const cands = Object.values(units)
+        .filter((u) => u.sideId === d.sideId && u.hpCurrent > 0 && isAstServed(u) && u.ammoMax > 0 && !busyAmmo.has(u.id))
+        .filter((u) => ammoFrac(u) < thr - 1e-9)
+        .filter((u) => { const km = haversineKm(pos(d), pos(u)); return km > p.radiusKm && km <= p.deliveryRadiusKm; })
+        .sort((a, b) => ammoFrac(a) - ammoFrac(b));
+      const used = new Set(mine.map((c) => c.truckNo));
+      for (const u of cands) {
+        if (free <= 0) break;
+        const ammo: NonNullable<SupplyConvoy["cargo"]["ammo"]> = {};
+        let missiles = 0, shells = 0;
+        for (const m of u.weapons ?? []) {
+          const k = astStockKey(m.weaponId);
+          const room = k === "stockShells" ? AMMO_TRUCK_SHELLS - shells : AMMO_TRUCK_MISSILES - missiles;
+          const n = Math.floor(Math.min(m.ammoMax - m.ammoCurrent, stock[k], room));
+          if (n <= 0) continue;
+          ammo[k] = (ammo[k] ?? 0) + n; stock[k] -= n;
+          if (k === "stockShells") shells += n; else missiles += n;
+        }
+        if (missiles + shells <= 0) continue;                         // 這些彈種沒庫存
+        let truckNo = 1;
+        while (used.has(truckNo)) truckNo++;
+        used.add(truckNo);
+        convoys.push({
+          id: `cv-${d.id}-${truckNo}-${Math.round(now)}`,
+          depotId: d.id, sideId: d.sideId, targetId: u.id, truckNo,
+          phase: "outbound",
+          position: pos(d),
+          path: planPath(pos(d), pos(u)),
+          headingDeg: bearingDeg(pos(d), pos(u)),
+          speedKnots: TRUCK_SPEED_KN,
+          cargo: { food: 0, lightAmmo: 0, fuel: 0, ammo },
+          dispatchedSimSec: now,
+        });
+        busyAmmo.add(u.id);
+        free--;
+        convoysChanged = true;
+      }
+      const ext = { ...units[d.id]!.extensions };
+      let dirty = false;
+      for (const k of AST_STOCK_KEYS) if (stock[k] !== p[k]) { ext[k] = Math.max(0, stock[k]); dirty = true; }
+      if (dirty) put({ ...units[d.id]!, extensions: ext });
     }
   }
 

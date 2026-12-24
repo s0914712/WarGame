@@ -7,7 +7,7 @@
 import { useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import type { LucideIcon } from "lucide-react";
-import { Flag, Target, ShieldCheck, MapPin, Skull, Clock, ChevronDown, ChevronUp, CheckCircle2, XCircle, Swords } from "lucide-react";
+import { Flag, Target, ShieldCheck, MapPin, Skull, Clock, ChevronDown, ChevronUp, CheckCircle2, XCircle, Swords, TrendingDown, ListChecks, Scale } from "lucide-react";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
 import { wargameClock } from "../../wargame/clock";
@@ -21,6 +21,8 @@ const ICON: Record<ObjectiveStatus["kind"], LucideIcon> = {
   destroy_unit: Target,
   eliminate_side: Skull,
   hold_area: MapPin,
+  attrition: TrendingDown,
+  all_of: ListChecks,
   time_limit: Clock,
 };
 
@@ -30,7 +32,7 @@ function current(): ObjectiveStatus[] {
 
 /** primitive 簽名 → useSyncExternalStore 快照穩定 */
 function sig(): string {
-  return current().map((o) => `${o.state}|${o.detail}|${Math.round((o.progress ?? -1) * 100)}|${o.contested ? 1 : 0}|${o.focus ? 1 : 0}`).join(";")
+  return current().map((o) => `${o.state}|${o.detail}|${Math.round((o.progress ?? -1) * 100)}|${o.contested ? 1 : 0}|${o.focus ? 1 : 0}|${o.verdict ?? ""}`).join(";")
     + `#${viewStore.getActiveView()}#${langStore.get()}`;
 }
 
@@ -99,6 +101,15 @@ export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: 
             </div>
           )}
           {theirs.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} enemy en={en} />)}
+          {neutral[0]?.verdict && (
+            <div data-testid="objectives-verdict" style={{
+              display: "flex", gap: 6, alignItems: "flex-start", fontSize: 11, lineHeight: 1.45, color: "#cbd5e1",
+              padding: "6px 8px", borderRadius: 6, background: "rgba(30, 41, 59, 0.45)", border: "1px dashed rgba(148,163,184,0.25)",
+            }}>
+              <Scale size={12} color="#fbbf24" style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{neutral[0].verdict}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -3,7 +3,8 @@
  * 切換時觸發 props.onChange，由 WargameApp 處理 setStyle + 重掛 layer。
  *
  * 下方附「載入地圖資料包」：選 .wgmap 後解鎖「離線道路圖 / 離線衛星圖」並啟用沿道路路徑規劃
- * （資料包見 src/map/mapPack.ts）。
+ * （資料包見 src/map/mapPack.ts）。兵推的方格座標線 / 經緯網格開關在 ⬡ 格線面板（GridLayerToggles）；
+ * 搜索規劃器傳 gridToggles 在這裡顯示同一組開關（不含六角格）。
  */
 import { useRef, useSyncExternalStore } from "react";
 import { Map as MapIcon, FolderOpen } from "lucide-react";
@@ -11,14 +12,17 @@ import { availableMapStyles } from "../map/offlineBasemap";
 import { mapPackStore } from "../map/mapPack";
 import { useLang } from "../wargame/i18n/lang";
 import { OFFLINE_SAT_STYLE_ID } from "../wargame/mapStyles";
+import { GridLayerToggles } from "./wargame/GridLayerToggles";
 
 interface Props {
   selectedId: string;
   onChange: (id: string) => void;
   embedded?: boolean;
+  /** 附座標格線開關（搜索規劃器用；兵推的格線開關在 ⬡ 格線面板） */
+  gridToggles?: boolean;
 }
 
-export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Props) {
+export function MapStyleSwitcher({ selectedId, onChange, embedded = false, gridToggles = false }: Props) {
   const pack = useSyncExternalStore(mapPackStore.subscribe, mapPackStore.get);
   const en = useLang() === "en";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -136,6 +140,7 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
           {statusText}
         </span>
       </div>
+      {gridToggles && <GridLayerToggles showHex={false} />}
     </div>
   );
 }

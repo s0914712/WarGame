@@ -8,9 +8,8 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 25 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 33 種單位 / 戰鬥模擬 / LLM 介接
 - **`?mode=search`**：獨立無人機搜索規劃器 — IAMSAR 掃掠寬度 / POD / 蒙地卡羅 / 六大圖形（中英雙語）
-- **`?mode=study`**：戰術分支研究 — 外島兵力部署（A 本島 / B 外島 / C 外島遭先制打擊）蒙地卡羅 + 機率樹（中英雙語）
 
 兵棋部分的完整文件見 [`WARGAME.md`](./WARGAME.md)（專案說明 / 模組地圖 / 架構 / 多方對戰 roadmap）。
 
@@ -120,12 +119,25 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **離線地圖資料包**（衛星 2016 CC BY z5–12 + NLSC 正射影像台澎金馬 z13–15（`--photo-zmax` / `--focus` 可更細）+ OSM 主要道路 + 分塊細部道路，預設 ~0.8 GB）：`build:offline` **之後**跑 `node scripts/offline/build-mapdata.mjs` → `dist-offline/WarGame-mapdata.wgmap`（vite 會清空 dist-offline）。隨身碟帶，app 內「載入地圖資料包…」選一次即存 IndexedDB。啟用沿道路 / 繞陸地自動路徑（`src/wargame/routing/*` 純函式）。見 `WARGAME.md` §8.1。
 - **道路阻絕 / 單位 CSV**（Plan Mode 面板）：阻絕讓地面自動路徑繞道、新阻絕自動改道在途單位；CSV 匯入匯出用 60 進位經緯度（`src/wargame/io/unitCsv.ts` 純函式）。見 `WARGAME.md` §8.2。
 - **搜索規劃步驟 4 派機試飛**：每條搜索航線自動產生 SRCH-NN 無人機沿航線飛（`src/wargame/search/searchLaunch.ts`）；獨立規劃器經 localStorage `wargame.searchHandoff.v1` + `?searchLaunch=1` 開新分頁交接到兵推。見 `WARGAME.md` §8.3。
-- **地面後勤 AST / FLST**：AST 彈藥補給點（飛彈庫存 0–500，半徑內地面飛彈單位自動裝填）、FLST 後勤整補點（糧食 / 輕彈藥 / 油料，派補給車 `state.convoys` 去整補飛彈車與雷達車）。引擎 `src/wargame/sim/depotLogistics.ts`、圖層 `src/map/wargameConvoyLayer.ts`。見 `WARGAME.md` §8.4。
+- **地面後勤 AST / FLST**：AST 彈藥補給點（飛彈 / 砲彈庫存，半徑內地面飛彈單位 / 自走砲 / 步兵自動裝填；可配彈藥車 `truckCount` + 配送半徑送彈給分散單位，預設 0 輛）、FLST 後勤整補點（糧食 / 輕彈藥 / 油料，派補給車 `state.convoys`）。消耗：每日糧秣 `extensions.foodPerDay`、每日油料 `fuelPerDay` + 1 L/km（油 0 = 不能動）、輕彈藥只依實際交戰。引擎 `src/wargame/sim/depotLogistics.ts`、圖層 `src/map/wargameConvoyLayer.ts`。見 `WARGAME.md` §8.4。
+- **後勤壓力測試**：頂部「後勤」→「壓力測試」：只跑後勤快轉 1–14 天，檢驗 AST / FLST vs 四散單位（斷糧 / 斷油 / 彈盡日、庫存見底、車輛出勤率、研判、CSV）；彈藥依實際交戰外推。純函式 `src/wargame/sim/supplyStress.ts`（不改實際狀態），UI `SupplyStressView.tsx`。見 `WARGAME.md` §8.4。
+- **勝利條件**：`time_limit` 比戰力保存率（`SimulationState.roster` 為分母、聯盟合併），勝方須領先 ≥ 25 個百分點且敵方損失 ≥ 60%，否則平手；新 kind `attrition` / `all_of`、`hold_area.minUnits`。引擎 `sim/victory.ts` + `sim/strength.ts`。見 `WARGAME.md` §8.17。
 - **地面單位行程表 / 改名 / 行程 CSV**：右鍵己方地面單位 → 行程表（項次 / 到達時間 T+HH:MM / 地點，engine `src/wargame/sim/schedule.ts` 依到達時間自動調速）、重新命名；☰ 選單匯出行程表 CSV（`src/wargame/io/scheduleCsv.ts`）。見 `WARGAME.md` §8.5。
 - **雄風二型 / 三型 + 彈藥統計**：武器 `hf2` / `hf3`、AST 分彈種庫存（`stockHf2` / `stockHf3` / `stockMissiles`）、彈艙 `fired` 計數；控制台「編輯彈藥」（`AmmoEditor.tsx`）；頂部列「彈藥」統計表（`src/wargame/sim/ammoStats.ts`）。見 `WARGAME.md` §8.6。
-- **目的地旗子 / 全單位右鍵屬性 / 後勤單位總表**：右鍵任何己方單位 → 屬性（行程 / 彈藥 / 糧秣天數 / 油料）、重新命名、插旗（`src/wargame/editor/flagStore.ts`，旗子只是標記，右鍵旗子「命令前往」才移動）；糧秣上限 `extensions.provisionDays`；頂部「後勤」→ 單位總表 + CSV（`src/wargame/sim/unitRoster.ts`）。見 `WARGAME.md` §8.8。
-- **戰術分支研究頁 `?mode=study`**：外島（東引 / 澎湖）vs 本島部署 18 天弓 + 18 雄風的蒙地卡羅機率樹，分支 C = 外島部署 + 解放軍登陸前由內陸彈道飛彈先打外島（含打擊強度敏感度）（`src/StudyApp.tsx`、`src/wargame/study/*` 純函式）。預先計算結果由 `npx tsx scripts/study/outer-islands.ts run|aggregate` 產生 `outerIslandsResults.generated.ts`（**改共用場景參數要三分支全部重跑**）；`?study=A|B|C&seed=N`（C 加 `&phase=pre` 看先制打擊）在兵推中開啟某局。見 `WARGAME.md` §8.7。
+- **目的地旗子 / 全單位右鍵屬性 / 後勤單位總表**：右鍵任何己方單位 → 屬性（行程 / 彈藥 / 糧秣天數 / 油料）、重新命名、火力範圍 / 偵蒐範圍圈（`editor/rangeRingStore.ts`）、插旗（`src/wargame/editor/flagStore.ts`，旗子只是標記，右鍵旗子「命令前往」才移動）；糧秣上限 `extensions.provisionDays`；頂部「後勤」→ 單位總表 + CSV（`src/wargame/sim/unitRoster.ts`）。見 `WARGAME.md` §8.8。
+- **繪圖圖層 / 潛在隱蔽地點**：頂部「尺規」→「圖層」：點 / 線 / 矩形 / 圓 / 多邊形 / 扇形（可帶內半徑 = 射界）/ 弧線 / 文字、實線 / 虛線、圖形內文字；點地圖上的圖形 = 選取 → 屬性編輯 / 複製 / 刪除（`drawStore.select / updateShape / duplicate`）；「新增 ▾」匯入 GeoJSON / KML / CSV 圖形、潛在隱蔽地點 CSV（虛線外框 + 標籤名，可用方格定位）、下載 CSV 範本。解析純函式 `src/wargame/io/drawImport.ts`、狀態與圖層 `src/map/drawTool.ts`、方格反查 `gridRefToLngLat`。見 `WARGAME.md` §8.9。
+- **陸軍自走砲 / 步兵 / 野戰醫療**（雙方）：kind `artillery`（`howitzer` 30 km）/ `infantry`（只有 antiPersonnel 武器打得到）/ `medical`（`sim/medical.ts` 半徑 8 km 內同方地面單位回血）。見 `WARGAME.md` §8.16。2′ 經緯網格線 / 3′ 方格座標線的勾選在頂部 ⬡「格線 / 六角格」面板（`GridLayerToggles.tsx`，搜索規劃器在地圖選單 `MapStyleSwitcher gridToggles`；`gridLayer.ts` `buildGraticule`）。
+- **六角格自訂圖層**：⬡ 面板下「新增圖層」▾ 選 8 組預設集（地形 / 通行性 / 控制狀態 / 威脅等級 / 偵蒐狀態 / 設施損害 / 污染管制 / 自訂）建立自訂圖層；每層最多 30 種狀態（顏色 + 縮寫，中英雙語）；填色 / 描邊兩種樣式（outline 自動縮進疊加）；查格 popup（所有圖層 × 狀態 + DMS + 方格座標）；JSON / CSV 匯出入（含勢力範圍）+ CSV 範本。純函式 `src/wargame/hex/hexLayers.ts`、狀態 `src/wargame/hex/hexLayerStore.ts`、UI `src/components/wargame/HexLayersSection.tsx`、圖層 `src/map/wargameHexLayer.ts`（新增 `wg-hex-custom-*`）；行動版：設定頁有「六角格圖層」鈕直接開面板。見 `WARGAME.md` §8.23。
 - **火力分配（武器—目標配對）**：頂部「火力」→ 依資產攻擊優序自動排「誰打誰」、下拉切換目標 / 射手、核准後下 engage 並畫接戰線。引擎 `src/wargame/sim/weaponTarget.ts`（純函式）、狀態 `src/wargame/editor/firePlanStore.ts`、圖層 `src/map/wargameFireLayer.ts`。見 `WARGAME.md` §8.10。
+- **GRG 網格參考圖 × 火力分配**：頂部「火力」→「GRG」分頁：作戰區切區塊（欄 A… × 列 1…，九宮格 `C4-7`、編號點 `#12`），點地圖設目標區塊 / 禁射區塊（NFA）；火力分配表標目標 GRG 參考、禁射區塊內目標不排、可勾只排目標區塊、「射擊任務」輸入 `C4-7` / `#12` 自動配空閒射手。純函式 `src/wargame/grid/grg.ts` + `src/wargame/sim/grgFire.ts`、狀態 `src/wargame/editor/grgStore.ts`、圖層 `src/map/wargameGrgLayer.ts`、UI `GrgView.tsx`。見 `WARGAME.md` §8.19。
+- **TOT 計算器**：頂部「火力」→「TOT」分頁：每列單位 / 速度（kn·km/h·Mach·m/s）/ 距離（km·浬）/ 準備時間 → 順算 TOT，或輸入 TOT（「最早同時彈著」）反推發射時間與最晚下令時間；選射手 / 目標自動帶入武器速度與距離；「排程發射」在發射時間下 engage（可先武器管制）。純函式 `src/wargame/sim/tot.ts`、狀態 `src/wargame/editor/totStore.ts`、UI `TotView.tsx`。見 `WARGAME.md` §8.20。
+- **防空射擊紀律 / 無人機飽和研究**：SAM `salvoPerThreat = 2`（同一來襲目標本陣營最多 2 枚在途，shoot-shoot-look）、`Side.adThreatEval`（`nearest` / `time_to_go`），`sim/airDefense.ts`；`scripts/sim/drone-saturation-study.ts` 蒙地卡羅（054A vs MOWA / SOWA + 雄二 / 雄三），結果 `docs/research/drone-saturation/`。見 `WARGAME.md` §8.21。
+- **預設海域參考圖層**：☰ 選單「海域界線 / 海底電纜」— 領海基線（內政部第一批領海基線 SHP）/ 12 · 24 浬線（由基線測地外推的計算線）/ 海底電纜 + 登陸站，預設基線 / 24 浬 / 海纜開；資料 `src/map/maritimeRef.geojson` 打包進 app（離線也有），`scripts/preprocess/build-maritime-ref.py` 重新產生。狀態 `src/wargame/maritime/maritimeLayerStore.ts`、圖層 `src/map/maritimeRefLayer.ts`。見 `WARGAME.md` §8.22。
+- **火協（目標作業循環）**：頂部「火力」→「火協流程」分頁：六階段循環圖（指導 / EFST → JTL·NSL·RTL → 能力分析 → Weaponeering·CDE·核准 → HPTL·TSS·AGM·動態目標 → BDA·MEA·再攻擊），火協管制開啟時火力分配只排核准目標、射手數 = 所需彈數。引擎 `src/wargame/targeting/targetingCycle.ts`（純函式）、狀態 `src/wargame/editor/targetingStore.ts`（localStorage + JSON 作業包）、圖層 `src/map/wargameTargetingLayer.ts`。見 `WARGAME.md` §8.15。
+- **特戰小組 SOF**：kind `sof`（雙方），低可視（任何感測器 ≤ 3 km 才看得到）、近距破襲 `sof_raid`（`direct` 剖面防空攔不到）+ 肩射防空 `manpads`；只有 `antiPersonnel` 武器打得到 sof（`weapons.ts` `weaponCanHit`，combat / 火力分配共用）。見 `WARGAME.md` §8.11。
+- **電子戰 / 無人艇 / 特戰進階**：雷達開關機 + ESM 測向、反輻射飛彈 `arm`、陣地轉換、誘餌雷達 / 假艦（`sim/deception.ts` `apparentKind`）、射控品質；SOF 潛伏 / 爆破 / 登載；USV 自殺 / 蜂群 / 警戒 / 布雷（`sim/mines.ts`）；布雷艦 `minelayer`（分批 `mineBatch`）/ 掃雷艦 `minesweeper`（`catalog.mcm` 偵知 + 掃除）/ Plan Mode「海上雷區（地形）」預置雷區（`Scenario.mines`、`editor/minefieldStore.ts`）；戰損評估 BDA。引擎 `sim/electronicWarfare.ts`，開關 `scenario.ewModel`（設 false 關閉）。見 `WARGAME.md` §8.12。
+- **回合制（檔案交換）**：頂部 ⚔ 面板；玩家匯入狀態檔 → 規劃（時鐘鎖定 `wargameClock.setLocked`）→ 匯出計畫卡；統裁（兼一方）匯入計畫卡 → 開始統裁 → 暫停自動匯出下一回合狀態檔（依玩家方迷霧過濾）。純函式 `src/wargame/io/turnFiles.ts`、狀態 `src/wargame/turn/turnStore.ts`。載入計畫卡 / 狀態檔 / 完整存檔後自動跳出「變更說明」大視窗（可略過、可關自動，面板「變更說明」再開；純函式 `io/turnBrief.ts`、`turn/turnBriefStore.ts`、`TurnBriefModal.tsx`）。見 `WARGAME.md` §8.13。
+- **民防 / 地下設施參考圖層**：地圖選單勾「防空疏散避難設施」（警政署全台 ~8 萬處，聚合顯示）/「下水道」（臺北 / 桃園 / 嘉義市，線色 = 人員通行性、縮放 ≥ 15 顯示人孔），勾了才抓 `public/geo/wg_*.geojson.gz`（gzip GeoJSON，`scripts/fetch/fetch-air-raid-shelters.mjs` / `fetch-sewers.py` 重新產生）；離線版用「載入圖層檔…」存 IndexedDB。狀態 `src/wargame/civil/civilLayerStore.ts`、圖層 `src/map/civilDefenseLayer.ts`。見 `WARGAME.md` §8.18。
 - **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
 
 ## Wargame 資料模型守則

@@ -3,7 +3,8 @@
  * 由 WargameApp 的 contextmenu 處理：右鍵點到「可控制的己方單位」→ openMenu；點到旗子 → openFlagMenu。
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { CalendarClock, Flag, MapPin, Navigation, Pencil, ClipboardList, Trash2 } from "lucide-react";
+import { CalendarClock, Flag, MapPin, Navigation, Pencil, ClipboardList, Trash2, Crosshair, Radar, CircleOff } from "lucide-react";
+import { rangeRingStore } from "../../wargame/editor/rangeRingStore";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { flagStore } from "../../wargame/editor/flagStore";
 import { undoStore } from "../../wargame/editor/undoStore";
@@ -15,15 +16,17 @@ import { RenameDialog } from "./RenameDialog";
 import { FlagDialog } from "./FlagDialog";
 import { UnitAttributesDialog } from "./UnitAttributesDialog";
 import { flagOrderableUnit, orderToFlag, startMoveFlag, startPlantFlag } from "./flagActions";
-import { formatSimClock } from "../../wargame/sim/schedule";
+import { effectiveSchedule, formatSimClock, withPendingSchedule } from "../../wargame/sim/schedule";
 import { editorStore } from "../../wargame/editor/editorStore";
 import { netStore } from "../../wargame/net/netStore";
+import { specialActions } from "./specialActions";
 
 export function UnitContextMenu() {
   const menu = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.getMenu);
   const dialog = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.getDialog);
   const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel);
   useSyncExternalStore(flagStore.subscribe, flagStore.getVersion);
+  useSyncExternalStore(rangeRingStore.subscribe, rangeRingStore.getVersion);
   const en = useLang() === "en";
 
   useEffect(() => {
@@ -52,11 +55,13 @@ export function UnitContextMenu() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pickOutsideSchedule]);
 
-  const unit = menu?.unitId ? scenarioStore.getState().units[menu.unitId] : null;
+  const rawUnit = menu?.unitId ? scenarioStore.getState().units[menu.unitId] : null;
+  const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : null;
   const flag = menu?.flagId ? flagStore.get(menu.flagId) : undefined;
   const unitFlags = unit ? flagStore.forUnit(unit.id) : [];
   const canDelete = !!unit && !netStore.isMultiplayer();
-  const rows = unit ? 4 + unitFlags.length + (canDelete ? 1 : 0) : 5;
+  const special = unit ? specialActions(unit, en) : [];
+  const rows = unit ? 6 + (rangeRingStore.count() > 0 ? 1 : 0) + unitFlags.length + special.length + (canDelete ? 1 : 0) : 5;
   const x = menu ? Math.min(menu.x, window.innerWidth - 290) : 0;
   const y = menu ? Math.min(menu.y, window.innerHeight - 48 - rows * 38) : 0;
   const movable = !!unit && unit.core.speedKnots > 0;
@@ -90,6 +95,25 @@ export function UnitContextMenu() {
           <MenuItem testId="menu-rename" icon={<Pencil size={15} />}
             label={en ? "Rename…" : "重新命名…"}
             onClick={() => unitMenuStore.openDialog("rename", unit.id)} />
+          <div style={{ height: 1, margin: "4px 6px", background: "rgba(148,163,184,0.2)" }} />
+          <MenuItem testId="menu-ring-fire" icon={<Crosshair size={15} color={rangeRingStore.has(unit.id, "fire") ? "#f87171" : undefined} />}
+            label={rangeRingStore.has(unit.id, "fire") ? (en ? "✓ Fire range shown (click to hide)" : "✓ 火力範圍（點選隱藏）") : (en ? "Show fire range" : "顯示火力範圍")}
+            onClick={() => { rangeRingStore.toggle(unit.id, "fire"); unitMenuStore.closeMenu(); }} />
+          <MenuItem testId="menu-ring-sensor" icon={<Radar size={15} color={rangeRingStore.has(unit.id, "sensor") ? "#facc15" : undefined} />}
+            disabled={!(unit.core.detectionRangeKm > 0)}
+            label={!(unit.core.detectionRangeKm > 0) ? (en ? "No organic sensor (relies on data link)" : "無自身感測器（靠資料鏈）")
+              : rangeRingStore.has(unit.id, "sensor") ? (en ? "✓ Sensor range shown (click to hide)" : "✓ 偵蒐範圍（點選隱藏）") : (en ? "Show sensor range" : "顯示偵蒐範圍")}
+            onClick={() => { rangeRingStore.toggle(unit.id, "sensor"); unitMenuStore.closeMenu(); }} />
+          {rangeRingStore.count() > 0 && (
+            <MenuItem testId="menu-ring-clear" icon={<CircleOff size={15} />}
+              label={en ? `Hide all range rings (${rangeRingStore.count()} units)` : `隱藏所有範圍圈（${rangeRingStore.count()} 個單位）`}
+              onClick={() => { rangeRingStore.clearAll(); unitMenuStore.closeMenu(); }} />
+          )}
+          {special.length > 0 && <div style={{ height: 1, margin: "4px 6px", background: "rgba(148,163,184,0.2)" }} />}
+          {special.map((a) => (
+            <MenuItem key={a.testId + a.label} testId={a.testId} icon={a.icon} label={a.label} onClick={a.onClick} disabled={a.disabled} />
+          ))}
+          {special.length > 0 && <div style={{ height: 1, margin: "4px 6px", background: "rgba(148,163,184,0.2)" }} />}
           {movable && (
             <MenuItem testId="menu-plant-flag" icon={<Flag size={15} />}
               label={en ? "Plant destination flag…" : "插旗（目的地）…"}
@@ -157,12 +181,12 @@ export function UnitContextMenu() {
   );
 }
 
-function MenuItem({ icon, label, onClick, testId, danger = false }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string; danger?: boolean }) {
+function MenuItem({ icon, label, onClick, testId, danger = false, disabled = false }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string; danger?: boolean; disabled?: boolean }) {
   return (
-    <button role="menuitem" data-testid={testId} className="wg-btn" onClick={onClick} style={{
+    <button role="menuitem" data-testid={testId} className="wg-btn" onClick={onClick} disabled={disabled} style={{
       display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
-      padding: "8px 10px", fontSize: 15, background: "transparent", color: danger ? "#fca5a5" : "#e2e8f0",
-      border: "none", borderRadius: 6, cursor: "pointer", fontFamily: "inherit",
+      padding: "8px 10px", fontSize: 15, background: "transparent", color: disabled ? "#64748b" : danger ? "#fca5a5" : "#e2e8f0",
+      border: "none", borderRadius: 6, cursor: disabled ? "default" : "pointer", fontFamily: "inherit",
     }}
       onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(59,130,246,0.2)"; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
@@ -176,7 +200,8 @@ function MenuItem({ icon, label, onClick, testId, danger = false }: { icon: Reac
  */
 export function UnitScheduleActions({ unit }: { unit: import("../../wargame/types").Unit }) {
   const en = useLang() === "en";
-  const next = unit.schedule?.find((s) => s.reachedSimSec === undefined);
+  const sched = effectiveSchedule(unit, scenarioStore.getState().pendingCommands);
+  const next = sched?.find((s) => s.reachedSimSec === undefined);
   const btn: React.CSSProperties = {
     display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 9px", fontSize: 13, borderRadius: 6,
     border: "1px solid rgba(148, 163, 184, 0.35)", background: "rgba(148, 163, 184, 0.12)", color: "#cbd5e1",
@@ -197,6 +222,12 @@ export function UnitScheduleActions({ unit }: { unit: import("../../wargame/type
         onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
         <Pencil size={13} /> {en ? "Rename" : "重新命名"}
       </button>
+      {specialActions(unit, en).map((a) => (
+        <button key={a.testId + a.label} type="button" className="wg-btn" data-testid={`panel-${a.testId}`} style={{ ...btn, opacity: a.disabled ? 0.5 : 1 }}
+          disabled={a.disabled} onClick={a.onClick}>
+          {a.icon} {a.label}
+        </button>
+      ))}
       {next && (
         <span style={{ fontSize: 13, color: "#94a3b8" }}>
           {en ? "Next" : "下一站"} #{next.seq}{next.name ? ` ${next.name}` : ""} · {formatSimClock(next.arriveSimSec)}

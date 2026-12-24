@@ -20,6 +20,7 @@ interface ClockSnapshot {
   simTime: number;
   rate: number;
   isPaused: boolean;
+  locked: boolean;
   tPlus: string;
 }
 
@@ -31,13 +32,14 @@ function buildSnapshot(): ClockSnapshot {
     simTime: wargameClock.getSimTime(),
     rate: wargameClock.getRate(),
     isPaused: wargameClock.isPaused(),
+    locked: wargameClock.isLocked(),
     tPlus: wargameClock.getTPlus(),
   };
 }
 
 function snapshotsDiffer(a: ClockSnapshot, b: ClockSnapshot): boolean {
   // 比 tPlus（每秒才會變字串）+ rate + paused；simTime 用 tPlus 隱含比較
-  return a.tPlus !== b.tPlus || a.rate !== b.rate || a.isPaused !== b.isPaused;
+  return a.tPlus !== b.tPlus || a.rate !== b.rate || a.isPaused !== b.isPaused || a.locked !== b.locked;
 }
 
 function getSnapshot(): ClockSnapshot {

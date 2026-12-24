@@ -9,6 +9,8 @@
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import mapboxgl from "mapbox-gl";
+import { CursorCoordControl } from "./map/cursorCoordControl";
+import { attachGridLayer } from "./map/gridLayer";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
 import { Languages, Map as MapIcon, ChevronUp, ChevronDown, Radar, Home } from "lucide-react";
@@ -35,6 +37,7 @@ export default function SearchPlannerApp() {
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
   const rulerDetachRef = useRef<(() => void) | null>(null);
+  const gridDetachRef = useRef<(() => void) | null>(null);
   const detailDetachRef = useRef<(() => void) | null>(null);
   const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
   const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
@@ -99,6 +102,7 @@ export default function SearchPlannerApp() {
       return;
     }
     mapRef.current = map;
+    map.addControl(new CursorCoordControl(), "bottom-right");   // 右下角游標經緯度
     // 樣式載入前、且不是某個 source（圖磚 / 圖層資料）的錯誤 → 底圖起不來；其餘只記 log，不蓋掉地圖
     let loaded = false;
     map.on("error", (e) => {
@@ -111,6 +115,7 @@ export default function SearchPlannerApp() {
     map.on("load", () => {
       loaded = true;
       detailDetachRef.current = attachDetailRoads(map);   // 資料包細部道路（自己聽 style.load，換底圖不用重掛）
+      gridDetachRef.current = attachGridLayer(map);       // 3′ 方格座標線（壓在搜索圖層下）
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
       map.on("click", (e) => {
@@ -133,6 +138,8 @@ export default function SearchPlannerApp() {
     });
 
     return () => {
+      gridDetachRef.current?.();
+      gridDetachRef.current = null;
       detachRef.current?.();
       detachRef.current = null;
       rulerDetachRef.current?.();
@@ -154,6 +161,8 @@ export default function SearchPlannerApp() {
     const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
     if (appliedStyleRef.current === key) return;
     appliedStyleRef.current = key;
+    gridDetachRef.current?.();
+    gridDetachRef.current = null;
     detachRef.current?.();
     detachRef.current = null;
     rulerDetachRef.current?.();
@@ -162,6 +171,7 @@ export default function SearchPlannerApp() {
     map.setStyle(resolveMapStyle(styleId), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
     map.once("style.load", () => {
       applyStyleExtras(map, styleId);
+      gridDetachRef.current = attachGridLayer(map);
       detachRef.current = attachWargameSearchLayer(map);
       rulerDetachRef.current = attachRulerLayer(map);
     });
@@ -266,7 +276,7 @@ export default function SearchPlannerApp() {
         {!mapFailed && <RulerControl lang={lang} style={{ top: 12, left: 12 }} />}
         {pickHintEl}
         {langButton}
-        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={changeStyle} />}
+        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={changeStyle} gridToggles />}
       </div>
     </div>
   );

@@ -20,9 +20,12 @@ import { COMBAT_RULES_V1 } from "./rules/v1";
 import { checkVictory } from "./victory";
 import { runReplenishment } from "./replenishment";
 import { runDepotLogistics } from "./depotLogistics";
+import { runMedical } from "./medical";
 import { applySchedule } from "./schedule";
 import { runRtb } from "./rtb";
 import { deriveSonarEnv } from "./acousticEnvironment";
+import { runElectronicWarfare } from "./electronicWarfare";
+import { runMines } from "./mines";
 import type { SonarEnv } from "./sonar";
 
 const SUBTICK_MAX_SEC = 0.5;
@@ -43,7 +46,8 @@ export function step(state: SimulationState, dtTotalSec: number): SimulationStat
 /** 單一 tick — 不要直接外部呼叫，永遠透過 step() 進入以確保 sub-tick 切片 */
 export function tick(state: SimulationState, dtSec: number): SimulationState {
   // 1. 命令套用（含聲標佈放）
-  const { units: unitsAfterCmd, pendingCommands, sonobuoys: newBuoys } = applyDueCommands(state);
+  const { units: unitsAfterCmd, pendingCommands, sonobuoys: newBuoys, mines: newMines, events: cmdEvents } = applyDueCommands(state);
+  const mines = newMines.length > 0 ? [...(state.mines ?? []), ...newMines] : state.mines;
   const nextSimSec0 = state.simTimeSec + dtSec;
   // 聲標：併入新佈放 + 過濾電池到期者
   const sonobuoys = [...(state.sonobuoys ?? []), ...newBuoys]
@@ -54,11 +58,14 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
   const unitsAfterRtb = afterRtb.units;
 
   // 3. 移動
-  const unitsAfterMove: Record<UnitId, Unit> = {};
+  const unitsMoved: Record<UnitId, Unit> = {};
   for (const u of Object.values(unitsAfterRtb)) {
     // 行程表：依到達時間調速（無行程 → 原樣）
-    unitsAfterMove[u.id] = adjustDepth(advanceUnit(applySchedule(u, state.simTimeSec), dtSec), dtSec);
+    unitsMoved[u.id] = adjustDepth(advanceUnit(applySchedule(u, state.simTimeSec), dtSec), dtSec);
   }
+  // 3b. 電子戰：雷達暴露值 + 陣地轉換（抵達 → 架設 → 開機）
+  const ew = runElectronicWarfare(unitsMoved, dtSec, nextSimSec0);
+  const unitsAfterMove = ew.units;
 
   // 4. 偵測（漸進狀態機 + A5 地形遮蔽/地平線 + E20 反潛聲納 + 聲標屏幕；emit detection 事件）
   const nextSimSec = nextSimSec0;
@@ -78,7 +85,9 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
     unitsAfterMove, state.scenario.sides, dtSec, nextSimSec,
     occlusionEnabled, acousticModel, effLayerDepthM,
     effCzKm, sonobuoys, sonarEnv, state.tmaTracks ?? {}, state.crossFixTimers ?? {},
+    state.scenario.ewModel !== false,
   );
+  const preEvents = [...cmdEvents, ...ew.events, ...detection.events];
 
   // 5. 戰鬥 — 把 detection 事件併入本 tick：eventsThisTick 由此重置、eventsAll 先接 detection
   const afterCombat = runCombat(
@@ -88,19 +97,23 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
       pendingCommands,
       simTimeSec: nextSimSec,
       sonobuoys,
+      ...(mines ? { mines } : {}),
       passiveContacts: detection.passiveContacts,
       tmaTracks: detection.tmaTracks,
       crossFixTimers: detection.crossFixTimers,
-      eventsThisTick: detection.events,
-      eventsAll: [...state.eventsAll, ...detection.events],
+      eventsThisTick: preEvents,
+      eventsAll: preEvents.length > 0 ? [...state.eventsAll, ...preEvents] : state.eventsAll,
     },
     COMBAT_RULES_V1,
     dtSec,
   );
+  // 5b. 水雷區：敵方水面艦觸雷
+  const afterMines = runMines(afterCombat, dtSec);
 
   // 6. 補給（RAS / 機場補給範圍內回油 + 補彈）
   // 6b. 地面後勤點：AST 裝填飛彈 / FLST 派補給車整補（糧食 / 輕彈藥 / 油料）
-  const afterReplen = runDepotLogistics(runReplenishment(afterCombat, dtSec), dtSec);
+  // 6c. 野戰醫療站：半徑內受損友軍地面單位緩慢回復 HP
+  const afterReplen = runMedical(runDepotLogistics(runReplenishment(afterMines, dtSec), dtSec), dtSec);
 
   // 7. 勝負判定
   const victory = checkVictory(
@@ -109,6 +122,7 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
     afterReplen.simTimeSec,
     afterReplen.holdProgress,
     afterReplen.outcome,
+    afterReplen.roster,
   );
 
   if (victory.outcome !== afterReplen.outcome ||

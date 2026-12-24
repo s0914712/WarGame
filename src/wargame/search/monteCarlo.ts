@@ -56,6 +56,8 @@ export type TargetDistribution =
    * 先以該速度推算 elapsedHr 到搜索開始（t = 0 = 航線起點），搜索期間持續以同速度航行。
    */
   | { kind: "lkp"; lkp: LngLat; sigmaNm: number;
+      /** 最後已知「區域」（≥ 3 點）：起點改為區域內均勻分布再加 σ；lkp 只當代表點 */
+      area?: LngLat[];
       courseDeg: number; courseSigmaDeg: number;
       speedKn: number; speedSigmaKn: number;
       /** LKP 時刻 → 搜索開始的時數 */
@@ -253,6 +255,17 @@ export function runMonteCarlo(input: MonteCarloInput): MonteCarloResult {
   const datumLocal = gaussianTarget ? toLocalNm(gaussianTarget.datum, origin) : null;
   const lkpTarget = input.distribution.kind === "lkp" ? input.distribution : null;
   const lkpLocal = lkpTarget ? toLocalNm(lkpTarget.lkp, origin) : null;
+  const lkpAreaLocal = lkpTarget?.area && lkpTarget.area.length >= 3
+    ? lkpTarget.area.map((p) => toLocalNm(p, origin))
+    : null;
+  let lkpAreaBox: { w: number; e: number; s: number; n: number } | null = null;
+  if (lkpAreaLocal) {
+    lkpAreaBox = { w: Infinity, e: -Infinity, s: Infinity, n: -Infinity };
+    for (const [x, y] of lkpAreaLocal) {
+      lkpAreaBox.w = Math.min(lkpAreaBox.w, x); lkpAreaBox.e = Math.max(lkpAreaBox.e, x);
+      lkpAreaBox.s = Math.min(lkpAreaBox.s, y); lkpAreaBox.n = Math.max(lkpAreaBox.n, y);
+    }
+  }
   const sampleTarget = input.distribution.kind === "samples" && input.distribution.points.length > 0
     ? input.distribution.points.map((p) => ({ xy: toLocalNm([p.lng, p.lat], origin), uKn: p.uKn, vKn: p.vKn }))
     : null;
@@ -277,8 +290,17 @@ export function runMonteCarlo(input: MonteCarloInput): MonteCarloResult {
       const speed = Math.max(0, lkpTarget.speedKn + gaussian(rng) * lkpTarget.speedSigmaKn);
       const vx = Math.sin(course) * speed, vy = Math.cos(course) * speed;     // 浬/小時
       const T = Math.max(0, lkpTarget.elapsedHr);
-      tx = lkpLocal[0] + gaussian(rng) * lkpTarget.sigmaNm + vx * T;
-      ty = lkpLocal[1] + gaussian(rng) * lkpTarget.sigmaNm + vy * T;
+      let sx = lkpLocal[0], sy = lkpLocal[1];
+      if (lkpAreaLocal && lkpAreaBox) {
+        // 區域內均勻起點（拒絕取樣，取不到退回代表點）
+        for (let tries = 0; tries < 500; tries++) {
+          const x = lkpAreaBox.w + rng() * (lkpAreaBox.e - lkpAreaBox.w);
+          const y = lkpAreaBox.s + rng() * (lkpAreaBox.n - lkpAreaBox.s);
+          if (pointInPolygon(x, y, lkpAreaLocal)) { sx = x; sy = y; break; }
+        }
+      }
+      tx = sx + gaussian(rng) * lkpTarget.sigmaNm + vx * T;
+      ty = sy + gaussian(rng) * lkpTarget.sigmaNm + vy * T;
       ovx = (vx * stepSec) / 3600;
       ovy = (vy * stepSec) / 3600;
     } else if (gaussianTarget && datumLocal) {

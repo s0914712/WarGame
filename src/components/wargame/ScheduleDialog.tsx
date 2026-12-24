@@ -5,7 +5,7 @@
  * 「套用並出發」→ editorStore.applySchedule：各段沿道路展開、engine 依到達時間自動調速。
  * 預覽以直線距離估算所需速度（沿道路實際會更長）；超過最高速 → 標示來不及。
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CalendarClock, MapPin, Plus, Trash2, X } from "lucide-react";
 import type { ScheduleStop } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
@@ -16,7 +16,7 @@ import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { formatDms, parseLngLatLine } from "../../wargame/search/dms";
 import { haversineKm, knotsToKmPerSec } from "../../wargame/sim/geo";
-import { formatSimClock, parseSimClock, requiredKnots } from "../../wargame/sim/schedule";
+import { formatSimClock, parseSimClock, requiredKnots, effectiveSchedule, withPendingSchedule } from "../../wargame/sim/schedule";
 
 export const dialogBox: React.CSSProperties = {
   position: "fixed", right: 16, top: 70, zIndex: 55,
@@ -64,9 +64,10 @@ function rowsFrom(stops: ScheduleStop[] | undefined): Row[] {
 /** 單位行程的即時狀態簽章（到站 / 速度變化才重繪） */
 function liveSig(unitId: string) {
   return () => {
-    const u = scenarioStore.getState().units[unitId];
+    const st = scenarioStore.getState();
+    const u = st.units[unitId];
     if (!u) return "";
-    return `${u.schedule?.map((s) => s.reachedSimSec ?? "-").join(",")}|${Math.round(u.position.speedKnots)}|${Math.floor(wargameClock.getSimTime() / 15)}`;
+    return `${effectiveSchedule(u, st.pendingCommands)?.map((s) => s.reachedSimSec ?? "-").join(",")}|${Math.round(u.position.speedKnots)}|${Math.floor(wargameClock.getSimTime() / 15)}`;
   };
 }
 
@@ -75,9 +76,21 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
   const sig = useMemo(() => liveSig(unitId), [unitId]);
   useSyncExternalStore(scenarioStore.subscribe, sig);
   const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel);
-  const unit = scenarioStore.getState().units[unitId];
+  const rawUnit = scenarioStore.getState().units[unitId];
+  const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : rawUnit;
   const [rows, setRows] = useState<Row[]>(() => rowsFrom(unit?.schedule));
   const [msg, setMsg] = useState<{ text: string; warn: boolean; whilePaused?: boolean } | null>(null);
+  /**
+   * 連續選點：「新增項次」選完一點後不直接回到表格，而是顯示「繼續規劃 / 結束」提示
+   * （Plan Mode 開著時，人很自然會再點第二點 —— 沒有這一步，那一下就變成放新單位）。
+   * 提示期間仍在選點狀態：直接點地圖 = 繼續，新增下一項並設在該點。
+   * doneSeq = 剛設好地點的項次；asking = 顯示「繼續 / 結束」選擇（false = 已按繼續，等下一點）
+   */
+  const [chain, setChain] = useState<{ doneSeq: string; asking: boolean } | null>(null);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  // 選點被取消（Esc / 取消鈕 / 關閉）→ 連續選點也結束
+  useEffect(() => { if (!picking) setChain(null); }, [picking]);
 
   // Esc：先取消選點，再關閉
   useEffect(() => {
@@ -107,14 +120,39 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
   const pickFor = (key: string, label: string) => {
     unitMenuStore.startPick(label, (lng, lat) => update(key, { coord: coordText(lng, lat) }));
   };
-  const addRow = () => {
-    const last = [...rows].reverse().map((r) => parseSimClock(r.time)).find((t) => t !== null) ?? null;
-    const base = Math.max(now, last ?? 0) + 1800;
+  const pickLabel = (seq: number | string) => (en ? `Click the map to set the location of item ${seq}` : `點地圖設定第 ${seq} 項的地點`);
+  /** 新的一列：時間 = 前一項（或現在）+30 分，取整 5 分 */
+  const makeRow = (cur: Row[], coord = ""): Row => {
+    const last = [...cur].reverse().map((r) => parseSimClock(r.time)).find((t) => t !== null) ?? null;
+    const base = Math.max(wargameClock.getSimTime(), last ?? 0) + 1800;
     const t = Math.ceil(base / 300) * 300;
-    const seq = rows.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
-    const row: Row = { key: newKey(), seq: String(seq), time: formatSimClock(t), name: "", coord: "" };
-    setRows((rs) => [...rs, row]);
-    pickFor(row.key, en ? `Click the map to set the location of item ${seq}` : `點地圖設定第 ${seq} 項的地點`);
+    const seq = cur.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
+    return { key: newKey(), seq: String(seq), time: formatSimClock(t), name: "", coord };
+  };
+  /** 選點中：下一下點地圖 = 新增一項並設在該點，然後問「繼續 / 結束」 */
+  const armNext = (label: string) => {
+    unitMenuStore.startPick(label, (lng, lat) => {
+      const row = makeRow(rowsRef.current, coordText(lng, lat));
+      rowsRef.current = [...rowsRef.current, row];
+      setRows(rowsRef.current);
+      askContinue(row.seq);
+    });
+  };
+  const askContinue = (doneSeq: string) => {
+    setChain({ doneSeq, asking: true });
+    const next = rowsRef.current.reduce((m, r) => Math.max(m, Number(r.seq) || 0), 0) + 1;
+    armNext(pickLabel(next));
+  };
+  const continueChain = () => setChain((c) => (c ? { ...c, asking: false } : c));
+  const endChain = () => { setChain(null); unitMenuStore.cancelPick(); };
+  const addRow = () => {
+    const row = makeRow(rows);
+    rowsRef.current = [...rows, row];
+    setRows(rowsRef.current);
+    unitMenuStore.startPick(pickLabel(row.seq), (lng, lat) => {
+      update(row.key, { coord: coordText(lng, lat) });
+      askContinue(row.seq);
+    });
   };
 
   // 驗證 + 預覽（直線距離 / 所需速度）
@@ -181,6 +219,29 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
   };
 
   const th: React.CSSProperties = { fontSize: 13, color: "#94a3b8", fontWeight: 600, textAlign: "left", padding: "0 4px 4px" };
+  // 連續選點：剛設好一項 → 問「繼續規劃下一點 / 結束」（直接點地圖也算繼續）
+  if (picking && chain?.asking) {
+    const doneRow = rows.find((r) => r.seq === chain.doneSeq);
+    return (
+      <div data-testid="schedule-dialog" style={{ ...dialogBox, width: "auto", maxWidth: "calc(100vw - 32px)", padding: "10px 12px",
+        display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: "rgba(5, 46, 22, 0.95)", border: "1px solid rgba(74,222,128,0.6)" }}>
+        <MapPin size={16} color="#86efac" />
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span data-testid="sched-chain-msg" style={{ fontSize: 15, color: "#dcfce7", fontWeight: 600 }}>
+            {unit.callsign} · {en ? `Item ${chain.doneSeq} set` : `第 ${chain.doneSeq} 項地點已設定`}
+            {doneRow ? `（${doneRow.time}）` : ""}
+          </span>
+          <span style={{ fontSize: 13, color: "#bbf7d0" }}>
+            {en ? "Continue to the next point, or finish? (clicking the map also continues)" : "要繼續規劃下一點，還是結束？（直接點地圖 = 繼續，新增下一項）"}
+          </span>
+        </div>
+        <button className="wg-btn" data-testid="sched-chain-continue" style={{ ...dialogBtn(true), padding: "4px 12px" }}
+          onClick={continueChain}>{en ? "Continue planning" : "繼續規劃下一點"}</button>
+        <button className="wg-btn" data-testid="sched-chain-end" style={{ ...dialogBtn(false), padding: "4px 12px" }}
+          onClick={endChain}>{en ? "Finish (Esc)" : "結束（Esc）"}</button>
+      </div>
+    );
+  }
   // 地圖選點中：對話框縮成一條提示，不擋地圖
   if (picking) {
     return (

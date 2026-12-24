@@ -6,11 +6,24 @@
  * 一艘艦的 SAM（遠）與 CIWS（近）為不同武器、不同彈艙，可同 tick 各射一發 → 天然分層。
  *
  * 攔截彈消耗該武器自己的彈艙（與反艦飛彈分離）；發射受該武器 cooldownSec 節流。
+ *
+ * 射擊紀律：SAM 有 salvoPerThreat（= 2）→ 同一來襲目標本陣營 SAM 在途已滿 2 枚就改打下一個
+ * （shoot-shoot-look；未擊落、攔截彈用畢後可再補射）。近迫砲不限。
+ * 威脅評估：陣營 adThreatEval = "time_to_go" → 依「距離目標 ÷ 速度」最快抵達者優先；省略 → 最近者優先。
+ *
  * 純函式：不改 state，只回傳要新增的攔截彈 + 守方單位 patch + 事件。
  */
-import type { EngagementEvent, Missile, Unit, UnitId } from "../types";
-import { haversineKm } from "./geo";
-import { loadoutOf, consumeAmmo } from "../catalog/weapons";
+import type { EngagementEvent, Missile, Side, SideId, Unit, UnitId } from "../types";
+import { haversineKm, knotsToKmPerSec } from "./geo";
+import { loadoutOf, consumeAmmo, specOf } from "../catalog/weapons";
+
+/**
+ * 自殺無人艇（surface_run）：近迫武器要壓低砲口對水面目標 —— 只在 2 km 內接戰、
+ * 每次轉火間隔至少 8 秒、命中率 × 0.7 → 6–8 艘蜂群可飽和單艦近迫防禦。
+ */
+export const SURFACE_RUN_ENGAGE_KM = 2;
+export const SURFACE_RUN_COOLDOWN_SEC = 8;
+export const SURFACE_RUN_PK_MULT = 0.7;
 
 export interface InterceptPlan {
   interceptors: Missile[];
@@ -19,10 +32,18 @@ export interface InterceptPlan {
   events: EngagementEvent[];
 }
 
+/** 來襲彈預估還要幾秒抵達其目標（time-to-go） */
+export function threatTimeToGoSec(t: Missile): number {
+  const km = haversineKm([t.position.lng, t.position.lat], t.targetPositionAtFire);
+  const v = knotsToKmPerSec(t.speedKnots);
+  return v > 0 ? km / v : Infinity;
+}
+
 export function planInterceptors(
   units: Record<UnitId, Unit>,
   missiles: Missile[],
   simSec: number,
+  sides: Side[] = [],
 ): InterceptPlan {
   const interceptors: Missile[] = [];
   const events: EngagementEvent[] = [];
@@ -30,6 +51,20 @@ export function planInterceptors(
 
   const threats = missiles.filter((m) => (m.role ?? "attack") === "attack");
   if (threats.length === 0) return { interceptors, unitPatches: {}, events };
+
+  // 射擊紀律：各陣營對各來襲目標「有齊射上限的攔截彈（SAM）」在途數
+  const salvoKey = (side: SideId, threatId: string) => `${side}|${threatId}`;
+  const inFlight = new Map<string, number>();
+  for (const m of missiles) {
+    if (m.role !== "interceptor" || !m.interceptTargetMissileId) continue;
+    if (!specOf(m.weaponId ?? "")?.salvoPerThreat) continue;
+    const side = units[m.attackerId]?.sideId;
+    if (!side) continue;
+    const k = salvoKey(side, m.interceptTargetMissileId);
+    inFlight.set(k, (inFlight.get(k) ?? 0) + 1);
+  }
+  const evalMode = new Map(sides.map((s) => [s.id, s.adThreatEval ?? "nearest"]));
+  const ttg = new Map(threats.map((t) => [t.id, threatTimeToGoSec(t)]));
 
   for (const d0 of Object.values(units)) {
     if (d0.hpCurrent <= 0) continue;
@@ -42,8 +77,10 @@ export function planInterceptors(
       if (lw.spec.cooldownSec && lw.mag.lastFireSimSec != null &&
           simSec - lw.mag.lastFireSimSec < lw.spec.cooldownSec) continue;
 
-      // 找最近、剖面可攔、範圍內、打向我方的來襲彈
-      let best: { threat: Missile; dist: number } | null = null;
+      // 找剖面可攔、範圍內、打向我方、未達齊射上限的來襲彈 → 最近（或最快抵達）者
+      const cap = lw.spec.salvoPerThreat;
+      const byTtg = evalMode.get(d.sideId) === "time_to_go";
+      let best: { threat: Missile; dist: number; key: number } | null = null;
       for (const t of threats) {
         const tgt = units[t.targetId];
         if (!tgt || tgt.sideId !== d.sideId) continue;            // 只保衛同陣營
@@ -53,13 +90,21 @@ export function planInterceptors(
           [t.position.lng, t.position.lat],
         );
         if (dist > lw.rangeKm) continue;
-        if (!best || dist < best.dist) best = { threat: t, dist };
+        if (t.profile === "surface_run") {
+          if (dist > SURFACE_RUN_ENGAGE_KM) continue;
+          if (lw.mag.lastFireSimSec != null && simSec - lw.mag.lastFireSimSec < SURFACE_RUN_COOLDOWN_SEC) continue;
+        }
+        if (cap && (inFlight.get(salvoKey(d.sideId, t.id)) ?? 0) >= cap) continue;
+        const key = byTtg ? (ttg.get(t.id) ?? Infinity) : dist;
+        if (!best || key < best.key) best = { threat: t, dist, key };
       }
       if (!best) continue;
 
       const t = best.threat;
+      if (cap) inFlight.set(salvoKey(d.sideId, t.id), (inFlight.get(salvoKey(d.sideId, t.id)) ?? 0) + 1);
       interceptors.push({
         id: `int-${simSec.toFixed(1)}-${d.id}-${lw.mag.weaponId}-${t.id}`,
+        weaponId: lw.mag.weaponId,
         attackerId: d.id,
         targetId: t.targetId,
         position: { lng: d.position.lng, lat: d.position.lat },
@@ -70,7 +115,7 @@ export function planInterceptors(
         distanceTravelledKm: 0,
         role: "interceptor",
         interceptTargetMissileId: t.id,
-        interceptPKill: lw.spec.pKill,
+        interceptPKill: lw.spec.pKill * (t.profile === "surface_run" ? SURFACE_RUN_PK_MULT : 1),
       });
       d = consumeAmmo(d, lw.mag.weaponId, simSec);   // 扣此武器彈艙
       working[d0.id] = d;
@@ -80,8 +125,10 @@ export function planInterceptors(
         kind: "intercept",
         attackerId: d.id,
         position: [d.position.lng, d.position.lat],
-        message: `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
-        messageEn: `${d.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} to intercept an incoming missile`,
+        message: t.profile === "surface_run" ? `${d.callsign} ${lw.spec.name}射擊來襲無人艇` : `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
+        messageEn: t.profile === "surface_run"
+          ? `${d.callsign} ${lw.spec.nameEn ?? lw.spec.name} engaging an incoming USV`
+          : `${d.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} to intercept an incoming missile`,
       });
     }
   }

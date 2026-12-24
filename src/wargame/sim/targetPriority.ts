@@ -25,11 +25,12 @@ export type TargetCategory =
   | "submarine"         // 潛艦
   | "aircraft"          // 戰機 / 直升機
   | "uav"               // 無人機
-  | "missile_launcher"; // 飛彈車
+  | "missile_launcher"  // 飛彈車
+  | "ground_forces";    // 地面部隊（特戰小組 / 步兵）
 
 export const TARGET_CATEGORIES: TargetCategory[] = [
   "amphibious", "air_defense", "sensor", "base_logistics",
-  "surface_combatant", "submarine", "aircraft", "uav", "missile_launcher",
+  "surface_combatant", "submarine", "aircraft", "uav", "missile_launcher", "ground_forces",
 ];
 
 export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
@@ -59,6 +60,17 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   frigate: "surface_combatant",
   ammo_depot: "base_logistics",
   logistics_depot: "base_logistics",
+  sof: "ground_forces",
+  usv: "surface_combatant",
+  usv_recon: "sensor",
+  usv_decoy: "surface_combatant",   // 冒充軍艦：在敵方眼中就是水面作戰艦（apparentKind 也會這樣算）
+  usv_mine: "surface_combatant",
+  minelayer: "surface_combatant",
+  minesweeper: "surface_combatant",
+  radar_decoy: "sensor",
+  artillery: "missile_launcher",
+  infantry: "ground_forces",
+  medical: "base_logistics",
 };
 
 /** 各類別包含的單位種類（UI 說明用） */
@@ -95,7 +107,7 @@ export const TARGET_PRIORITY_PRESETS: Record<TargetPriorityPresetId, {
     descEn: "All categories equal — effectively engages the nearest target",
     weights: {
       amphibious: 3, air_defense: 3, sensor: 3, base_logistics: 3, surface_combatant: 3,
-      submarine: 3, aircraft: 3, uav: 3, missile_launcher: 3,
+      submarine: 3, aircraft: 3, uav: 3, missile_launcher: 3, ground_forces: 3,
     },
   },
   anti_landing: {
@@ -104,7 +116,7 @@ export const TARGET_PRIORITY_PRESETS: Record<TargetPriorityPresetId, {
     descEn: "Landing ships first, then escorts and logistics; don't waste rounds on UAVs",
     weights: {
       amphibious: 5, air_defense: 2, sensor: 2, base_logistics: 4, surface_combatant: 4,
-      submarine: 2, aircraft: 2, uav: 1, missile_launcher: 3,
+      submarine: 2, aircraft: 2, uav: 1, missile_launcher: 3, ground_forces: 3,
     },
   },
   air_superiority: {
@@ -113,7 +125,7 @@ export const TARGET_PRIORITY_PRESETS: Record<TargetPriorityPresetId, {
     descEn: "Suppress air defences and radars first, then airbases and fighters",
     weights: {
       amphibious: 2, air_defense: 5, sensor: 5, base_logistics: 4, surface_combatant: 2,
-      submarine: 1, aircraft: 4, uav: 2, missile_launcher: 3,
+      submarine: 1, aircraft: 4, uav: 2, missile_launcher: 3, ground_forces: 2,
     },
   },
   sea_control: {
@@ -122,7 +134,7 @@ export const TARGET_PRIORITY_PRESETS: Record<TargetPriorityPresetId, {
     descEn: "Surface combatants and submarines first, then amphibious ships and logistics",
     weights: {
       amphibious: 4, air_defense: 2, sensor: 2, base_logistics: 3, surface_combatant: 5,
-      submarine: 5, aircraft: 2, uav: 1, missile_launcher: 2,
+      submarine: 5, aircraft: 2, uav: 1, missile_launcher: 2, ground_forces: 1,
     },
   },
 };

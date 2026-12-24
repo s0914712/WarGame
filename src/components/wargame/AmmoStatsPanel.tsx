@@ -2,7 +2,8 @@
  * 主畫面「後勤」面板（頂部列「後勤」）：
  *   - 單位總表：每個單位的彈藥、糧秣天數、油料、行程（下一站 / 到達時間）、目的地旗子（sim/unitRoster.ts）
  *   - 飛彈彈藥：雄風二型 / 雄風三型（/ 其他飛彈）總表 + 各發射車 + 各 AST（sim/ammoStats.ts）
- * 兩頁都可匯出 CSV。戰爭迷霧 + 觀點陣營時只能看己方。
+ *   - 壓力測試：只跑後勤快轉 N 天，檢驗 AST / FLST 撐不撐得住四散單位（sim/supplyStress.ts）
+ * 三頁都可匯出 CSV。戰爭迷霧 + 觀點陣營時只能看己方。
  */
 import { useMemo, useState, useSyncExternalStore } from "react";
 import type { SideId } from "../../wargame/types";
@@ -19,16 +20,19 @@ import { computeUnitRoster, formatUnitRosterCsv, rosterSummary, type RosterRow }
 import { formatSimClock } from "../../wargame/sim/schedule";
 import { flagStore } from "../../wargame/editor/flagStore";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
+import { formatStressCsv } from "../../wargame/sim/supplyStress";
+import { SupplyStressView, stressResultFor, stressResultStore } from "./SupplyStressView";
 import type { Domain } from "../../wargame/types";
 
 // ── 開關狀態 ───────────────────────────────────────────────
 let open = false;
-let view: "roster" | "ammo" = "roster";
+type LogiView = "roster" | "ammo" | "stress";
+let view: LogiView = "roster";
 const listeners = new Set<() => void>();
 export const ammoStatsStore = {
   isOpen: () => open,
   getView: () => view,
-  setView(v: "roster" | "ammo") { if (view !== v) { view = v; for (const l of listeners) l(); } },
+  setView(v: LogiView) { if (view !== v) { view = v; for (const l of listeners) l(); } },
   setOpen(v: boolean) { if (open !== v) { open = v; for (const l of listeners) l(); } },
   toggle() { this.setOpen(!open); },
   subscribe(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; },
@@ -69,17 +73,23 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   const shortLabel = (c: AmmoClass) => (c === "hf2" ? (en ? "HF-2" : "雄二") : c === "hf3" ? (en ? "HF-3" : "雄三") : (en ? "Other" : "其他"));
 
   const panelView = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.getView);
+  useSyncExternalStore(stressResultStore.subscribe, stressResultStore.get);
+  const stress = stressResultFor(sideId);
+  const stressReady = !!stress;
   const exportCsv = () => {
+    if (panelView === "stress" && !stressReady) return;
     const text = panelView === "roster"
       ? formatUnitRosterCsv(computeUnitRoster(scenarioStore.getState(), sideId, flagStore.getFlags()), sideName, wargameClock.getSimTime())
-      : formatAmmoStatsCsv(stats, sideName, wargameClock.getSimTime());
+      : panelView === "stress"
+        ? formatStressCsv(stress!, sideName, en)
+        : formatAmmoStatsCsv(stats, sideName, wargameClock.getSimTime());
     const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     const d = new Date();
     const p = (n: number) => String(n).padStart(2, "0");
     a.href = url;
-    a.download = `wargame-${panelView === "roster" ? "units" : "ammo"}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`;
+    a.download = `wargame-${panelView === "roster" ? "units" : panelView === "stress" ? "supply-stress" : "ammo"}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -101,7 +111,7 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   return (
     <div data-testid="ammo-stats" className="wg-fade-in" style={{
       position: "absolute", top, right: isMobile ? 8 : 12, left: isMobile ? 8 : undefined, zIndex: 35,
-      width: isMobile ? undefined : panelView === "roster" ? 900 : 600, maxHeight: `calc(100vh - ${top + (isMobile ? 90 : 230)}px)`,
+      width: isMobile ? undefined : panelView === "ammo" ? 600 : 900, maxHeight: `calc(100vh - ${top + (isMobile ? 90 : 230)}px)`,
       display: "flex", flexDirection: "column",
       borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(245, 158, 11, 0.45)",
       boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
@@ -115,6 +125,9 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
         <button type="button" className="wg-btn" style={tabBtn(panelView === "ammo")} onClick={() => ammoStatsStore.setView("ammo")} data-testid="logi-view-ammo">
           {en ? "Missile ammo" : "飛彈彈藥"}
         </button>
+        <button type="button" className="wg-btn" style={tabBtn(panelView === "stress")} onClick={() => ammoStatsStore.setView("stress")} data-testid="logi-view-stress">
+          {en ? "Stress test" : "壓力測試"}
+        </button>
         {locked || sides.length <= 1
           ? <span style={{ fontSize: 13, color: "#94a3b8" }}>{sideName}</span>
           : (
@@ -124,13 +137,14 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
             </select>
           )}
         <span style={{ flex: 1 }} />
-        <button type="button" className="wg-btn" data-testid="ammo-csv" onClick={exportCsv} title={en ? "Export CSV" : "匯出 CSV"}
+        <button type="button" className="wg-btn" data-testid="ammo-csv" onClick={exportCsv} disabled={panelView === "stress" && !stressReady}
+          title={panelView === "stress" && !stressReady ? (en ? "Run the stress test first" : "先執行壓力測試") : (en ? "Export CSV" : "匯出 CSV")}
           style={{ ...tabBtn(false), display: "inline-flex", alignItems: "center", gap: 4 }}><Download size={13} /> CSV</button>
         <button type="button" className="wg-btn" onClick={() => ammoStatsStore.setOpen(false)} title={en ? "Close" : "關閉"}
           style={{ ...tabBtn(false), padding: "4px 6px" }}><X size={14} /></button>
       </div>
 
-      {panelView === "roster" ? <RosterView sideId={sideId} en={en} /> : (
+      {panelView === "roster" ? <RosterView sideId={sideId} en={en} /> : panelView === "stress" ? <SupplyStressView sideId={sideId} sideName={sideName} en={en} /> : (
       <div style={{ overflowY: "auto", padding: "0 12px 12px" }}>
         {/* 總表 */}
         <table data-testid="ammo-totals" style={{ width: "100%", borderCollapse: "collapse" }}>

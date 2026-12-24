@@ -23,7 +23,7 @@ import {
 } from "../wargame/search/searchPlannerStore";
 import { SEARCH_PATTERNS, type SearchPatternId } from "../wargame/search/patterns";
 import { podForDisplay, POD_DISPLAY_CAP, podFromCoverage } from "../wargame/search/pod";
-import { MAX_POLYGON_VERTICES, TRACK_COLORS } from "../wargame/search/tracks";
+import { MAX_POLYGON_VERTICES, TRACK_COLORS, polygonAreaNm2, type PolygonIssue } from "../wargame/search/tracks";
 import type { LngLat } from "../wargame/types";
 import type { SearchStrings } from "../wargame/search/i18n";
 import {
@@ -103,10 +103,12 @@ export function SearchPlannerPanel(
   if (picking) {
     const draft = searchPlannerStore.getDraftPoints();
     const issue = searchPlannerStore.getDraftIssue();
+    const drawingLkp = searchPlannerStore.getDraftTarget() === "lkpArea";
     return (
       <div style={embedded ? pickBarInline : { ...pickBar, top: pickBar.top as number + insetTop }}>
         <Crosshair size={16} color="#facc15" />
         <span style={{ color: "#fef9c3", fontWeight: 600 }}>
+          {drawingLkp && <span style={{ color: "#fca5a5" }}>{VESSEL_TEXT[lang].areaDrawing} · </span>}
           {t.drawHint.replace("{n}", String(draft.length))}
         </span>
         <div style={{ display: "flex", gap: 6 }}>
@@ -1096,9 +1098,14 @@ function downloadText(filename: string, mime: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function PolygonEditor({ t, polygon, corners }: {
+function PolygonEditor({ t, polygon, corners, onSet, hint, filePrefix = "search-area" }: {
   t: SearchStrings; polygon: LngLat[] | null; corners: [LngLat, LngLat] | null;
+  /** 套用頂點；預設 = 設為搜索區。船舶最後已知區域傳 setLkpArea */
+  onSet?: (pts: LngLat[]) => PolygonIssue | null;
+  hint?: string;
+  filePrefix?: string;
 }) {
+  const setPoly = onSet ?? ((pts: LngLat[]) => searchPlannerStore.setPolygon(pts));
   const initial = (): VertexText[] => {
     if (polygon) return polygon.map(vertexFrom);
     if (corners) {
@@ -1160,7 +1167,7 @@ function PolygonEditor({ t, polygon, corners }: {
   };
 
   const draw = (pts: LngLat[], ok: string | null = null) => {
-    const issue = searchPlannerStore.setPolygon(pts);
+    const issue = setPoly(pts);
     say(issue ? t.polyIssue[issue] : null, issue ? null : ok);
   };
 
@@ -1220,7 +1227,7 @@ function PolygonEditor({ t, polygon, corners }: {
     if (pts.length < 3) { say(t.polyIssue.too_few); return; }
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
-    downloadText(`search-area-${stamp}.${format}`, EXPORT_MIME[format], exportPolygon(pts, format, order));
+    downloadText(`${filePrefix}-${stamp}.${format}`, EXPORT_MIME[format], exportPolygon(pts, format, order));
     setExportOpen(false);
     say(null);
   };
@@ -1242,7 +1249,7 @@ function PolygonEditor({ t, polygon, corners }: {
       marginTop: 6, padding: "8px 9px", borderRadius: 4,
       background: "rgba(30,41,59,0.5)", border: "1px solid rgba(148,163,184,0.2)",
     }}>
-      <div style={{ fontSize: 13, color: "#94a3b8", lineHeight: 1.5, marginBottom: 6 }}>{t.polyHint}</div>
+      <div style={{ fontSize: 13, color: "#94a3b8", lineHeight: 1.5, marginBottom: 6 }}>{hint ?? t.polyHint}</div>
       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
         {orderBtn("lnglat", t.polyOrderLngLat)}
         {orderBtn("latlng", t.polyOrderLatLng)}
@@ -1618,6 +1625,13 @@ function LkpEditor({ t, fmtHr, shared = false }: { t: SearchStrings; fmtHr: (h: 
             onClick={() => patch({ mcLkp: [priorDatum[0], priorDatum[1]] })}>{t.lkpFromPrior}</button>
         )} />
       {linked && <div style={{ fontSize: 12, color: "#7dd3fc", lineHeight: 1.5 }}>{t.lkpSharedNote}</div>}
+      {inputs.mcLkpArea && inputs.mcLkpArea.length >= 3 && (
+        <div data-testid="lkp-area-note" style={{ fontSize: 12, color: "#fca5a5", lineHeight: 1.5 }}>
+          {lang === "en"
+            ? "Using a last known AREA — the position above is its centroid. Setting a single point here replaces the area."
+            : "目前使用最後已知「區域」，上方座標為區域形心；在這裡改設單點會取代區域。"}
+        </div>
+      )}
 
       <NumField label={t.lkpSigma} value={inputs.mcSigmaNm} min={0} max={40} step={0.5} unit="nm"
         onChange={(v) => patch({ mcSigmaNm: v })} />
@@ -2215,6 +2229,12 @@ const VESSEL_TEXT = {
     step1: "以 95% 機率分布設搜索區", step2: "套用最佳搜索矩形（依可用架數）", step3: "產生搜索航線",
     step4: "派出無人機試飛（自動產生無人機單位）",
     needArea: "先完成上一步",
+    pickArea: "點地圖畫最後已知區域", typeArea: "輸入經緯度（區域）",
+    areaDrawing: "畫船舶最後已知區域",
+    areaInfo: "最後已知區域：{n} 點 · {a} nm² — 目標起點在區域內均勻分布（再加下方位置誤差 σ）",
+    areaClear: "改回單點",
+    areaHint: "依序輸入最後已知區域的頂點（3–10 點，度分秒）；套用後目標起點在區域內均勻分布，再依航向航速推算。",
+    orPoint: "單點或區域擇一：情資只有一個位置用單點；只知道在某片海域用區域。",
   },
   en: {
     title: "⓪ Vessel / fleet · course & speed",
@@ -2224,6 +2244,12 @@ const VESSEL_TEXT = {
     step1: "Set area to 95% of the distribution", step2: "Apply optimal rectangle (for available assets)", step3: "Generate search tracks",
     step4: "Launch drones & fly (auto-create drone units)",
     needArea: "Finish the previous step first",
+    pickArea: "Draw LKP area on map", typeArea: "Enter lat/lon (area)",
+    areaDrawing: "Drawing the vessel's last known area",
+    areaInfo: "Last known area: {n} points · {a} nm² — start positions are uniform inside it (plus the position σ below)",
+    areaClear: "Use a single point",
+    areaHint: "Enter the vertices of the last known area in order (3–10 points, DMS). Start positions are spread uniformly inside it, then projected by course / speed.",
+    orPoint: "Use a point when the report gives one position; use an area when you only know the patch of sea.",
   },
 } as const;
 
@@ -2236,6 +2262,8 @@ function VesselSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStri
   const hasArea = !!(a && b);
   const sol = active ? solve() : null;
   const hasTracks = searchPlannerStore.getTracks().length > 0;
+  const lkpArea = inputs.mcLkpArea && inputs.mcLkpArea.length >= 3 ? inputs.mcLkpArea : null;
+  const [areaOpen, setAreaOpen] = useState(false);
 
   return (
     <Section title={x.title}>
@@ -2246,11 +2274,40 @@ function VesselSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStri
           <button className="wg-btn" style={smallBtn} data-testid="vessel-pick-cancel" onClick={() => searchPlannerStore.setPickingLkp(null)}>{x.cancel}</button>
         </div>
       ) : (
-        <button className="wg-btn" data-testid="vessel-pick"
-          style={{ ...primaryBtn, background: "rgba(56,189,248,0.18)", borderColor: "rgba(56,189,248,0.55)", color: "#e0f2fe" }}
-          onClick={() => searchPlannerStore.setPickingLkp({ kind: "vessel" })}>
-          <Ship size={15} /> {x.pick}
-        </button>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button className="wg-btn" data-testid="vessel-pick"
+            style={{ ...primaryBtn, background: "rgba(56,189,248,0.18)", borderColor: "rgba(56,189,248,0.55)", color: "#e0f2fe" }}
+            onClick={() => searchPlannerStore.setPickingLkp({ kind: "vessel" })}>
+            <Ship size={15} /> {x.pick}
+          </button>
+          <button className="wg-btn" data-testid="vessel-pick-area"
+            style={{ ...primaryBtn, background: "rgba(248,113,113,0.14)", borderColor: "rgba(248,113,113,0.5)", color: "#fee2e2" }}
+            onClick={() => searchPlannerStore.startPickArea("lkpArea")}>
+            <Hexagon size={14} /> {x.pickArea}
+          </button>
+          <button className="wg-btn" data-testid="vessel-type-area"
+            style={{ ...smallBtn, ...(areaOpen ? { borderColor: "#f87171", color: "#fee2e2" } : {}) }}
+            onClick={() => setAreaOpen((v) => !v)}>
+            <Hexagon size={12} /> {x.typeArea}
+          </button>
+        </div>
+      )}
+      <div style={{ fontSize: 12, color: "#64748b", lineHeight: 1.5 }}>{x.orPoint}</div>
+      {areaOpen && (
+        <PolygonEditor key={JSON.stringify(lkpArea)} t={t} polygon={lkpArea} corners={null}
+          onSet={(pts) => searchPlannerStore.setLkpArea(pts)} hint={x.areaHint} filePrefix="lkp-area" />
+      )}
+      {lkpArea && (
+        <div data-testid="vessel-area-info" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap",
+          fontSize: 13, color: "#fecaca", lineHeight: 1.5 }}>
+          <span style={{ flex: 1, minWidth: 180 }}>
+            {x.areaInfo.replace("{n}", String(lkpArea.length)).replace("{a}", polygonAreaNm2(lkpArea).toFixed(0))}
+          </span>
+          <button className="wg-btn" style={smallBtn} data-testid="vessel-area-clear"
+            onClick={() => searchPlannerStore.setLkpArea(null)}>
+            <MapPin size={12} /> {x.areaClear}
+          </button>
+        </div>
       )}
 
       {active && (

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { Play, Pause, Eye, EyeOff, Languages } from "lucide-react";
+import { Play, Pause, Eye, EyeOff, Languages, Lock } from "lucide-react";
 import { useWargameClock } from "../hooks/useWargameClock";
 import { SIM_RATE_PRESETS } from "../wargame/clock";
 import { scenarioStore } from "../wargame/scenarioStore";
@@ -18,15 +18,18 @@ function getFowSnapshot(): boolean {
 
 /** embedded：桌面頂部列內 inline 顯示（語言 / FoW 由頂部列另外提供） */
 export function WargameClockHUD({ isMobile = false, embedded = false, hidePausedBadge = false }: { isMobile?: boolean; embedded?: boolean; hidePausedBadge?: boolean } = {}) {
-  const { tPlus, rate, isPaused, toggle, setRate } = useWargameClock();
+  const { tPlus, rate, isPaused, locked, toggle, setRate } = useWargameClock();
   const fogOfWar = useSyncExternalStore(scenarioStore.subscribe, getFowSnapshot, getFowSnapshot);
   const lang = useLang();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target && (e.target as HTMLElement).tagName === "INPUT") return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
       if (e.code === "Space") {
         e.preventDefault();
+        // 焦點在按鈕上（剛按過「開始統裁」等）：放開空白鍵時瀏覽器會再「點」一次該按鈕 → 先移開焦點
+        if (el && el.tagName === "BUTTON") el.blur();
         toggle();
         return;
       }
@@ -78,7 +81,7 @@ export function WargameClockHUD({ isMobile = false, embedded = false, hidePaused
     >
       <button
         onClick={toggle}
-        title={(isPaused ? t("Resume") : t("Pause")) + "（Space）"}
+        title={locked ? (langStore.get() === "en" ? "Turn-based: clock locked during planning — start adjudication in the Turn panel" : "回合制規劃階段：時鐘鎖定 — 由「回合」面板開始統裁") : (isPaused ? t("Resume") : t("Pause")) + "（Space）"}
         className="wg-btn"
         style={{
           width: isMobile || embedded ? 36 : 42,
@@ -91,7 +94,9 @@ export function WargameClockHUD({ isMobile = false, embedded = false, hidePaused
           display: "flex", alignItems: "center", justifyContent: "center",
         }}
       >
-        {isPaused
+        {locked
+          ? <Lock size={isMobile ? 16 : 18} />
+          : isPaused
           ? <Play size={isMobile ? 16 : 18} fill="currentColor" />
           : <Pause size={isMobile ? 16 : 18} fill="currentColor" />
         }

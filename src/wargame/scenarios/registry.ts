@@ -9,6 +9,7 @@ import { NORTH_COAST_2030 } from "./north_coast_2030";
 import { BASHI_BLOCKADE_2030 } from "./bashi_blockade_2030";
 import { AMMO_TEST_2030 } from "./ammo_test_2030";
 import { INVASION_H_HOUR_2030 } from "./invasion_h_hour_2030";
+import { INVASION_H_HOUR_SECTORS_2030 } from "./invasion_h_hour_sectors_2030";
 import { IRAN_HORMUZ_2030 } from "./iran_hormuz_2030";
 import { KINMEN_823_1958 } from "./kinmen_823_1958";
 import { ASW_ESCORT_2031 } from "./asw_escort_2031";
@@ -70,6 +71,12 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
     tags: ["高難度", "登島", "ROC", "USN", "PLA", "全要素"],
   },
   {
+    scenario: INVASION_H_HOUR_SECTORS_2030,
+    shortDescription: "北 / 中 / 南分區編組 · 雄風車 19、雷達車 10、無人機 21、自殺無人艇 30、自殺無人機 23 vs 登陸艦 24、054A 28、052D 13 · 90 分鐘",
+    shortDescriptionEn: "North / central / south sectors · 19 HF-3 launchers, 10 radars, 21 UAVs, 30 USVs, 23 attack drones vs 24 landing ships, 28 054A, 13 052D · 90 min",
+    tags: ["高難度", "登島", "岸防", "ROC", "USN", "PLA"],
+  },
+  {
     scenario: IRAN_HORMUZ_2030,
     shortDescription: "荷莫茲海峽危機 · 不對稱戰 · 反艦彈道 / IRGCN 快艇 / Shahed 自殺無人機 · 90 分鐘",
     shortDescriptionEn: "Strait of Hormuz crisis · asymmetric warfare · ASBMs / IRGCN fast boats / Shahed drones · 90 min",
@@ -77,8 +84,8 @@ export const SCENARIO_REGISTRY: ScenarioEntry[] = [
   },
   {
     scenario: KINMEN_823_1958,
-    shortDescription: "823 砲戰運補突圍 · 廈門/圍頭岸砲 vs 金門 · 九二海戰 + 中海/臺生衝料羅灣 · 史實場景 · 40 分鐘",
-    shortDescriptionEn: "823 Bombardment resupply run · Xiamen / Weitou guns vs Kinmen · Sept 2 naval battle + Chung Hai / Tai Sheng dash to Liaoluo Bay · historical · 40 min",
+    shortDescription: "823 砲戰運補突圍 · 廈門/圍頭岸砲 vs 金門 · 九二海戰 + 中海/臺生衝料羅灣 · 史實場景 · 45 分鐘",
+    shortDescriptionEn: "823 Bombardment resupply run · Xiamen / Weitou guns vs Kinmen · Sept 2 naval battle + Chung Hai / Tai Sheng dash to Liaoluo Bay · historical · 45 min",
     tags: ["歷史", "1958", "ROC", "PLA", "運補", "岸砲", "九二海戰"],
   },
   {

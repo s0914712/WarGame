@@ -25,6 +25,9 @@ import type {
 import { haversineKm, bearingDeg } from "./geo";
 import { UNIT_CATALOG } from "../catalog/units";
 import { radarHorizonKm, isTerrainOccluded } from "./los";
+import { getTerrainProbe } from "./terrain";
+import { isEmitting } from "../catalog/weapons";
+import { EXPOSURE_FIX_SEC } from "./electronicWarfare";
 import {
   sonarActiveDetects, sonarPassiveDetects, acousticsOf, isPeriscopeDepth,
   PERISCOPE_VISUAL_RANGE_KM, DEFAULT_LAYER_DEPTH_M, type SonarEnv,
@@ -42,11 +45,70 @@ function platformAltM(u: Unit): number {
   return base + mast;
 }
 
+/**
+ * 地面單位的地表海拔（公尺）；非陸上 / 海上座標 → 0。
+ * 只用在「特戰小組參與」的視線判定：一般單位沿用舊的海平面基準（改全域會改變所有既有場景結果），
+ * 但徒步觀測若用海平面 + 10 m，內陸任何小丘都會擋住 1 km 內的視線。
+ */
+function groundElevM(u: Unit): number {
+  if (UNIT_CATALOG[u.kind].domain !== "land") return 0;
+  const probe = getTerrainProbe();
+  if (!probe.isLand(u.position.lng, u.position.lat)) return 0;
+  return Math.max(0, probe.elevationAt(u.position.lng, u.position.lat));
+}
+
+/**
+ * ESM 視線遮蔽：跟 isTerrainOccluded 一樣沿線取樣，但忽略「不高於兩端較高地面」的地形 —
+ * 簡化地形模型的海岸是斷崖（島內整片高地），不忽略的話任何陸上雷達從海上都測不到；
+ * 只有比發射源 / 接收站所在地面更高的山脊（如中央山脈）擋在中間才算遮蔽。
+ */
+function esmOccluded(a: [number, number], aAltM: number, b: [number, number], bAltM: number, ignoreBelowM: number): boolean {
+  const probe = getTerrainProbe();
+  if (probe.segmentMayHaveRelief && !probe.segmentMayHaveRelief(a, b)) return false;
+  const N = 24;
+  for (let i = 1; i < N; i++) {
+    const f = i / N;
+    const lng = a[0] + (b[0] - a[0]) * f;
+    const lat = a[1] + (b[1] - a[1]) * f;
+    const terrain = probe.elevationAt(lng, lat);   // 水域 = 0 ≤ ignoreBelowM（≥ 0）→ 照樣略過
+    if (terrain <= ignoreBelowM) continue;
+    if (terrain > aAltM + (bAltM - aAltM) * f) return true;
+  }
+  return false;
+}
+
 // ── 調平衡常數 ───────────────────────────────────────────
 const CLASSIFY_SEC = 20;     // unknown → classified
 const TRACK_SEC = 20;        // classified → tracked（再累計）
 const HOLD_SEC = 10;         // 失去接觸後維持原狀態多久
 const DECAY_STEP_SEC = 15;   // 之後每隔多久降一級
+/**
+ * 特戰小組（sof）的最大被發現距離（km）：雷達看不到幾個徒步人員，只能靠光學 / 夜視近距發現 →
+ * 不論感測器多強（樂山長程雷達、預警機），有效範圍 = min(偵測距離 × (1 − stealth), 此值)。
+ */
+export const SOF_MAX_DETECT_KM = 3;
+/** 特戰潛伏時的被發現距離上限（km） */
+export const SOF_HIDE_DETECT_KM = 1.5;
+/** 特戰開火後暴露期間的被發現距離上限（km） */
+export const SOF_EXPOSED_DETECT_KM = 8;
+/** ESM 測向距離 = 雷達訊號特徵距離 × 此倍數（ESM 收得比雷達看得遠） */
+export const ESM_RANGE_FACTOR = 1.5;
+/** 冒充單位（誘餌）在此距離內被雷達 / 目視接觸即識破（km） */
+export const SPOOF_REVEAL_KM = 6;
+
+/** 感測器目前的有效偵測距離：雷達關機 / 陣地轉換中 → 只剩 catalog.radarOffDetectionKm */
+export function sensorRangeKm(s: Unit): number {
+  const cat = UNIT_CATALOG[s.kind];
+  if (cat.radarEmitter && (s.radarOff || s.relocate)) return Math.min(s.core.detectionRangeKm, cat.radarOffDetectionKm ?? 0);
+  return s.core.detectionRangeKm;
+}
+
+/** 特戰小組目前的被發現距離上限 */
+function sofCapKm(u: Unit, simSec: number): number {
+  if (u.exposedUntilSimSec != null && simSec < u.exposedUntilSimSec) return SOF_EXPOSED_DETECT_KM;
+  if (u.hiding) return SOF_HIDE_DETECT_KM;
+  return SOF_MAX_DETECT_KM;
+}
 
 // ── rank helper（供 combat 開火閘門共用） ───────────────
 const RANK: Record<DetectionState, number> = {
@@ -99,6 +161,7 @@ export function computeDetection(
   sonarEnv: SonarEnv = {},
   prevTmaTracks: Record<UnitId, Record<UnitId, TmaTrack>> = {},
   prevCrossFix: Partial<Record<SideId, Record<UnitId, number>>> = {},
+  ewModel = false,
 ): DetectionResult {
   const sideMap = new Map<SideId, Side>(sides.map((s) => [s.id, s]));
   const events: EngagementEvent[] = [];
@@ -109,7 +172,8 @@ export function computeDetection(
   // 1. 收集每個 sideId 下有偵測能力（detectionRange > 0）的 sensor units
   const sensorsBySide = new Map<SideId, Unit[]>();
   for (const u of Object.values(units)) {
-    if (u.core.detectionRangeKm <= 0) continue;
+    // 有雷達 / 光學（目前有效距離 > 0）或具 ESM（電子戰模型下可被動測向）才算感測器
+    if (sensorRangeKm(u) <= 0 && !(ewModel && UNIT_CATALOG[u.kind].esm)) continue;
     let arr = sensorsBySide.get(u.sideId);
     if (!arr) { arr = []; sensorsBySide.set(u.sideId, arr); }
     arr.push(u);
@@ -141,6 +205,13 @@ export function computeDetection(
     // 啟用聲納模型時，水下目標只能靠聲納偵測（雷達看不到水下）；
     // 但潛望鏡 / 近水面深度的潛艦會暴露於雷達 / 光學
     const radarCanSeeTarget = !acousticModel || uDomain !== "subsurface" || isPeriscopeDepth(u);
+    // 電子戰：目標雷達開機中 → 敵方 ESM 可在 1.5 倍訊號特徵距離內測向
+    const uCat = UNIT_CATALOG[u.kind];
+    const uEmitting = ewModel && isEmitting(u);
+    const uSignatureKm = uEmitting ? (uCat.emitterSignatureKm ?? u.core.detectionRangeKm) * ESM_RANGE_FACTOR : 0;
+    const uLongEmit = uEmitting && (u.emitSec ?? 0) >= EXPOSURE_FIX_SEC;
+    const revealedTo: Partial<Record<SideId, boolean>> = { ...(u.revealedTo ?? {}) };
+    const bdaBy: Partial<Record<SideId, boolean>> = {};
 
     for (const [observerSideId, side] of sideMap) {
       if (observerSideId === u.sideId) continue;
@@ -156,6 +227,9 @@ export function computeDetection(
       const sensors = sensorsBySide.get(observerSideId);
       let visualHit = false;
       let acousticFix = false;
+      let esmFix = false;          // 長時間開機：單一 ESM 站即可定位
+      let closeVisual = false;     // 近距雷達 / 目視接觸（識破誘餌）
+      let bda = false;             // 戰損評估感測器看著
       const passiveHolds: { sensor: Unit; bearingDeg: number }[] = [];
 
       if (sensors && sensors.length > 0) {
@@ -166,17 +240,46 @@ export function computeDetection(
           // ── 雷達 / 光學路徑 ──（聲學模型下潛艦不用雷達搜索，改走潛望鏡目視）
           const sensorCanRadar = !acousticModel || sDomain !== "subsurface";
           if (radarCanSeeTarget && sensorCanRadar) {
-            const effRangeKm = s.core.detectionRangeKm * (1 - stealth);
+            const rawEff = sensorRangeKm(s) * (1 - stealth);
+            const effRangeKm = u.kind === "sof" ? Math.min(rawEff, sofCapKm(u, simSec)) : rawEff;
             if (effRangeKm > 0) {
               const d = haversineKm(sPos, uPos);
               if (d <= effRangeKm) {
                 let blocked = false;
                 if (occlusionEnabled && sDomain !== "subsurface" && uDomain !== "subsurface") {
-                  const sAlt = platformAltM(s);
-                  if (d > radarHorizonKm(sAlt, uAlt)) blocked = true;        // 超出雷達地平線
-                  else if (isTerrainOccluded(sPos, sAlt, uPos, uAlt)) blocked = true;  // 山脈遮蔽
+                  // 特戰小組參與（觀測方或目標）→ 兩端都加地表海拔（見 groundElevM）
+                  const sofPair = s.kind === "sof" || u.kind === "sof";
+                  const sAlt = platformAltM(s) + (sofPair ? groundElevM(s) : 0);
+                  const tAlt = sofPair ? uAlt + groundElevM(u) : uAlt;
+                  if (d > radarHorizonKm(sAlt, tAlt)) blocked = true;        // 超出雷達地平線
+                  else if (isTerrainOccluded(sPos, sAlt, uPos, tAlt)) blocked = true;  // 山脈遮蔽
                 }
-                if (!blocked) visualHit = true;                              // 雷達 → 識別
+                if (!blocked) {
+                  visualHit = true;                                          // 雷達 → 識別
+                  if (d <= SPOOF_REVEAL_KM) closeVisual = true;
+                  if (UNIT_CATALOG[s.kind].bdaSensor) bda = true;
+                }
+              }
+            }
+          }
+
+          // ── ESM 被動測向（電子戰模型）──：目標雷達開機、感測器具 ESM、在訊號距離與視線內 → 只得方位
+          if (uEmitting && UNIT_CATALOG[s.kind].esm && s.hpCurrent > 0) {
+            const d = haversineKm(sPos, uPos);
+            if (d <= uSignatureKm) {
+              let blocked = false;
+              if (occlusionEnabled && sDomain !== "subsurface") {
+                // 陸上發射源 / 陸上 ESM 站都加地表海拔（否則內陸雷達會被當成「埋在山裡」永遠遮蔽）
+                const sGround = groundElevM(s);
+                const tGround = groundElevM(u);
+                const sAlt = platformAltM(s) + sGround;
+                const tAlt = uAlt + tGround;
+                if (d > radarHorizonKm(sAlt, tAlt)) blocked = true;
+                else if (esmOccluded(sPos, sAlt, uPos, tAlt, Math.max(sGround, tGround))) blocked = true;
+              }
+              if (!blocked) {
+                passiveHolds.push({ sensor: s, bearingDeg: bearingDeg(sPos, uPos) });
+                if (uLongEmit) esmFix = true;
               }
             }
           }
@@ -242,6 +345,8 @@ export function computeDetection(
       }
 
       detectedBy[observerSideId] = newState;
+      if (closeVisual && uCat.spoofKind) revealedTo[observerSideId] = true;
+      if (bda) bdaBy[observerSideId] = true;
       if (inSec !== 0 || outSec !== 0) timers[observerSideId] = { inSec, outSec };
 
       // ── TMA 機動測距追蹤：持有被動接觸的每個感測器累積自身機動 ──
@@ -278,7 +383,7 @@ export function computeDetection(
         } else {
           const triangulated = crossGeomNow && cfSec >= TRIANGULATE_DWELL_SEC;
           const solved = passiveHolds.some((h) => tmaSolved(tmaTracks[h.sensor.id]?.[u.id]));
-          quality = triangulated || solved ? "acoustic" : "bearing";
+          quality = triangulated || solved || esmFix ? "acoustic" : "bearing";
         }
       } else if (newState !== "hidden") {
         // 記憶接觸（失聯衰減中）：沿用上一 tick 品質，bearing 接觸不會在失聯時突現位置
@@ -306,12 +411,19 @@ export function computeDetection(
 
     const nextTimers = Object.keys(timers).length > 0 ? timers : undefined;
     const nextQuality = Object.keys(contactQuality).length > 0 ? contactQuality : undefined;
+    const nextRevealed = Object.keys(revealedTo).length > 0 ? revealedTo : undefined;
+    const nextBda = Object.keys(bdaBy).length > 0 ? bdaBy : undefined;
     if (sameDetectedBy(u.detectedBy, detectedBy)
         && sameTimers(u.detectionTimers, nextTimers)
-        && sameDetectedBy(u.contactQuality ?? {}, contactQuality)) {
+        && sameDetectedBy(u.contactQuality ?? {}, contactQuality)
+        && sameFlags(u.revealedTo, nextRevealed)
+        && sameFlags(u.bdaBy, nextBda)) {
       next[u.id] = u;
     } else {
-      next[u.id] = { ...u, detectedBy, detectionTimers: nextTimers, contactQuality: nextQuality };
+      next[u.id] = {
+        ...u, detectedBy, detectionTimers: nextTimers, contactQuality: nextQuality,
+        revealedTo: nextRevealed, bdaBy: nextBda,
+      };
     }
   }
 
@@ -358,6 +470,16 @@ function sameDetectedBy(
   for (const k of ak) {
     if ((a as Record<string, string>)[k] !== (b as Record<string, string>)[k]) return false;
   }
+  return true;
+}
+
+function sameFlags(
+  a: Partial<Record<SideId, boolean>> | undefined, b: Partial<Record<SideId, boolean>> | undefined,
+): boolean {
+  const ak = a ? Object.keys(a) : [];
+  const bk = b ? Object.keys(b) : [];
+  if (ak.length !== bk.length) return false;
+  for (const k of ak) if (a![k as SideId] !== b?.[k as SideId]) return false;
   return true;
 }
 

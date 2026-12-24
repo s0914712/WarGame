@@ -146,6 +146,7 @@ export function WargameMobileDock({
               onOpenLlm={onOpenLlm}
               onOpenBriefing={onOpenBriefing}
               onOpenCheat={onOpenCheat}
+              onCloseDock={() => setActive(null)}
             />
           )}
         </div>

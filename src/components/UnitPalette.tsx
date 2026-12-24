@@ -8,9 +8,9 @@
  * - [💾 Export]：當前場景下載為 JSON
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload } from "lucide-react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower, Grip, ScanSearch, Target, Users, Cross } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { editorStore } from "../wargame/editor/editorStore";
+import { editorStore, SWARM_SIZES } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { isKindAllowed, kindLabel } from "../wargame/catalog/sideCatalog";
 import type { SideId, UnitKind } from "../wargame/types";
@@ -18,6 +18,8 @@ import { netStore } from "../wargame/net/netStore";
 import { roadblockStore } from "../wargame/editor/roadblockStore";
 import { flagStore } from "../wargame/editor/flagStore";
 import { RoadblockControls } from "./wargame/RoadblockControls";
+import { MinefieldControls } from "./wargame/MinefieldControls";
+import { minefieldStore } from "../wargame/editor/minefieldStore";
 import { UnitCsvPanel } from "./wargame/UnitCsvPanel";
 import { parseScenarioJson } from "../wargame/io/scenarioJson";
 import { wargameClock } from "../wargame/clock";
@@ -36,6 +38,7 @@ function flyToCamera(camera: { center: [number, number]; zoom: number; pitch: nu
 interface Snapshot {
   mode: string;
   placingKind: UnitKind;
+  swarmSize: number;
   placingSide: SideId;
   unitCount: number;
   sidesSig: string;
@@ -48,6 +51,7 @@ function build(): Snapshot {
   return {
     mode: editorStore.getMode(),
     placingKind: editorStore.getPlacingKind(),
+    swarmSize: editorStore.getSwarmSize(),
     placingSide: editorStore.getPlacingSide(),
     unitCount: Object.keys(scenarioStore.getState().units).length,
     sidesSig: sides.map(s => s.id).join("|"),
@@ -59,6 +63,7 @@ function getSnapshot(): Snapshot {
   if (
     next.mode !== cached.mode ||
     next.placingKind !== cached.placingKind ||
+    next.swarmSize !== cached.swarmSize ||
     next.placingSide !== cached.placingSide ||
     next.unitCount !== cached.unitCount ||
     next.sidesSig !== cached.sidesSig
@@ -91,13 +96,24 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
   { kind: "submarine",        Icon: Anchor,       cat: "sea" },
   { kind: "landing_ship",     Icon: ShipWheel,    cat: "sea" },
   { kind: "supply_ship",      Icon: Truck,        cat: "sea" },
+  { kind: "usv",              Icon: Zap,          cat: "sea" },
+  { kind: "usv_recon",        Icon: Eye,          cat: "sea" },
+  { kind: "usv_decoy",        Icon: Copy,         cat: "sea" },
+  { kind: "usv_mine",         Icon: CircleDot,    cat: "sea" },
+  { kind: "minelayer",        Icon: Grip,         cat: "sea" },
+  { kind: "minesweeper",      Icon: ScanSearch,   cat: "sea" },
   // 地面單位
   { kind: "missile_launcher", Icon: Rocket,       cat: "ground" },
   { kind: "mlrs",             Icon: Flame,        cat: "ground" },
+  { kind: "sof",              Icon: Footprints,   cat: "ground" },
   { kind: "sam_coastal",      Icon: Shield,       cat: "ground" },
   { kind: "sam_patriot",      Icon: ShieldCheck,  cat: "ground" },
   { kind: "mobile_radar",     Icon: Radar,        cat: "ground" },
   { kind: "radar_station",    Icon: Radio,        cat: "ground" },
+  { kind: "radar_decoy",      Icon: RadioTower,   cat: "ground" },
+  { kind: "artillery",        Icon: Target,       cat: "ground" },
+  { kind: "infantry",         Icon: Users,        cat: "ground" },
+  { kind: "medical",          Icon: Cross,        cat: "ground" },
   { kind: "ammo_depot",       Icon: Boxes,        cat: "ground" },
   { kind: "logistics_depot",  Icon: Warehouse,    cat: "ground" },
   { kind: "airbase",          Icon: Building2,    cat: "ground" },
@@ -140,7 +156,9 @@ export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean 
 function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded?: boolean; hideLauncher?: boolean } = {}) {
   useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const en = useLang() === "en";
-  const rbPlacing = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.isPlacing);
+  const rbPlacing0 = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.isPlacing);
+  const mfPlacing = useSyncExternalStore(minefieldStore.subscribe, minefieldStore.isPlacing);
+  const rbPlacing = rbPlacing0 || mfPlacing;
   const s = getSnapshot();
   const isPlanning = s.mode === "placeUnit";
   const sides = scenarioStore.getState().scenario.sides;
@@ -152,7 +170,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     setCat(c);
     try { localStorage.setItem(CAT_KEY, c); } catch { /* ignore */ }
     // 換分頁 → 改放該分頁第一種（否則點地圖仍放上一分頁的單位，按鈕卻看不到選中）
-    if (catOf(s.placingKind) !== c && !roadblockStore.isPlacing()) {
+    if (catOf(s.placingKind) !== c && !roadblockStore.isPlacing() && !minefieldStore.isPlacing()) {
       const first = KIND_OPTIONS.find((o) => o.cat === c && isKindAllowed(s.placingSide, o.kind));
       if (first) editorStore.setPlacingKind(first.kind);
     }
@@ -217,8 +235,8 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     setJsonMsg({
       ok: true,
       text: en
-        ? `Loaded "${scenarioName(parsed.scenario, true)}": ${parsed.scenario.units.length} units${parsed.roadblocks.length ? `, ${parsed.roadblocks.length} roadblocks` : ""}${parsed.flags.length ? `, ${parsed.flags.length} destination flags` : ""}`
-        : `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}`,
+        ? `Loaded "${scenarioName(parsed.scenario, true)}": ${parsed.scenario.units.length} units${parsed.roadblocks.length ? `, ${parsed.roadblocks.length} roadblocks` : ""}${parsed.flags.length ? `, ${parsed.flags.length} destination flags` : ""}${parsed.scenario.mines?.length ? `, ${parsed.scenario.mines.length} minefields` : ""}`
+        : `已載入「${parsed.scenario.displayName}」：${parsed.scenario.units.length} 個單位${parsed.roadblocks.length ? `、${parsed.roadblocks.length} 個道路阻絕` : ""}${parsed.flags.length ? `、${parsed.flags.length} 面目的地旗子` : ""}${parsed.scenario.mines?.length ? `、${parsed.scenario.mines.length} 片海上雷區` : ""}`,
       warnings: parsed.warnings,
     });
   };
@@ -339,7 +357,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                 <button
                   key={kind}
                   data-testid={`palette-kind-${kind}`}
-                  onClick={() => { roadblockStore.setPlacing(false); editorStore.setPlacingKind(kind); }}
+                  onClick={() => { roadblockStore.setPlacing(false); minefieldStore.setPlacing(false); editorStore.setPlacingKind(kind); }}
                   className="wg-btn"
                   style={{
                     padding: "10px 8px",
@@ -359,12 +377,36 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
               );
             })}
           </div>
+          {s.placingKind === "usv" && !rbPlacing && (
+            <div data-testid="palette-swarm" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 14, color: "#cbd5e1" }}>
+              <span>{en ? "Swarm size" : "蜂群數量"}</span>
+              {SWARM_SIZES.map((n) => (
+                <button key={n} type="button" className="wg-btn" data-testid={`palette-swarm-${n}`}
+                  onClick={() => editorStore.setSwarmSize(n)}
+                  style={{
+                    padding: "4px 10px", borderRadius: 4, cursor: "pointer", fontFamily: "inherit", fontSize: 14,
+                    border: `1px solid ${s.swarmSize === n ? "#fb923c" : "rgba(148, 163, 184, 0.25)"}`,
+                    background: s.swarmSize === n ? "rgba(251, 146, 60, 0.25)" : "rgba(30, 41, 59, 0.4)",
+                    color: s.swarmSize === n ? "#fed7aa" : "#cbd5e1",
+                  }}>
+                  {n}
+                </button>
+              ))}
+              <span style={{ color: "#94a3b8", fontSize: 13 }}>{en ? "boats per click" : "艘 / 每次點擊"}</span>
+            </div>
+          )}
         </div>
 
         {/* 道路阻絕 */}
         <div>
           <div style={labelStyle}>{en ? "Roadblocks" : "道路阻絕"}</div>
           <div style={{ marginTop: 6 }}><RoadblockControls /></div>
+        </div>
+
+        {/* 海上雷區（地形） */}
+        <div>
+          <div style={labelStyle}>{en ? "Sea minefields (terrain)" : "海上雷區（地形）"}</div>
+          <div style={{ marginTop: 6 }}><MinefieldControls /></div>
         </div>
 
         {/* 單位 CSV 匯入 / 匯出 */}

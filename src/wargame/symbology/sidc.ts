@@ -102,6 +102,29 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
 
   // FLST 後勤整補點 — Ground Unit, Combat Service Support, Supply (all classes)
   logistics_depot: { dimension: "G", functionId: "USS---" },
+
+  // 特戰小組 — Ground Unit, Special Operations Forces (SOF)
+  sof: { dimension: "F", functionId: "G-----" },
+
+  // 無人艇 — Sea Surface, Unmanned Surface Vehicle（2525C：S-S-P-N------ 無人水面載具）
+  usv: { dimension: "S", functionId: "N-----" },
+  usv_recon: { dimension: "S", functionId: "N-----" },
+  usv_decoy: { dimension: "S", functionId: "N-----" },
+  usv_mine: { dimension: "S", functionId: "N-----" },
+
+  // 布雷 / 掃雷艦 — Sea Surface, Combatant, Mine Warfare Vessel（2525C：CMML 布雷艦 / CMMS 掃雷艦）
+  minelayer: { dimension: "S", functionId: "CMML--" },
+  minesweeper: { dimension: "S", functionId: "CMMS--" },
+
+  // 誘餌雷達 — 自己人看到的是 Ground Equipment, Sensor, Radar（敵方看到的是 spoofKind 的符號）
+  radar_decoy: { dimension: "G", functionId: "ESR---" },
+
+  // 自走砲 — Ground Unit, Combat, Field Artillery, Self-propelled
+  artillery: { dimension: "G", functionId: "UCFHE-" },
+  // 步兵 — Ground Unit, Combat, Infantry
+  infantry: { dimension: "G", functionId: "UCI---" },
+  // 醫療 — Ground Unit, Combat Service Support, Medical
+  medical: { dimension: "G", functionId: "USM---" },
 };
 
 export function buildSidc(kind: UnitKind, side: SideId): string {
@@ -120,7 +143,9 @@ const ALL_KINDS: UnitKind[] = [
   "uav_ruiyuan", "uav_ruihuo",
   "sowa", "mowa", "landing_ship",
   "aew", "mpa", "bomber", "missile_boat", "suicide_usv", "mlrs",
-  "frigate", "ammo_depot", "logistics_depot",
+  "frigate", "ammo_depot", "logistics_depot", "sof",
+  "usv", "usv_recon", "usv_decoy", "usv_mine", "minelayer", "minesweeper", "radar_decoy",
+  "artillery", "infantry", "medical",
 ];
 
 const ALL_SIDES: SideId[] = ["blue", "red", "neutral", "us", "japan"];

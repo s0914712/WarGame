@@ -585,6 +585,8 @@ Stone 還指出 SEP 有個病態：一旦取得接觸 Eⱼ = 0，SEP 反而下�
 
 兩者共用 LKP / 位置誤差 / 經過時間，切換不會清掉已輸入的值。
 
+**船舶最後已知「區域」**（⓪ 船舶段「點地圖畫最後已知區域」/「輸入經緯度（區域）」）：情資只知道在某片海域時，LKP 改成不規則多邊形（3–10 點）。地圖繪製沿用搜索區的 `searchAreaDraw`（`startPickArea("lkpArea")`，雙擊 / 完成鈕結束）；度分秒頂點輸入沿用 `PolygonEditor`（`onSet = setLkpArea`，可貼上 / 匯入 / 匯出）。存在 `inputs.mcLkpArea`，`mcLkp` 同步為形心（突穿 / 漂流 / 推算線等只認單點的地方照常運作）。事前分布（`SearchScenario.datumArea` → `sampleParticles`）與蒙地卡羅（`TargetDistribution` `lkp.area`）的起點改為區域內均勻分布，再加位置誤差 σ。地圖紅框 = 最後已知區域，藍框 = 依航向航速平移到開始搜索時的名目區域。改設單點 LKP（`patch({ mcLkp })` 不帶 `mcLkpArea`）或按「改回單點」即取消區域。
+
 **LKP 一處輸入、各處繼承**：⓪ 的 LKP（`mcLkp` 與航向航速 / 誤差 / 經過時間）是唯一來源——
 - 蒙地卡羅「最後已知位置」與 ⑧ 依 LKP 事前分布：直接共用同一組欄位。
 - 突穿分析：`transitLinkLkp`（預設 true）時用 `transitShip()` 取 ⓪ 那組值；取消勾選時以當下值起頭，之後獨立修改（另一艘船）。

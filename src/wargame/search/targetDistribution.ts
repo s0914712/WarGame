@@ -55,6 +55,11 @@ export interface SearchScenario {
   datum: LngLat;
   /** 初始位置誤差（圓常態 1σ，浬）。如 LORAN / GPS 定位誤差、目視回報誤差 */
   positionSigmaNm: number;
+  /**
+   * 最後已知「區域」（不規則多邊形，≥ 3 點）。設定時初始位置改為區域內均勻分布
+   * （再加 positionSigmaNm 的常態誤差），datum 只當代表點（區域形心）。
+   */
+  datumArea?: LngLat[];
   /** 漂流速度（節）：風流合成的平均值與標準差 */
   driftSpeedKn: number;
   driftSpeedSigmaKn: number;
@@ -107,9 +112,10 @@ export function sampleParticles(
   for (const sc of scenarios) {
     const q = Math.max(0, sc.weight) / total;
     const n = Math.round(q * J);
+    const area = sc.datumArea && sc.datumArea.length >= 3 ? sc.datumArea : null;
     for (let i = 0; i < n; i++) {
       const pos = offsetNm(
-        sc.datum,
+        area ? uniformInPolygon(area, rng) : sc.datum,
         gaussian(rng) * sc.positionSigmaNm,
         gaussian(rng) * sc.positionSigmaNm,
       );
@@ -126,6 +132,45 @@ export function sampleParticles(
     }
   }
   return normalize(out);
+}
+
+/**
+ * 多邊形內均勻取一點（外接框拒絕取樣；搜索尺度數十浬內經緯度近似等面積）。
+ * 上限次數保底，極細長多邊形取不到時退回形心。
+ */
+export function uniformInPolygon(poly: LngLat[], rng: () => number): LngLat {
+  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+  for (const [x, y] of poly) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+  for (let tries = 0; tries < 500; tries++) {
+    const x = w + rng() * (e - w), y = s + rng() * (n - s);
+    if (insidePolygon(x, y, poly)) return [x, y];
+  }
+  return polygonCentroid(poly);
+}
+
+/** 射線法點在多邊形內 */
+function insidePolygon(x: number, y: number, poly: LngLat[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!, [xj, yj] = poly[j]!;
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** 多邊形形心（面積加權；退化時取頂點平均） */
+export function polygonCentroid(poly: LngLat[]): LngLat {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!, [xj, yj] = poly[j]!;
+    const f = xj * yi - xi * yj;
+    a += f; cx += (xj + xi) * f; cy += (yj + yi) * f;
+  }
+  if (Math.abs(a) < 1e-12) {
+    const k = Math.max(1, poly.length);
+    return [poly.reduce((t, p) => t + p[0], 0) / k, poly.reduce((t, p) => t + p[1], 0) / k];
+  }
+  return [cx / (3 * a), cy / (3 * a)];
 }
 
 /** 權重正規化 */

@@ -5,10 +5,12 @@
  *   - 已 outcome → 不重算
  *   - 逐條檢查 victoryConditions（順序代表優先序，先滿足者勝）
  *   - hold_area 需要計時：用 holdProgress map 持續追蹤
- *   - time_limit 在 simTime >= scenario.durationSec 時觸發，比兵力多寡
+ *   - time_limit 在 simTime >= scenario.durationSec 時觸發，比各陣線戰力保存率（見 strength.ts）
+ *   - attrition：敵方開局兵力損失達門檻；all_of：子條件同時成立
  */
-import type { LngLat, Scenario, SideId, SimulationState, Unit, VictoryCondition } from "../types";
+import type { RosterEntry, Scenario, SideId, SimulationState, Unit, UnitId, VictoryCondition } from "../types";
 import { haversineKm } from "./geo";
+import { rosterFromUnits, strengthOf, timeLimitVerdict, withCargo } from "./strength";
 
 export interface VictoryCheckResult {
   outcome: SimulationState["outcome"];
@@ -21,6 +23,7 @@ export function checkVictory(
   simTimeSec: number,
   prevHoldProgress: SimulationState["holdProgress"],
   prevOutcome: SimulationState["outcome"],
+  roster?: Record<UnitId, RosterEntry>,
 ): VictoryCheckResult {
   // 已分勝負 → 不重算（避免覆寫）
   if (prevOutcome) {
@@ -28,10 +31,11 @@ export function checkVictory(
   }
 
   const nextHold: SimulationState["holdProgress"] = { ...prevHoldProgress };
+  const ctx: Ctx = { units, live: withCargo(units), scenario, simTimeSec, holdProgress: nextHold, roster: roster ?? rosterFromUnits(scenario.units) };
 
   for (let i = 0; i < scenario.victoryConditions.length; i++) {
     const cond = scenario.victoryConditions[i]!;
-    const result = evaluate(cond, i, units, scenario, simTimeSec, nextHold);
+    const result = evaluate(cond, i, ctx);
     if (result) {
       return {
         outcome: {
@@ -55,20 +59,68 @@ interface EvalHit {
   reasonEn: string;
 }
 
+interface Ctx {
+  units: Record<string, Unit>;
+  /** 含艙內（登載）單位的存活判定表 — preserve / destroy / eliminate 用；hold_area 用 units（位置才對） */
+  live: Record<string, Unit>;
+  scenario: Scenario;
+  simTimeSec: number;
+  holdProgress: SimulationState["holdProgress"];
+  roster: Record<UnitId, RosterEntry>;
+}
+
+/** all_of 子條件的 hold 計時 key（避開頂層 index） */
+export function subHoldKey(idx: number, j: number): number {
+  return (idx + 1) * 1000 + j;
+}
+
+/** hold_area：目前區內合格單位數 */
+export function unitsInHoldArea(cond: Extract<VictoryCondition, { kind: "hold_area" }>, units: Record<string, Unit>): number {
+  let n = 0;
+  for (const u of Object.values(units)) {
+    if (u.sideId !== cond.sideId || u.hpCurrent <= 0) continue;
+    if (cond.requireKinds && !cond.requireKinds.includes(u.kind)) continue;
+    if (haversineKm([u.position.lng, u.position.lat], cond.centerLngLat) <= cond.radiusKm) n++;
+  }
+  return n;
+}
+
+/** 更新 hold 計時；回傳已連續控制秒數（未控制 = null） */
+function trackHold(cond: Extract<VictoryCondition, { kind: "hold_area" }>, key: number, ctx: Ctx): number | null {
+  const held = unitsInHoldArea(cond, ctx.units) >= Math.max(1, cond.minUnits ?? 1);
+  if (!held) { ctx.holdProgress[key] = null; return null; }
+  const startedAt = ctx.holdProgress[key];
+  if (startedAt == null) { ctx.holdProgress[key] = ctx.simTimeSec; return 0; }
+  return ctx.simTimeSec - startedAt;
+}
+
+function attritionLoss(cond: Extract<VictoryCondition, { kind: "attrition" }>, ctx: Ctx): number {
+  const s = strengthOf(ctx.roster, ctx.units, [cond.targetSideId], { kinds: cond.kinds, measure: cond.measure });
+  return s.initial > 0 ? s.lossPct : 0;
+}
+
+/** all_of 子條件：對 sideId 而言此刻是否成立 */
+function subSatisfied(c: VictoryCondition, key: number, ctx: Ctx): boolean {
+  switch (c.kind) {
+    case "preserve_unit": { const u = ctx.live[c.unitId]; return !!u && u.hpCurrent > 0; }
+    case "destroy_unit": { const u = ctx.live[c.unitId]; return !u || u.hpCurrent <= 0; }
+    case "eliminate_side":
+      return !Object.values(ctx.live).some((u) => u.sideId === c.targetSideId && u.hpCurrent > 0);
+    case "hold_area": { const h = trackHold(c, key, ctx); return h != null && h >= c.forSec; }
+    case "attrition": return attritionLoss(c, ctx) >= c.minLossPct - 1e-9;
+    case "time_limit": return ctx.simTimeSec >= ctx.scenario.durationSec;
+    case "all_of": return false;   // 不支援巢狀
+  }
+}
+
 /** 英文原因句用的陣營名 */
 function sideEn(scenario: Scenario, id: SideId): string {
   const s = scenario.sides.find((x) => x.id === id);
   return s ? s.displayNameEn ?? s.displayName : id;
 }
 
-function evaluate(
-  cond: VictoryCondition,
-  idx: number,
-  units: Record<string, Unit>,
-  scenario: Scenario,
-  simTimeSec: number,
-  holdProgress: SimulationState["holdProgress"],
-): EvalHit | null {
+function evaluate(cond: VictoryCondition, idx: number, ctx: Ctx): EvalHit | null {
+  const { live: units, scenario, simTimeSec } = ctx;
   switch (cond.kind) {
     case "preserve_unit": {
       const u = units[cond.unitId];
@@ -119,53 +171,63 @@ function evaluate(
     }
 
     case "hold_area": {
-      const insideOwn = Object.values(units).some((u) => {
-        if (u.sideId !== cond.sideId) return false;
-        if (u.hpCurrent <= 0) return false;
-        if (cond.requireKinds && !cond.requireKinds.includes(u.kind)) return false;
-        const d = haversineKm([u.position.lng, u.position.lat], cond.centerLngLat);
-        return d <= cond.radiusKm;
-      });
-      const startedAt = holdProgress[idx];
-      if (insideOwn) {
-        if (startedAt == null) {
-          holdProgress[idx] = simTimeSec;
-        } else if (simTimeSec - startedAt >= cond.forSec) {
-          return {
-            winner: cond.sideId,
-            reason: `${cond.sideId} 方持續控制目標區域 ${cond.forSec} 秒`,
-            reasonEn: `${sideEn(scenario, cond.sideId)} held the objective area for ${cond.forSec} s`,
-          };
-        }
-      } else {
-        holdProgress[idx] = null;
+      const held = trackHold(cond, idx, ctx);
+      if (held != null && held >= cond.forSec) {
+        const n = Math.max(1, cond.minUnits ?? 1);
+        return {
+          winner: cond.sideId,
+          reason: `${cond.sideId} 方${n > 1 ? ` ${n} 個單位` : ""}持續控制目標區域 ${cond.forSec} 秒`,
+          reasonEn: `${sideEn(scenario, cond.sideId)} held the objective area${n > 1 ? ` with ${n} units` : ""} for ${cond.forSec} s`,
+        };
       }
       return null;
     }
 
-    case "time_limit": {
-      if (simTimeSec < scenario.durationSec) return null;
-      // 比較兵力（含 hp 加權）— 多者勝、相當則平手
-      const score: Partial<Record<SideId, number>> = {};
-      for (const u of Object.values(units)) {
-        if (u.hpCurrent <= 0) continue;
-        score[u.sideId] = (score[u.sideId] ?? 0) + u.hpCurrent;
-      }
-      // 排除 neutral
-      delete score.neutral;
-      const entries = Object.entries(score) as [SideId, number][];
-      entries.sort((a, b) => b[1] - a[1]);
-      if (entries.length === 0) {
-        return { winner: null, reason: "時限結束，雙方兵力皆耗盡", reasonEn: "Time limit reached — both sides exhausted" };
-      }
-      if (entries.length === 1 || (entries[1] && entries[0]![1] > entries[1][1] * 1.2)) {
+    case "attrition": {
+      const loss = attritionLoss(cond, ctx);
+      if (loss >= cond.minLossPct - 1e-9) {
         return {
-          winner: entries[0]![0],
-          reason: `時限結束，${entries[0]![0]} 方殘存戰力最高（hp ${entries[0]![1]}）`,
-          reasonEn: `Time limit reached — ${sideEn(scenario, entries[0]![0])} has the most remaining strength (hp ${entries[0]![1]})`,
+          winner: cond.sideId,
+          reason: `${cond.targetSideId} 方${cond.kinds ? "目標類型" : ""}兵力損失 ${Math.round(loss)}%（門檻 ${cond.minLossPct}%）`,
+          reasonEn: `${sideEn(scenario, cond.targetSideId)} ${cond.kinds ? "target-type " : ""}losses reached ${Math.round(loss)}% (threshold ${cond.minLossPct}%)`,
         };
       }
-      return { winner: null, reason: "時限結束，雙方戰力相當（平手）", reasonEn: "Time limit reached — forces evenly matched (draw)" };
+      return null;
+    }
+
+    case "all_of": {
+      // 每個子條件都要評估（讓 hold 計時持續更新），不能短路
+      let all = cond.conditions.length > 0;
+      cond.conditions.forEach((c, j) => { if (!subSatisfied(c, subHoldKey(idx, j), ctx)) all = false; });
+      if (!all) return null;
+      return {
+        winner: cond.sideId,
+        reason: `${cond.sideId} 方達成全部 ${cond.conditions.length} 項條件`,
+        reasonEn: `${sideEn(scenario, cond.sideId)} met all ${cond.conditions.length} conditions`,
+      };
+    }
+
+    case "time_limit": {
+      if (simTimeSec < scenario.durationSec) return null;
+      const v = timeLimitVerdict(scenario, ctx.roster, units, cond);
+      const fmt = (en: boolean) => v.standings
+        .map((st) => `${st.sides.map((id) => (en ? sideEn(scenario, id) : id)).join("+")} ${Math.round(st.strength.remainingPct)}%`)
+        .join(" / ");
+      if (v.standings.length === 0) {
+        return { winner: null, reason: "時限結束，雙方兵力皆耗盡", reasonEn: "Time limit reached — both sides exhausted" };
+      }
+      if (v.winner) {
+        return {
+          winner: v.winner,
+          reason: `時限結束，戰力保存率 ${fmt(false)}：領先 ${Math.round(v.leadPct)} 個百分點且敵方損失 ≥ ${v.minEnemyLossPct}%`,
+          reasonEn: `Time limit reached — strength retained ${fmt(true)}: lead of ${Math.round(v.leadPct)} pts and enemy losses ≥ ${v.minEnemyLossPct}%`,
+        };
+      }
+      return {
+        winner: null,
+        reason: `時限結束，戰力保存率 ${fmt(false)}：未達「領先 ≥ ${v.minLeadPct} 個百分點且敵方損失 ≥ ${v.minEnemyLossPct}%」→ 平手`,
+        reasonEn: `Time limit reached — strength retained ${fmt(true)}: no side led by ≥ ${v.minLeadPct} pts with enemy losses ≥ ${v.minEnemyLossPct}% → draw`,
+      };
     }
   }
 }
@@ -179,4 +241,3 @@ function findEnemyOf(scenario: Scenario, sideId: SideId): SideId | null {
   return null;
 }
 
-void {} as unknown as LngLat;  // silence unused import linter

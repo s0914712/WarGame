@@ -19,6 +19,7 @@
  *
  * 預期時長：60+ 分鐘。建議速率 30×。
  */
+import { mineFieldRadiusKm } from "../sim/commands";
 import type { Scenario, Side, Unit } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
 import { SIDE_COLORS } from "../symbology/sideColors";
@@ -38,7 +39,7 @@ const SIDES: Side[] = [
     isPlayer: false, ownership: "scripted", isHostileTo: [] },
 ];
 
-function mkUnit(
+export function mkUnit(
   id: string, sideId: Unit["sideId"], kind: Unit["kind"],
   callsign: string, displayName: string,
   lng: number, lat: number,
@@ -152,6 +153,7 @@ const BLUE_UNITS: Unit[] = [
   // ── 4 戰機（CAP，會自動 RTB） ──
   mkUnit("BLUE-FT-01", "blue", "fighter", "F16V-N1", "F-16V CAP-1", 121.20, 25.05, {
     speedKnots: 500,
+    loadout: [{ weaponId: "aam", ammoMax: 4 }, { weaponId: "arm", ammoMax: 2 }],
     waypoints: [[121.00, 25.20], [120.70, 25.20], [120.70, 25.00], [121.00, 25.00], [121.20, 25.05]],
   }),
   mkUnit("BLUE-FT-02", "blue", "fighter", "F16V-C1", "F-16V CAP-2", 120.60, 24.30, {
@@ -232,6 +234,30 @@ const BLUE_UNITS: Unit[] = [
   mkUnit("BLUE-KH6-03", "blue", "missile_boat", "KH6-03", "光華六號 - 澎湖", 119.70, 23.75, {
     speedKnots: 33, waypoints: [[119.60, 23.95]],
   }),
+
+  // 特戰小組（海龍蛙兵 / 特指部）— 灘岸前進觀測：看到的登陸艦 / 敵軍分享給雄三、HIMARS；肩射防空打低空直升機
+  mkUnit("BLUE-SOF-TY", "blue", "sof", "FROG-TY", "海龍蛙兵 - 桃園灘岸", 121.07, 25.02),
+  mkUnit("BLUE-SOF-TC", "blue", "sof", "SOF-TC", "特指部 - 台中港", 120.53, 24.22),
+  mkUnit("BLUE-SOF-PH", "blue", "sof", "FROG-PH", "海龍蛙兵 - 澎湖", 119.58, 23.57),
+
+  // ── 無人艇 / 誘餌（電子戰與不對稱作戰）──
+  // 台中港外自殺無人艇蜂群（待命，敵艦進入 20 km 自動衝撞）
+  mkUnit("BLUE-USV-01", "blue", "usv", "USV-TC-1", "自殺無人艇 - 台中 1", 120.40, 24.28),
+  mkUnit("BLUE-USV-02", "blue", "usv", "USV-TC-2", "自殺無人艇 - 台中 2", 120.42, 24.30),
+  mkUnit("BLUE-USV-03", "blue", "usv", "USV-TC-3", "自殺無人艇 - 台中 3", 120.40, 24.32),
+  mkUnit("BLUE-USV-04", "blue", "usv", "USV-TC-4", "自殺無人艇 - 台中 4", 120.38, 24.30),
+  // 海峽中線前的警戒無人艇（被動電偵 + 雷達哨）
+  mkUnit("BLUE-USVR-01", "blue", "usv_recon", "USV-PKT", "警戒無人艇 - 海峽", 120.05, 24.65),
+  // 假艦誘餌：在桃園外海冒充水面艦，吸引反艦飛彈
+  mkUnit("BLUE-USVD-01", "blue", "usv_decoy", "USV-DCY", "假艦無人艇 - 桃園", 120.85, 25.20),
+  // 布雷無人艇：開場 1 分鐘在桃園登陸航道上布雷（之後已無水雷；可再編輯彈藥補雷）
+  mkUnit("BLUE-USVM-01", "blue", "usv_mine", "USV-MIN", "布雷無人艇 - 桃園", 120.70, 25.06),
+  // 閩江級快速布雷艇：各載 32 枚、每次佈 16 枚（右鍵「於現地佈雷」）— 桃園 / 台中登陸航道待命
+  mkUnit("BLUE-MLY-01", "blue", "minelayer", "ML-TY", "閩江級布雷艇 - 桃園", 121.02, 25.10),
+  mkUnit("BLUE-MLY-02", "blue", "minelayer", "ML-TC", "閩江級布雷艇 - 台中", 120.45, 24.30),
+  // 誘餌雷達：分散敵反輻射飛彈
+  mkUnit("BLUE-RDD-01", "blue", "radar_decoy", "DCY-LS", "誘餌雷達 - 樂山南", 121.36, 24.74),
+  mkUnit("BLUE-RDD-02", "blue", "radar_decoy", "DCY-ML", "誘餌雷達 - 苗栗", 120.86, 24.44),
 ];
 
 // ════════════════════════════════════════════════
@@ -429,11 +455,13 @@ const RED_UNITS: Unit[] = [
   // 殲-16 SEAD / 對地攻擊
   mkUnit("RED-J16-01", "red", "fighter", "J16-N1", "殲-16 SEAD - 北", 119.48, 25.64, {
     speedKnots: 600,
+    loadout: [{ weaponId: "aam", ammoMax: 2 }, { weaponId: "arm", ammoMax: 4 }],
     coreOverride: { rangeKm: 150, hpMax: 75 },
     waypoints: [[119.90, 25.20], [120.50, 25.05]],
   }),
   mkUnit("RED-J16-02", "red", "fighter", "J16-C1", "殲-16 SEAD - 中", 118.80, 25.03, {
     speedKnots: 600,
+    loadout: [{ weaponId: "aam", ammoMax: 2 }, { weaponId: "arm", ammoMax: 4 }],
     coreOverride: { rangeKm: 150, hpMax: 75 },
     waypoints: [[119.40, 24.20], [120.50, 24.20]],
   }),
@@ -580,6 +608,37 @@ const RED_UNITS: Unit[] = [
     speedKnots: 36, coreOverride: { rangeKm: 180 }, loadout: LOADOUT_022,
     waypoints: [[119.60, 24.15]],
   }),
+
+  // 特戰旅分隊（H 時前已滲透上岸）：潛行接近樂山雷達、新竹 HIMARS 陣地，進入 4 km 發動破襲
+  mkUnit("RED-SOF-01", "red", "sof", "SOF-01", "特戰分隊 - 樂山", 121.50, 24.70, {
+    speedKnots: 6, waypoints: [[121.42, 24.80]],
+  }),
+  mkUnit("RED-SOF-02", "red", "sof", "SOF-02", "特戰分隊 - 新竹", 121.12, 24.72, {
+    speedKnots: 6, waypoints: [[121.01, 24.80]],
+  }),
+
+  // 自殺無人艇蜂群：自平潭出發，衝向淡水外海的沱江艦
+  mkUnit("RED-USV-01", "red", "usv", "USV-R1", "自殺無人艇 1", 120.05, 25.36, { speedKnots: 40, waypoints: [[121.20, 25.28]] }),
+  mkUnit("RED-USV-02", "red", "usv", "USV-R2", "自殺無人艇 2", 120.07, 25.34, { speedKnots: 40, waypoints: [[121.22, 25.26]] }),
+  mkUnit("RED-USV-03", "red", "usv", "USV-R3", "自殺無人艇 3", 120.05, 25.32, { speedKnots: 40, waypoints: [[121.20, 25.24]] }),
+  mkUnit("RED-USV-04", "red", "usv", "USV-R4", "自殺無人艇 4", 120.03, 25.34, { speedKnots: 40, waypoints: [[121.18, 25.26]] }),
+  // 假艦無人艇：伴隨 A 群前出，冒充水面艦吸引雄風
+  mkUnit("RED-USVD-01", "red", "usv_decoy", "USV-RD", "假艦無人艇", 120.10, 25.45, { speedKnots: 18, waypoints: [[120.80, 25.05]] }),
+  // 偵察無人艇：海峽中線前方警戒
+  mkUnit("RED-USVR-01", "red", "usv_recon", "USV-RR", "偵察無人艇", 119.95, 24.85),
+  // 誘餌雷達（平潭）
+  mkUnit("RED-RDD-01", "red", "radar_decoy", "DCY-FQ", "誘餌雷達 - 福清", 119.43, 25.67),
+  // 082II 型獵雷艦：編在各兩棲艦群最前方（14 節，比登陸艦慢，會被逐漸追上）；
+  // 接近敵方雷區（邊緣 2 km）即偵知，在雷區內約每分鐘掃除 1 枚（航速 > 10 節減半 → 右鍵「掃雷航速 8 節」）
+  mkUnit("RED-MCM-A", "red", "minesweeper", "MCM-A", "082II 獵雷艦 A（桃園航道）", 120.12, 25.44, {
+    speedKnots: 14, waypoints: [[120.30, 25.315], [120.40, 25.25], [120.70, 25.06], [120.85, 25.00]],
+  }),
+  mkUnit("RED-MCM-B", "red", "minesweeper", "MCM-B", "082II 獵雷艦 B（台中航道）", 119.02, 24.58, {
+    speedKnots: 14, waypoints: [[119.30, 24.30], [120.10, 24.24], [120.38, 24.215], [120.36, 24.155]],
+  }),
+  mkUnit("RED-MCM-C", "red", "minesweeper", "MCM-C", "082II 獵雷艦 C（台南航道）", 117.95, 23.55, {
+    speedKnots: 14, waypoints: [[119.30, 23.13], [120.02, 23.11], [120.08, 23.10]],
+  }),
 ];
 
 const NEUTRAL_UNITS: Unit[] = [
@@ -599,7 +658,16 @@ export const INVASION_H_HOUR_2030: Scenario = {
   durationSec: 5400,    // 90 分鐘
   sides: SIDES,
   units: [...BLUE_UNITS, ...US_UNITS, ...RED_UNITS, ...NEUTRAL_UNITS],
-  pendingCommands: [],
+  pendingCommands: [
+    { id: "init-mines-ty", unitId: "BLUE-USVM-01", simAtSec: 60, kind: "lay_mines" },
+  ],
+  // 開戰前預置的海上雷區（Plan Mode「海上雷區」地形）：海峽 A 群航道、台中港南北、台南外海
+  mines: [
+    { id: "mf-preset-ty", sideId: "blue", label: "桃園航道雷區", position: [120.30, 25.315], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-tcn", sideId: "blue", label: "台中港北雷區", position: [120.38, 24.215], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-tcs", sideId: "blue", label: "台中港南雷區", position: [120.36, 24.155], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+    { id: "mf-preset-tn", sideId: "blue", label: "台南外海雷區", position: [120.02, 23.11], radiusKm: mineFieldRadiusKm(24), count: 24, laidAtSimSec: 0, preset: true },
+  ],
   camera: {
     center: [120.30, 24.20],
     zoom: 6.8,
@@ -619,6 +687,6 @@ export const INVASION_H_HOUR_2030: Scenario = {
     { kind: "eliminate_side", targetSideId: "red", sideId: "blue",
       label: "藍方殲滅紅方全部兵力（兩棲登陸失敗）", labelEn: "Blue eliminates all Red forces (landing fails)" },
     // 時限結束 fallback
-    { kind: "time_limit", label: "90 分時限 — 比殘存戰力", labelEn: "90-min time limit — compare remaining strength" },
+    { kind: "time_limit", label: "90 分時限 — 比戰力保存率", labelEn: "90-min time limit — compare strength retained" },
   ],
 };

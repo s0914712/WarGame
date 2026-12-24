@@ -11,10 +11,13 @@ import { Package,
 } from "lucide-react";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { hexStore } from "../../wargame/hex/hexStore";
+import { gridOverlayStore, graticuleStore } from "../../wargame/grid/gridOverlayStore";
 import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
+import { CivilLayerControls } from "./CivilLayerControls";
+import { MaritimeLayerControls } from "./MaritimeLayerControls";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
@@ -32,6 +35,8 @@ import { rulerStore } from "../../map/rulerTool";
 import { drawStore } from "../../map/drawTool";
 import { assetPanelStore } from "./AssetPanel";
 import { GrayzoneBarButton } from "./GrayzonePanel";
+import { turnPanelStore } from "./TurnPanel";
+import { turnStore } from "../../wargame/turn/turnStore";
 import { sideName } from "../../wargame/i18n/names";
 
 export const TOP_BAR_HEIGHT = 56;
@@ -69,6 +74,8 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   const ammoOpen = useSyncExternalStore(ammoStatsStore.subscribe, ammoStatsStore.isOpen, ammoStatsStore.isOpen);
   const fireOpen = useSyncExternalStore(firePlanStore.subscribe, firePlanStore.isOpen, firePlanStore.isOpen);
   const planMode = useSyncExternalStore(editorStore.subscribe, getPlanMode, getPlanMode);
+  const turnOpen = useSyncExternalStore(turnPanelStore.subscribe, turnPanelStore.isOpen, turnPanelStore.isOpen);
+  const turnActive = useSyncExternalStore(turnStore.subscribe, turnStore.isActive, turnStore.isActive);
   const width = useWindowWidth();
   // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
   // 門檻依實測（含 Plan / 火力鈕）：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 2060 px（英文最寬），
@@ -119,6 +126,15 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
             <ClipboardList size={15} />{!iconOnly && " Plan"}
           </BarButton>
         )}
+        {net.role === "off" && (
+          <BarButton accent="#a78bfa" active={turnOpen || turnActive} testId="topbar-turn"
+            title={lang === "en"
+              ? "Turn-based play — exchange plan cards / state files (player vs umpire)"
+              : "回合制：玩家 / 統裁 交換計畫卡與狀態檔（JSON）輪流推演"}
+            onClick={() => turnPanelStore.toggle()}>
+            <Swords size={15} />{!iconOnly && turnActive && (lang === "en" ? " Turn" : " 回合")}
+          </BarButton>
+        )}
         <BarButton accent="#facc15" active={searchOpen} testId="topbar-search"
           title={lang === "en" ? "Search planner (sweep time / POD / suggested UAV count and pattern)" : "搜索規劃器（掃區時間 / POD / 建議架數與搜索圖形）"}
           onClick={() => searchPlannerStore.setOpen(!searchOpen)}>
@@ -135,7 +151,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           <Package size={15} />{!iconOnly && (lang === "en" ? " Logistics" : " 後勤")}
         </BarButton>
         <BarButton accent="#ef4444" active={fireOpen} testId="topbar-fire"
-          title={lang === "en" ? "Fire plan — weapon–target pairing by asset priority; approve to draw engagement lines" : "火力：武器—目標配對（依資產優序自動排定，可下拉切換，核准後畫出接戰線）"}
+          title={lang === "en" ? "Fires — targeting cycle (guidance → JTL/NSL/RTL → capabilities → weaponeering/CDE/decision → HPTL/TSS/AGM → BDA) and weapon–target pairing" : "火力：火協流程（目標作業循環：指導 → JTL/NSL/RTL → 能力分析 → Weaponeering/CDE/決心 → HPTL/TSS/AGM → BDA）與武器—目標配對"}
           onClick={() => firePlanStore.toggle()}>
           <Target size={15} />{!iconOnly && (lang === "en" ? " Fire" : " 火力")}
         </BarButton>
@@ -144,8 +160,8 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
             {children}
           </BarButton>
         )} />
-        <BarButton accent="#f472b6" active={rulerActive}
-          title={lang === "en" ? "Ruler — measure distance / bearing, draw lines, rectangles, circles, polygons, sectors in your own layers" : "尺規：量測距離與方位、畫線段 / 矩形 / 圓 / 多邊形 / 扇形（自訂圖層）"}
+        <BarButton accent="#f472b6" active={rulerActive} testId="topbar-ruler"
+          title={lang === "en" ? "Ruler & layers — measure distance / bearing; draw points, lines, rectangles, circles, polygons, sectors, arcs in your own layers; import GeoJSON / KML / CSV shapes and potential hide sites" : "尺規 / 圖層：量測距離與方位；畫點 / 線段 / 矩形 / 圓 / 多邊形 / 扇形 / 弧線（自訂圖層）；匯入 GeoJSON / KML / CSV 圖形與潛在隱蔽地點"}
           onClick={() => { if (rulerActive) { rulerStore.setActive(false); drawStore.setOpen(false); } else rulerStore.setActive(true); }}>
           <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler" : " 尺規")}
         </BarButton>
@@ -196,16 +212,23 @@ function PovSelect({ minWidth }: { minWidth: number }) {
 
 function getSidesSig() { return scenarioStore.getState().scenario.sides.map((s) => s.id).join("|"); }
 
-// ── 六角格開關 ──
+// ── 格線 / 六角格面板開關（六角格 · 3′ 方格座標線 · 2′ 經緯網格）──
 function HexButton() {
   const en = useLang() === "en";
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
-  const on = hexStore.isVisible();
+  const gridOn = useSyncExternalStore(gridOverlayStore.subscribe, gridOverlayStore.get);
+  const gratOn = useSyncExternalStore(graticuleStore.subscribe, graticuleStore.get);
+  const panel = hexStore.isPanelOpen();
+  const anyOn = hexStore.isVisible() || gridOn || gratOn;
   return (
-    <BarButton active={on} accent="#a78bfa" title={en
-      ? (on ? "Hide hex grid / zones of control" : "Hex grid / zones of control (each hex ≈ 100 km²)")
-      : (on ? "關閉六角格 / 勢力範圍" : "六角格 / 勢力範圍（每格 ≈ 100 km²）")}
-      onClick={() => hexStore.setVisible(!on)}>
+    <BarButton active={panel || anyOn} accent="#a78bfa" testId="topbar-grid" title={en
+      ? (panel ? "Close the grids panel (grids stay on)" : "Grids: hex zones of control · 3′ grid reference · 2′ graticule")
+      : (panel ? "收起格線面板（格線保持顯示）" : "格線：六角格勢力範圍 · 3′ 方格座標線 · 2′ 經緯網格")}
+      onClick={() => {
+        if (panel) { hexStore.setPanelOpen(false); return; }
+        if (!anyOn) hexStore.setVisible(true);   // 什麼格線都沒開 → 一按就有六角格（與舊版相同）
+        hexStore.setPanelOpen(true);
+      }}>
       <Hexagon size={15} />
     </BarButton>
   );
@@ -232,7 +255,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
 
   return (
     <div ref={ref} style={{ position: "relative", flexShrink: 0 }}>
-      <BarButton active={open} title={en ? "Menu" : "選單"} onClick={() => setOpen((o) => !o)}>
+      <BarButton active={open} title={en ? "Menu" : "選單"} testId="topbar-menu" onClick={() => setOpen((o) => !o)}>
         <Menu size={16} />
       </BarButton>
       {open && (
@@ -246,6 +269,19 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <MenuLabel icon={<MapIcon size={13} />}>{en ? "Basemap" : "底圖"}</MenuLabel>
           <div style={{ padding: "2px 6px 8px" }}>
             <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+            {/* 方格座標線 / 經緯網格移到 ⬡ 格線面板：這裡留一個入口 */}
+            <button type="button" className="wg-btn" data-testid="menu-open-grid-panel"
+              onClick={act(() => { hexStore.setPanelOpen(true); })}
+              style={{
+                marginTop: 8, display: "flex", alignItems: "center", gap: 6, width: "100%", padding: "5px 8px", borderRadius: 4,
+                fontSize: 12.5, fontFamily: "inherit", textAlign: "left", cursor: "pointer",
+                border: "1px solid rgba(167,139,250,0.35)", background: "rgba(167,139,250,0.1)", color: "#ddd6fe",
+              }}>
+              <Hexagon size={13} />
+              {en ? "Grids (hex · 3′ grid reference · 2′ graticule)…" : "格線（六角格 · 3′ 方格座標線 · 2′ 經緯網格）…"}
+            </button>
+            <MaritimeLayerControls />
+            <CivilLayerControls />
             <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
           </div>
           <div style={{ padding: "0 6px 8px" }}><ScheduleCsvButton onDone={() => setOpen(false)} /></div>

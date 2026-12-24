@@ -157,7 +157,7 @@ const NEUTRAL_UNITS: Unit[] = [
 export const ASW_ESCORT_2031: Scenario = {
   id: "asw_escort_2031",
   displayName: "反潛護航 2031", displayNameEn: "ASW Escort 2031",
-  briefing: "高價值補給艦團通過台灣東部深水區，2 艘解放軍潛艦於船團前方 15 浬外潛伏伏擊（093B 層下 200m 難偵獲、039C 層內 40m 較易偵獲 — 深度 × 水文決定被偵測機率）。藍方反潛群（巡防艦主動聲納 + P-8 反潛機聲標 + S-70C 反潛直升機吊放聲納 + 獵殺潛艦）須在敵潛艦進入魚雷射程前偵獲擊沉。被動聲納只得方位（虛線測向射線）→ 須兩感測器三角交會或自身機動 TMA 解算才「定位」可開火。下潛潛艦只能發射魚雷；潛射巡弋飛彈須升潛望鏡深度（亦可用潛望鏡目視 ~7 浬）。主動聲納偵潛遠但會曝露自身；潛艦安靜潛行難覓。",
+  briefing: "高價值補給艦團通過台灣東部深水區，2 艘解放軍潛艦於船團前方 15 浬外潛伏伏擊（093B 層下 200m 難偵獲、039C 層內 40m 較易偵獲 — 深度 × 水文決定被偵測機率）。藍方反潛群（巡防艦主動聲納 + P-8 反潛機聲標 + S-70C 反潛直升機吊放聲納 + 獵殺潛艦）須在敵潛艦進入魚雷射程前偵獲擊沉。被動聲納只得方位（虛線測向射線）→ 須兩感測器三角交會或自身機動 TMA 解算才「定位」可開火。下潛潛艦只能發射魚雷；潛射巡弋飛彈須升潛望鏡深度（亦可用潛望鏡目視 ~7 浬）。主動聲納偵潛遠但會曝露自身；潛艦安靜潛行難覓。勝利條件：補給艦存活到時限且擊沉至少 1 艘敵潛艦（兩艘全沉 = 提前勝利）；補給艦被擊沉即敗。",
   startSimTimeSec: 0,
   durationSec: 2400,
   sides: SIDES,
@@ -199,12 +199,17 @@ export const ASW_ESCORT_2031: Scenario = {
     bearing: 20,
   },
   victoryConditions: [
-    // 補給艦存活到時限 = 藍方護航成功
+    // 護航成功 = 補給艦存活到時限 + 至少擊沉 1 艘敵潛艦（舊版只要補給艦活著；敵潛艦 40 分鐘內
+    // 根本到不了魚雷射程，不下指令也會贏）
     {
-      kind: "preserve_unit",
-      unitId: "BLUE-AOE-01",
+      kind: "all_of",
       sideId: "blue",
-      label: "護航成功 — 補給艦安全抵達", labelEn: "Escort success — supply ship arrives safely",
+      conditions: [
+        { kind: "preserve_unit", unitId: "BLUE-AOE-01", sideId: "blue", label: "補給艦存活", labelEn: "supply ship survives" },
+        { kind: "attrition", targetSideId: "red", sideId: "blue", kinds: ["submarine"], measure: "count", minLossPct: 50, label: "擊沉 ≥ 1 艘敵潛艦", labelEn: "sink ≥ 1 enemy sub" },
+        { kind: "time_limit", label: "時限結算", labelEn: "at time limit" },
+      ],
+      label: "護航成功 — 補給艦存活到時限且擊沉至少 1 艘敵潛艦", labelEn: "Escort success — supply ship survives to the time limit and ≥ 1 enemy sub sunk",
     },
     // 擊沉補給艦 = 紅方勝
     {
@@ -220,6 +225,6 @@ export const ASW_ESCORT_2031: Scenario = {
       sideId: "blue",
       label: "反潛成功 — 擊沉所有敵潛艦", labelEn: "ASW success — sink all enemy submarines",
     },
-    { kind: "time_limit", label: "時限結束比殘存戰力", labelEn: "Time limit — compare remaining strength" },
+    { kind: "time_limit", label: "時限結束比戰力保存率", labelEn: "Time limit — compare strength retained" },
   ],
 };

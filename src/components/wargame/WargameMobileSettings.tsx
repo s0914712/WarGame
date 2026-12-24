@@ -5,10 +5,13 @@
 import { assetPanelStore } from "./AssetPanel";
 import { rulerStore } from "../../map/rulerTool";
 import type { Map as MapboxMap } from "mapbox-gl";
-import { Bot, Swords, GraduationCap, HelpCircle, Monitor, Menu, Hexagon, Crosshair, Ruler } from "lucide-react";
-import { hexStore } from "../../wargame/hex/hexStore";
+import { Bot, Swords, GraduationCap, HelpCircle, Monitor, Menu, Crosshair, Ruler } from "lucide-react";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
+import { CivilLayerControls } from "./CivilLayerControls";
+import { MaritimeLayerControls } from "./MaritimeLayerControls";
+import { GridLayerToggles } from "./GridLayerToggles";
+import { hexStore } from "../../wargame/hex/hexStore";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
@@ -28,10 +31,12 @@ interface Props {
   onOpenLlm: () => void;
   onOpenBriefing: () => void;
   onOpenCheat: () => void;
+  /** 收起底部 dock（開六角格圖層面板時讓出地圖） */
+  onCloseDock?: () => void;
 }
 
 export function WargameMobileSettings({
-  map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat,
+  map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat, onCloseDock,
 }: Props) {
   const en = useLang() === "en";
   const L = (zh: string, e: string) => (en ? e : zh);
@@ -43,7 +48,19 @@ export function WargameMobileSettings({
 
       <Section label={L("底圖", "Basemap")}>
         <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+        <MaritimeLayerControls />
+        <CivilLayerControls />
         <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
+      </Section>
+
+      <Section label={L("格線 / 六角格", "Grids / hex")}>
+        <GridLayerToggles fontSize={14} />
+        <button type="button" className="wg-btn" data-testid="mobile-hex-panel"
+          onClick={() => { hexStore.setVisible(true); hexStore.setPanelOpen(true); onCloseDock?.(); }}
+          style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(167, 139, 250, 0.45)",
+            background: "rgba(167, 139, 250, 0.12)", color: "#ddd6fe", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+          {L("六角格圖層 / 塗格（勢力範圍、地形、通行性…）", "Hex layers / paint (zones, terrain, mobility …)")}
+        </button>
       </Section>
 
       <Section label={L("行程表 / 彈藥 / 火力", "Schedule / ammo / fire")}>
@@ -79,7 +96,6 @@ export function WargameMobileSettings({
       <Section label={L("動作", "Actions")}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
           <ActionBtn Icon={Bot} label={L("LLM 介接", "LLM link")} onClick={onOpenLlm} primary />
-          <ActionBtn Icon={Hexagon} label={L("六角格 / 勢力範圍", "Hex / control")} onClick={() => hexStore.setVisible(!hexStore.isVisible())} />
           <ActionBtn Icon={Crosshair} label={L("資產 / 攻擊優序", "Assets / priority")} onClick={() => assetPanelStore.toggle()} />
           <ActionBtn Icon={Ruler} label={L("尺規", "Ruler")} onClick={() => rulerStore.setActive(!rulerStore.isActive())} />
           <ActionBtn Icon={Swords} label={L("場景簡報", "Briefing")} onClick={onOpenBriefing} />

@@ -13,6 +13,57 @@
 import type { Map as MapboxMap } from "mapbox-gl";
 import type { Unit } from "../wargame/types";
 import { scenarioStore } from "../wargame/scenarioStore";
+import { rangeRingStore } from "../wargame/editor/rangeRingStore";
+import { langStore } from "../wargame/i18n/lang";
+import { loadoutOf } from "../wargame/catalog/weapons";
+
+const UNIT_SRC = "wargame-unit-rings-src";
+const L_U_FILL = "wargame-unit-ring-fill";
+const L_U_LINE = "wargame-unit-ring-line";
+const L_U_LABEL = "wargame-unit-ring-label";
+
+/**
+ * 右鍵「顯示火力範圍」：每種射程不同的攻擊 / 防空武器各一圈（同射程合併標名）；
+ * 沒有武器彈艙的單位退回 core.rangeKm。「偵蒐範圍」= core.detectionRangeKm。
+ */
+export function fireRings(u: Unit, en: boolean): { km: number; names: string[] }[] {
+  const byKm = new Map<number, string[]>();
+  for (const lw of loadoutOf(u)) {
+    if (lw.spec.targetDomains.length === 0 && !(lw.spec.interceptProfiles?.length)) continue;
+    const km = Math.round(lw.rangeKm * 10) / 10;
+    if (!(km > 0)) continue;
+    const name = en ? lw.spec.nameEn ?? lw.spec.name : lw.spec.name;
+    const arr = byKm.get(km) ?? [];
+    if (!arr.includes(name)) arr.push(name);
+    byKm.set(km, arr);
+  }
+  if (byKm.size === 0 && u.core.rangeKm > 0) byKm.set(u.core.rangeKm, []);
+  return [...byKm.entries()].sort((a, b) => b[0] - a[0]).map(([km, names]) => ({ km, names }));
+}
+
+function buildUnitRings(): GeoJSON.FeatureCollection {
+  const units = scenarioStore.getState().units;
+  const en = langStore.get() === "en";
+  const feats: GeoJSON.Feature[] = [];
+  for (const [id, r] of rangeRingStore.entries()) {
+    const u = units[id];
+    if (!u || u.hpCurrent <= 0) continue;
+    const { lng, lat } = u.position;
+    const add = (kind: "fire" | "sensor", km: number, text: string) => {
+      feats.push({ type: "Feature", properties: { kind }, geometry: { type: "Polygon", coordinates: [circleCoords(lng, lat, km, 96)] } });
+      feats.push({ type: "Feature", properties: { kind, text }, geometry: { type: "Point", coordinates: [lng, lat + km / 111.32] } });
+    };
+    if (r.sensor && u.core.detectionRangeKm > 0) {
+      add("sensor", u.core.detectionRangeKm, `${u.callsign} ${en ? "sensor" : "偵蒐"} ${Math.round(u.core.detectionRangeKm)} km${u.radarOff ? (en ? " (radar off)" : "（雷達關機）") : ""}`);
+    }
+    if (r.fire) {
+      for (const ring of fireRings(u, en)) {
+        add("fire", ring.km, `${u.callsign} ${en ? "fire" : "火力"} ${ring.km} km${ring.names.length ? ` · ${ring.names.join(" / ")}` : ""}`);
+      }
+    }
+  }
+  return { type: "FeatureCollection", features: feats };
+}
 
 const SOURCE_ID = "wargame-range-rings-src";
 const LAYER_RANGE = "wargame-ring-range";
@@ -62,6 +113,8 @@ function buildFeatureCollection(unit: Unit | null): GeoJSON.FeatureCollection<Ge
  * 回傳 unsubscribe + cleanup 函式。
  */
 export function attachWargameRangeRings(map: MapboxMap): () => void {
+  for (const id of [L_U_LABEL, L_U_LINE, L_U_FILL]) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource(UNIT_SRC)) map.removeSource(UNIT_SRC);
   if (map.getSource(SOURCE_ID)) {
     // 已存在（HMR 場景）→ 先移除
     if (map.getLayer(LAYER_RANGE)) map.removeLayer(LAYER_RANGE);
@@ -104,10 +157,49 @@ export function attachWargameRangeRings(map: MapboxMap): () => void {
     src.setData(buildFeatureCollection(scenarioStore.getSelectedUnit()));
   };
 
-  const unsub = scenarioStore.subscribe(refresh);
+  // 右鍵常駐範圍圈
+  map.addSource(UNIT_SRC, { type: "geojson", data: buildUnitRings() });
+  map.addLayer({
+    id: L_U_FILL, type: "fill", source: UNIT_SRC, filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "fill-color": ["match", ["get", "kind"], "fire", "#ef4444", "#facc15"], "fill-opacity": ["match", ["get", "kind"], "fire", 0.07, 0.05] },
+  });
+  map.addLayer({
+    id: L_U_LINE, type: "line", source: UNIT_SRC, filter: ["==", ["geometry-type"], "Polygon"],
+    paint: {
+      "line-color": ["match", ["get", "kind"], "fire", "#f87171", "#facc15"], "line-width": 1.8,
+      "line-dasharray": ["match", ["get", "kind"], "fire", ["literal", [1, 0]], ["literal", [3, 2]]],
+    },
+  });
+  map.addLayer({
+    id: L_U_LABEL, type: "symbol", source: UNIT_SRC, filter: ["==", ["geometry-type"], "Point"],
+    layout: {
+      "text-field": ["get", "text"], "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"], "text-size": 11,
+      "text-anchor": "bottom", "text-offset": [0, -0.2], "text-max-width": 30, "text-optional": true, "text-allow-overlap": false,
+    },
+    paint: { "text-color": ["match", ["get", "kind"], "fire", "#fca5a5", "#fde68a"], "text-halo-color": "rgba(2, 6, 23, 0.92)", "text-halo-width": 1.5 },
+  });
+  let last = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const refreshUnits = (force = false) => {
+    if (!force && rangeRingStore.count() === 0) return;
+    const now = performance.now();
+    if (!force && now - last < 300) {
+      if (!timer) timer = setTimeout(() => { timer = null; refreshUnits(true); }, 300);
+      return;
+    }
+    last = now;
+    (map.getSource(UNIT_SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(buildUnitRings());
+  };
+  const unsubRing = rangeRingStore.subscribe(() => refreshUnits(true));
+  const unsubLang = langStore.subscribe(() => refreshUnits(true));
+
+  const unsub = scenarioStore.subscribe(() => { refresh(); refreshUnits(); });
 
   return () => {
-    unsub();
+    unsub(); unsubRing(); unsubLang();
+    if (timer) clearTimeout(timer);
+    for (const id of [L_U_LABEL, L_U_LINE, L_U_FILL]) if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(UNIT_SRC)) map.removeSource(UNIT_SRC);
     if (map.getLayer(LAYER_RANGE)) map.removeLayer(LAYER_RANGE);
     if (map.getLayer(LAYER_DETECT)) map.removeLayer(LAYER_DETECT);
     if (map.getSource(SOURCE_ID)) map.removeSource(SOURCE_ID);

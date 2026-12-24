@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import mapboxgl from "mapbox-gl";
+import { CursorCoordControl } from "./map/cursorCoordControl";
+import { attachGridLayer } from "./map/gridLayer";
+import { attachCivilDefenseLayer } from "./map/civilDefenseLayer";
+import { attachMaritimeRefLayer } from "./map/maritimeRefLayer";
+import { attachWargameGrgLayer } from "./map/wargameGrgLayer";
+import { grgStore } from "./wargame/editor/grgStore";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
 import { LLMPanel } from "./components/LLMPanel";
@@ -26,6 +32,7 @@ import { PlayerRosterHUD } from "./components/PlayerRosterHUD";
 import { uiStore } from "./wargame/uiStore";
 import { attachWargameCombatLayer } from "./map/wargameCombatLayer";
 import { attachWargameFireLayer } from "./map/wargameFireLayer";
+import { attachWargameTargetingLayer } from "./map/wargameTargetingLayer";
 import { isMapClickConsumed } from "./map/mapClickGuard";
 import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
@@ -44,6 +51,8 @@ import { attachWargameScheduleLayer } from "./map/wargameScheduleLayer";
 import { UnitContextMenu } from "./components/wargame/UnitContextMenu";
 import { AmmoStatsPanel } from "./components/wargame/AmmoStatsPanel";
 import { FirePanel } from "./components/wargame/FirePanel";
+import { TurnPanel } from "./components/wargame/TurnPanel";
+import { TurnBriefModal } from "./components/wargame/TurnBriefModal";
 import { unitMenuStore } from "./wargame/editor/unitMenuStore";
 import { netStore } from "./wargame/net/netStore";
 import { attachWargameSelectionLayer } from "./map/wargameSelectionLayer";
@@ -58,6 +67,7 @@ import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargame
 import { attachWargameFlagLayer, FLAG_HIT_LAYERS } from "./map/wargameFlagLayer";
 import { flagStore } from "./wargame/editor/flagStore";
 import { roadblockStore } from "./wargame/editor/roadblockStore";
+import { minefieldStore } from "./wargame/editor/minefieldStore";
 import { nearestRoadNode } from "./wargame/routing/roadGraph";
 import { RouteNoticeBanner } from "./components/wargame/RouteNoticeBanner";
 import { applySearchHandoff, SEARCH_HANDOFF_PARAM, takeSearchHandoff, tracksBounds } from "./wargame/search/searchLaunch";
@@ -65,9 +75,8 @@ import { noticeStore } from "./wargame/noticeStore";
 import { EMPTY_SCENARIO } from "./wargame/scenarios/empty";
 import { viewStore as handoffViewStore } from "./wargame/viewStore";
 import { wargameClock as handoffClock } from "./wargame/clock";
-import { STUDY_PARAM } from "./wargame/study/outerIslands";
-import { studyScenarioFromQuery } from "./wargame/study/studyRunner";
 import { attachWargameSonobuoyLayer } from "./map/wargameSonobuoyLayer";
+import { attachWargameMineLayer } from "./map/wargameMineLayer";
 import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
@@ -189,23 +198,6 @@ export default function WargameApp() {
     // 讓開頂部列與底部控制台
     if (b && map) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 110, bottom: 280, left: 80, right: 80 }, duration: 0, maxZoom: 11 });
   }, [bootDone, mapReady]);
-  // 戰術分支研究頁（?mode=study）「在兵推中開啟」→ ?study=A|B|C&seed=N（C 可加 &phase=pre）：跳過主選單直接載入該分支 / 種子
-  const studyDoneRef = useRef(false);
-  useEffect(() => {
-    if (!bootDone || !mapReady || studyDoneRef.current) return;
-    const q = new URLSearchParams(window.location.search);
-    if (!q.has(STUDY_PARAM)) return;
-    studyDoneRef.current = true;
-    const pick = studyScenarioFromQuery(q);
-    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* file:// 某些瀏覽器不允許 */ }
-    if (!pick) return;
-    handoffClock.reset();
-    scenarioStore.loadScenario(pick.scenario, { rngSeed: pick.seed });
-    handoffViewStore.setActiveView("blue");
-    uiStore.setLandingOpen(false);
-    const c = pick.scenario.camera;
-    mapRef.current?.jumpTo({ center: c.center, zoom: c.zoom, pitch: c.pitch, bearing: c.bearing });
-  }, [bootDone, mapReady]);
   // 資料包第一次就緒（多半是開機時從 IndexedDB 還原）→ 切回上次選的衛星 / 道路底圖
   const packStyleRestoredRef = useRef(false);
   useEffect(() => {
@@ -276,7 +268,11 @@ export default function WargameApp() {
     registerFlagMarkers(map);
     detachersRef.current.push(
       attachDetailRoads(map),       // 資料包細部道路：只讀畫面內的區塊（底圖的一部分）
+      attachGridLayer(map),         // 3′ 方格座標線 / 2′ 經緯網格（六角格面板開關）：壓在所有兵棋圖層下
+      attachMaritimeRefLayer(map),  // 領海基線 / 12·24 浬線 / 海底電纜（地圖選單開關，預設開）
+      attachCivilDefenseLayer(map), // 防空避難處所 / 下水道參考圖層（地圖選單開關）
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
+      attachWargameGrgLayer(map),   // GRG 網格參考圖（火力面板 GRG 分頁）：區塊 / 編號點 / 目標區 / 禁射
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
       attachWargameFlagLayer(map),       // 目的地旗子（右鍵單位 → 插旗）
@@ -290,9 +286,11 @@ export default function WargameApp() {
       attachWargameConvoyLayer(map),     // FLST 補給車 + 後勤點範圍
       attachWargameScheduleLayer(map),   // 地面單位行程表站點（項次 / 地點 / 到達時間）
       attachWargameSonobuoyLayer(map),
+      attachWargameMineLayer(map),
       attachWargameSearchLayer(map),
       attachWargameReconLayer(map),   // 偵察盲區（資產面板 · 偵察計畫分頁）
       attachWargameBearingLayer(map),
+      attachWargameTargetingLayer(map),   // 火協：JTL 目標編號 / NSL 禁打保護圈
       attachWargameFireLayer(map),   // 火力分配：已核准的接戰線（射手 → 目標）
       attachWargameCombatLayer(map),
       attachWargameCommandPingLayer(map),   // 右鍵 / 指令卡下令 → 攻擊準星 / 移動標記
@@ -334,6 +332,7 @@ export default function WargameApp() {
       return;
     }
     mapRef.current = map;
+    map.addControl(new CursorCoordControl(), "bottom-right");   // 右下角游標經緯度
     // 記下載入完成前的第一個錯誤，逾時說明時附上（載入後的單一圖磚 / 資源錯誤不算）
     const onEarlyError = (e: { error?: Error }) => {
       if (!mapErrorRef.current && e?.error) mapErrorRef.current = e.error.message;
@@ -378,6 +377,8 @@ export default function WargameApp() {
         }
         // 行程表「地圖選點」：點擊 → 回填該項次的座標
         if (unitMenuStore.deliverPick(e.lngLat.lng, e.lngLat.lat)) return;
+        // GRG 點選模式：點區塊設目標區 / 禁射、放編號點
+        if (grgStore.handleMapClick(e.lngLat.lng, e.lngLat.lat)) return;
         const mode = editorStore.getMode();
         if (mode === "planRoute") {
           editorStore.appendWaypoint(e.lngLat.lng, e.lngLat.lat);
@@ -391,6 +392,11 @@ export default function WargameApp() {
           // A 鍵攻擊選標：點到有效敵方 → 接戰；點空白 / 非敵方 → 取消
           const targetId = unitAtPoint(map, e.point);
           if (!targetId || !editorStore.pickAttackTarget(targetId)) editorStore.cancel();
+          return;
+        }
+        if (mode === "placeUnit" && minefieldStore.isPlacing()) {
+          // 海上雷區地形：點既有雷區 → 移除；海上空白處 → 放一片（陸地不放）
+          minefieldStore.clickAt(e.lngLat.lng, e.lngLat.lat);
           return;
         }
         if (mode === "placeUnit" && roadblockStore.isPlacing()) {
@@ -423,6 +429,7 @@ export default function WargameApp() {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
         if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
+        if (grgStore.getMapMode()) { e.preventDefault(); grgStore.setMapMode(null); return; }
         // 右鍵點到己方單位 → 單位選單（屬性 / 行程表 / 重新命名 / 插旗）；點到目的地旗子 → 旗子選單
         if (editorStore.getMode() === "view" || editorStore.getMode() === "placeUnit") {
           const pov = handoffViewStore.getActiveSideId();
@@ -576,7 +583,9 @@ export default function WargameApp() {
       <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
       <UnitContextMenu />
       <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
-      <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
+      <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} map={mapRef.current} />
+      <TurnPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
+      <TurnBriefModal map={mapRef.current} isMobile={isMobile} />
       {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
       {!demoMode && !llmOpen && (
         <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />
@@ -605,7 +614,7 @@ export default function WargameApp() {
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}
           />
-          <HexToolbar top={TOP_BAR_HEIGHT + 12} />
+          <HexToolbar top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
           {/* 資產面板（攻擊優序）：入口在頂部列「資產」鈕；高度停在底部控制台之上 */}
           <AssetPanel top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
           {/* 入口在頂部列「尺規」鈕；這裡只在量測中顯示控制面板（資產面板開著時讓到右側） */}

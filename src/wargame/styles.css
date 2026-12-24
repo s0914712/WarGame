@@ -37,6 +37,7 @@
 
 /* ── utility classes ── */
 .wg-fade-in { animation: wg-fade-slide-in 0.25s ease-out; }
+.wg-brief-line:hover, .wg-brief-line:focus-visible { background: rgba(167, 139, 250, 0.14); outline: none; }
 .wg-pulse   { animation: wg-pulse 1.6s ease-in-out infinite; }
 .wg-pop     { animation: wg-pop 0.4s ease-out; }
 .wg-blink   { animation: wg-blink 1s ease-in-out infinite; }
@@ -233,3 +234,8 @@ button.wg-btn:disabled:not(.is-busy) { opacity: 0.55; }
   .wg-tap { display: none; }
   .wg-spin { animation-duration: 1.6s; }
 }
+
+/* TOT 計算器：數字欄位不顯示上下箭頭（欄寬有限，箭頭會吃掉數字） */
+.wg-tot-num::-webkit-inner-spin-button,
+.wg-tot-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.wg-tot-num { -moz-appearance: textfield; appearance: textfield; }

@@ -8,7 +8,8 @@
  *   阻絕-1,,道路阻絕,24°05′12.3″N,121°10′02.0″E,roadblock,,,,
  *   後三欄（彈藥 / 後勤 / 說明）可省略 —— 舊版匯出檔（7 欄）與只有 5 欄的手填檔照樣匯入，用類型預設值。
  *     彈藥：「武器名 目前/容量」以；分隔（武器名可用中文名或代碼 hf2 / hf3…）；有填 = 整個彈艙以此為準
- *     後勤：AST「雄二 / 雄三 / 其他飛彈 / 半徑」、FLST「糧食 / 輕彈藥 / 油料 / 補給車 / 半徑 / 門檻」，「名稱 數值」以；分隔
+ *     後勤：AST「雄二 / 雄三 / 其他飛彈 / 砲彈 / 半徑 / 彈藥車 / 配送半徑 / 門檻」、FLST「糧食 / 輕彈藥 / 油料 / 補給車 / 半徑 / 門檻」、
+ *           一般地面單位「每日糧秣 / 每日油料」，「名稱 數值」以；分隔
  *
  * 匯入很寬鬆：
  *   - 編碼：UTF-8（含 BOM）或 Big5（中文版 Excel 另存 CSV 的預設）
@@ -28,6 +29,7 @@ import { WEAPONS, specOf } from "../catalog/weapons";
 import { isKindAllowed, kindLabel } from "../catalog/sideCatalog";
 import { formatDms, parseCoordinate, parseLngLatLine } from "../search/dms";
 import { csvCell, unguardCsvText } from "./csvCell";
+import { gridRefOf } from "../grid/gridRef";
 
 export interface CsvSideRef { id: SideId; displayName: string }
 
@@ -130,6 +132,11 @@ function detectDelimiter(text: string): string {
   return cands.reduce((best, d) => (count(d) > count(best) ? d : best), ",");
 }
 
+/** 通用 CSV 斷表（自動判斷分隔符號、去 # 註解與空行）—— 圖形 / 隱蔽地點 CSV 共用 */
+export function parseCsvTable(text: string): { line: number; cells: string[] }[] {
+  return splitRows(text, detectDelimiter(text));
+}
+
 // ─────────────── 名稱對照 ───────────────
 
 const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s_\-()（）［］\[\]]/g, "");
@@ -181,6 +188,17 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   火箭: "mlrs", 火箭砲: "mlrs", 多管火箭: "mlrs", 火箭炮: "mlrs",
   ast: "ammo_depot", 彈藥補給點: "ammo_depot", 彈藥點: "ammo_depot", 彈藥庫: "ammo_depot",
   flst: "logistics_depot", 後勤整補點: "logistics_depot", 整補點: "logistics_depot", 後勤點: "logistics_depot",
+  usv: "usv", 無人艇: "usv", 自殺無人艇: "usv", 爆裝無人艇: "usv",
+  usv_recon: "usv_recon", 警戒無人艇: "usv_recon", 偵察無人艇: "usv_recon",
+  usv_decoy: "usv_decoy", 誘餌無人艇: "usv_decoy", 假艦: "usv_decoy",
+  usv_mine: "usv_mine", 布雷無人艇: "usv_mine",
+  minelayer: "minelayer", 布雷艦: "minelayer", 布雷艇: "minelayer", 閩江級: "minelayer",
+  minesweeper: "minesweeper", 掃雷艦: "minesweeper", 獵雷艦: "minesweeper", 掃雷艇: "minesweeper", mcm: "minesweeper",
+  radar_decoy: "radar_decoy", 誘餌雷達: "radar_decoy", 假雷達: "radar_decoy",
+  artillery: "artillery", 砲兵: "artillery", 自走砲: "artillery", 榴彈砲: "artillery", 火砲: "artillery", 牽引砲: "artillery", m109: "artillery", m109a7: "artillery", howitzer: "artillery",
+  infantry: "infantry", 步兵: "infantry", 步兵連: "infantry", 機步: "infantry", 機步連: "infantry", 步兵營: "infantry", 陸戰隊: "infantry",
+  medical: "medical", 醫療: "medical", 醫療站: "medical", 野戰醫院: "medical", 救護站: "medical", 衛勤: "medical", 醫護: "medical",
+  sof: "sof", 特戰: "sof", 特戰小組: "sof", 特種部隊: "sof", 特戰部隊: "sof", 蛙兵: "sof", 海龍蛙兵: "sof", 特指部: "sof", 特戰旅: "sof",
 };
 /** 該陣營沒有此類型時的替代類型 */
 const KIND_FALLBACK: Partial<Record<UnitKind, UnitKind>> = { frigate: "ship_surface" };
@@ -312,7 +330,11 @@ const LOGI_FIELDS: Partial<Record<UnitKind, LogiField[]>> = {
     { key: "stockHf2", zh: "雄二", aliases: ["雄風二型", "雄二庫存", "hf2", "stockhf2"], min: 0, max: 500 },
     { key: "stockHf3", zh: "雄三", aliases: ["雄風三型", "雄三庫存", "hf3", "stockhf3"], min: 0, max: 500 },
     { key: "stockMissiles", zh: "其他飛彈", aliases: ["其他", "飛彈", "其他飛彈庫存", "other", "missiles", "stockmissiles"], min: 0, max: 500 },
+    { key: "stockShells", zh: "砲彈", aliases: ["砲彈庫存", "輕兵器", "shells", "stockshells"], min: 0, max: 20000 },
     { key: "supplyRadiusKm", zh: "半徑", aliases: ["裝填半徑", "radius", "supplyradiuskm"], min: 1, max: 20, unit: "km" },
+    { key: "truckCount", zh: "彈藥車", aliases: ["卡車", "trucks", "truckcount"], min: 0, max: 12 },
+    { key: "deliveryRadiusKm", zh: "配送半徑", aliases: ["配送", "delivery", "deliveryradiuskm"], min: 5, max: 200, unit: "km" },
+    { key: "resupplyThresholdPct", zh: "門檻", aliases: ["派車門檻", "threshold", "resupplythresholdpct"], min: 10, max: 100, unit: "%" },
   ],
   logistics_depot: [
     { key: "stockFood", zh: "糧食", aliases: ["food", "stockfood"], min: 0, max: 2000 },
@@ -324,16 +346,25 @@ const LOGI_FIELDS: Partial<Record<UnitKind, LogiField[]>> = {
   ],
 };
 
+/** 一般地面單位：每日糧秣 / 油料消耗（只匯出有設定的） */
+const UNIT_LOGI_FIELDS: LogiField[] = [
+  { key: "foodPerDay", zh: "每日糧秣", aliases: ["糧秣", "foodperday", "food/day"], min: 0, max: 5000 },
+  { key: "fuelPerDay", zh: "每日油料", aliases: ["油料", "fuelperday", "fuel/day"], min: 0, max: 20000, unit: "L" },
+];
+function logiFieldsFor(kind: UnitKind): LogiField[] | undefined {
+  return LOGI_FIELDS[kind] ?? (UNIT_CATALOG[kind]?.domain === "land" ? UNIT_LOGI_FIELDS : undefined);
+}
+
 /** 「雄二 100；雄三 100；半徑 3km」→ extensions；不適用的類型 / 無法解析 → { error } */
 export function parseLogisticsCell(text: string, kind: UnitKind): { values: Partial<Record<ExtensionKey, number>>; clamped: string[] } | { error: string } | null {
   const items = text.split(ITEM_SPLIT).map((x) => x.trim()).filter(Boolean);
   if (items.length === 0) return null;
-  const fields = LOGI_FIELDS[kind];
+  const fields = logiFieldsFor(kind);
   if (!fields) return { error: text };
   const values: Partial<Record<ExtensionKey, number>> = {};
   const clamped: string[] = [];
   for (const it of items) {
-    const m = /^(.+?)\s*[:：=]?\s*(-?[\d,]+(?:\.\d+)?)\s*(?:km|公里|%|％|枚|箱|l|公升|輛|人日份?)?$/i.exec(it);
+    const m = /^(.+?)\s*[:：=]?\s*(-?[\d,]+(?:\.\d+)?)\s*(?:km|公里|%|％|枚|箱|發|份|l|公升|輛|人日份?)?$/i.exec(it);
     const f = m ? fields.find((x) => [x.zh, x.key, ...x.aliases].some((a) => norm(a) === norm(m[1]!))) : undefined;
     if (!m || !f) return { error: it };
     const v = Number(m[2]!.replace(/,/g, ""));
@@ -347,13 +378,15 @@ export function parseLogisticsCell(text: string, kind: UnitKind): { values: Part
 
 /** 匯出：AST「雄二 100；雄三 100；其他飛彈 200；半徑 3km」、FLST「糧食 300；…」；其他類型空白 */
 export function formatLogisticsCell(u: Unit): string {
-  const fields = LOGI_FIELDS[u.kind];
+  const fields = logiFieldsFor(u.kind);
   if (!fields) return "";
   const e = u.extensions;
-  const cat = UNIT_CATALOG[u.kind].defaultExtensions ?? {};
+  const depot = !!LOGI_FIELDS[u.kind];
+  const cat = depot ? UNIT_CATALOG[u.kind].defaultExtensions ?? {} : {};
   return fields
     .map((f) => {
       const raw = e[f.key] ?? cat[f.key];
+      if (raw === undefined) return "";
       const v = typeof raw === "number" ? raw : Number(raw);
       return Number.isFinite(v) ? `${f.zh} ${Math.floor(v)}${f.unit ?? ""}` : "";
     })
@@ -508,9 +541,9 @@ export function parseUnitCsv(text: string, ctx: CsvParseContext): CsvParseResult
     if (logiText) {
       const g = parseLogisticsCell(logiText, kind);
       if (g && "error" in g) {
-        warnings.push(LOGI_FIELDS[kind]
-          ? { line, message: `${label}：後勤「${g.error}」無法解析（例：雄二 100；雄三 100），改用預設值`, messageEn: `${label}: cannot parse logistics "${g.error}"; defaults used` }
-          : { line, message: `${label}：不是 AST / FLST，後勤欄略過`, messageEn: `${label}: not an AST / FLST point, logistics column ignored` });
+        warnings.push(logiFieldsFor(kind)
+          ? { line, message: `${label}：後勤「${g.error}」無法解析（例：雄二 100；雄三 100 / 每日糧秣 4；每日油料 60），改用預設值`, messageEn: `${label}: cannot parse logistics "${g.error}"; defaults used` }
+          : { line, message: `${label}：不是地面單位，後勤欄略過`, messageEn: `${label}: not a ground unit, logistics column ignored` });
       } else if (g) {
         entry.logistics = g.values;
         if (g.clamped.length) warnings.push({ line, message: `${label}：後勤數值超出範圍已調整（${g.clamped.join("、")}）`, messageEn: `${label}: logistics values clamped (${g.clamped.join(", ")})` });
@@ -524,7 +557,8 @@ export function parseUnitCsv(text: string, ctx: CsvParseContext): CsvParseResult
 // ─────────────── 匯出 ───────────────
 
 
-export const CSV_HEADER = ["單位", "陣營", "類型", "緯度", "經度", "代碼", "型號", "彈藥", "後勤", "說明"];
+/** 「方格」放最後：匯入依表頭對欄、不認得的欄（方格）略過；刪掉表頭的舊式位置對欄也不受影響 */
+export const CSV_HEADER = ["單位", "陣營", "類型", "緯度", "經度", "代碼", "型號", "彈藥", "後勤", "說明", "方格"];
 
 export function formatUnitCsv(
   units: readonly Unit[],
@@ -539,10 +573,11 @@ export function formatUnitCsv(
       u.callsign, sideName.get(u.sideId) ?? u.sideId, UNIT_CATALOG[u.kind].displayName,
       formatDms(u.position.lat, "lat"), formatDms(u.position.lng, "lng"), u.kind, modelLabel(u),
       formatAmmoCell(u), formatLogisticsCell(u), u.displayName && u.displayName !== kindLabel(u.sideId, u.kind) ? u.displayName : "",
+      gridRefOf(u.position.lng, u.position.lat),
     ].map(csvCell).join(","));
   }
   for (const b of roadblocks) {
-    lines.push([b.label, "", ROADBLOCK_NAME, formatDms(b.lat, "lat"), formatDms(b.lng, "lng"), ROADBLOCK_CODE, "", "", "", ""].map(csvCell).join(","));
+    lines.push([b.label, "", ROADBLOCK_NAME, formatDms(b.lat, "lat"), formatDms(b.lng, "lng"), ROADBLOCK_CODE, "", "", "", "", gridRefOf(b.lng, b.lat)].map(csvCell).join(","));
   }
   return "﻿" + lines.join("\r\n") + "\r\n";
 }

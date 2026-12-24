@@ -11,6 +11,7 @@
  */
 import type { MissileProfile, Unit, WeaponMagazine, WeaponSpec } from "../types";
 import { applyWeaponOverrides } from "./assetOverrides";
+import { UNIT_CATALOG } from "./units";
 
 /** 各飛行剖面的飛彈速度（knots）；武器未指定 speedKnots 時的 fallback */
 export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
@@ -18,6 +19,8 @@ export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
   cruise: 700,
   pop_up: 700,
   ballistic: 3200,
+  direct: 300,
+  surface_run: 42,
 };
 
 export const WEAPONS: Record<string, WeaponSpec> = {
@@ -54,7 +57,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   // 導引火箭（GMLRS 70–84 km / PHL-16 制導火箭）：GPS 導引、對地，彈道剖面只有反彈道 SAM 能攔
   rocket: {
     id: "rocket", name: "導引火箭", nameEn: "Guided rocket", rangeKm: "core", pKill: 0.7,
-    targetDomains: ["land"], profile: "ballistic", speedKnots: 1800, damageFrac: 0.25,
+    targetDomains: ["land"], profile: "ballistic", speedKnots: 1800, damageFrac: 0.25, antiPersonnel: true,
   },
   // 戰術彈道飛彈（ATACMS ~300 km / PHL-16 750mm）：對地，HIMARS 一次只掛 1 枚
   srbm: {
@@ -66,7 +69,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   // 彈道剖面 → 只有反彈道 SAM 能攔（現代點防禦不會攔砲彈）。
   gun: {
     id: "gun", name: "火砲", nameEn: "Gun", rangeKm: "core", pKill: 0.6,
-    targetDomains: ["sea", "land"], profile: "ballistic", speedKnots: 600, damageFrac: 0.6,
+    targetDomains: ["sea", "land"], profile: "ballistic", speedKnots: 600, damageFrac: 0.6, antiPersonnel: true,
   },
   // 魚雷（反艦 + 反潛）
   torpedo: {
@@ -77,29 +80,73 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   sam_ship: {
     id: "sam_ship", name: "艦載 SAM", nameEn: "Shipborne SAM", rangeKm: 45, pKill: 0.55,
     targetDomains: ["air"], interceptProfiles: ["cruise", "sea_skim", "pop_up"],
-    cooldownSec: 6, speedKnots: 2400,
+    cooldownSec: 6, salvoPerThreat: 2, speedKnots: 2400,
   },
   // 海岸 SAM
   sam_coast: {
     id: "sam_coast", name: "中程 SAM", nameEn: "Medium-range SAM", rangeKm: "core", pKill: 0.5,
     targetDomains: ["air"], interceptProfiles: ["cruise", "sea_skim"],
-    cooldownSec: 6, speedKnots: 2200,
+    cooldownSec: 6, salvoPerThreat: 2, speedKnots: 2200,
   },
   // 愛國者長程 / 反彈道 SAM
   sam_patriot: {
     id: "sam_patriot", name: "愛國者 SAM", nameEn: "Patriot SAM", rangeKm: "core", pKill: 0.55,
     targetDomains: ["air"], interceptProfiles: ["cruise", "ballistic", "pop_up"],
-    cooldownSec: 8, speedKnots: 4200,
+    cooldownSec: 8, salvoPerThreat: 2, speedKnots: 4200,
   },
   // 一次性攻擊無人機彈頭（SOWA / MOWA）：無人機本身就是彈體，可被點防禦 / SAM 攔截（cruise）
   owa_small: {
     id: "owa_small", name: "小型自殺無人機", nameEn: "Small loitering munition", rangeKm: "core", pKill: 0.7,
-    targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.12, oneWay: true,
+    targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.12, oneWay: true, antiPersonnel: true,
   },
   owa_medium: {
     id: "owa_medium", name: "中型自殺無人機", nameEn: "Medium loitering munition", rangeKm: "core", pKill: 0.65,
-    targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.3, oneWay: true,
+    targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.3, oneWay: true, antiPersonnel: true,
     proximityRadiusKm: 0.05, proximityDamageHp: 30,
+  },
+  // 特戰近距破襲（標槍 / 紅箭-12 反裝甲飛彈 + 爆裂物）：只打地面、射程 = unit core（~4 km）；
+  // direct 剖面 → 不是飛彈航跡，防空攔不到
+  sof_raid: {
+    id: "sof_raid", name: "近距破襲", nameEn: "SOF direct action", rangeKm: "core", pKill: 0.7,
+    targetDomains: ["land"], profile: "direct", speedKnots: 300, damageFrac: 0.5, cooldownSec: 30,
+    antiPersonnel: true,
+  },
+  // 155mm 榴彈砲（M109A7 / PLZ-05）：射程 ~30 km、彈道剖面（現代點防禦不攔砲彈）、單發傷害小但彈量大
+  howitzer: {
+    id: "howitzer", name: "155 榴彈砲", nameEn: "155mm howitzer", rangeKm: "core", pKill: 0.55,
+    targetDomains: ["land", "sea"], profile: "ballistic", speedKnots: 1500, damageFrac: 0.12, cooldownSec: 20,
+    antiPersonnel: true,
+  },
+  // 步兵直射火力（步槍 / 機槍 / 榴彈）：~2 km，只打地面
+  small_arms: {
+    id: "small_arms", name: "步兵火力", nameEn: "Small arms", rangeKm: 2, pKill: 0.5,
+    targetDomains: ["land"], profile: "direct", speedKnots: 300, damageFrac: 0.08, cooldownSec: 15,
+    antiPersonnel: true,
+  },
+  // 反裝甲飛彈（標槍 / 紅箭-12）：~4 km，打車輛 / 登陸艇（灘頭）
+  atgm: {
+    id: "atgm", name: "反裝甲飛彈", nameEn: "Anti-tank missile", rangeKm: 4, pKill: 0.65,
+    targetDomains: ["land", "sea"], profile: "direct", speedKnots: 300, damageFrac: 0.35, cooldownSec: 30,
+    antiPersonnel: true,
+  },
+  // 肩射防空飛彈（刺針 / 前衛-2）：射程 ~5 km、射高 ~3.8 km — 只威脅低空直升機 / 無人機
+  manpads: {
+    id: "manpads", name: "肩射防空飛彈", nameEn: "MANPADS", rangeKm: 5, pKill: 0.4,
+    targetDomains: ["air"], profile: "cruise", speedKnots: 1300, damageFrac: 0.6, cooldownSec: 20,
+    maxTargetAltM: 3800,
+  },
+  // 自殺無人艇爆裝（~250 kg）：載台即彈體（oneWay，飛行速度 = 艇速），撞擊吃水線；
+  // surface_run 剖面 → 只有近迫武器 2 km 內攔得到
+  usv_charge: {
+    id: "usv_charge", name: "無人艇爆裝", nameEn: "USV explosive charge", rangeKm: "core", pKill: 0.75,
+    targetDomains: ["sea"], profile: "surface_run", damageFrac: 0.45, oneWay: true,
+  },
+  // 反輻射飛彈（AGM-88 HARM / 鷹擊-91）：只打開機中的雷達；只得方位也能發射（循訊號歸向）；
+  // 目標中途關機 → 命中率 × 0.3（combat.ts）
+  arm: {
+    id: "arm", name: "反輻射飛彈", nameEn: "Anti-radiation missile", rangeKm: 120, pKill: 0.7,
+    targetDomains: ["land", "sea"], profile: "cruise", speedKnots: 1700, damageFrac: 0.5,
+    antiRadiation: true,
   },
   owa_usv: {
     id: "owa_usv", name: "自殺無人艇", nameEn: "Suicide unmanned surface vessel", rangeKm: "core", pKill: 0.7,
@@ -109,7 +156,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {
     id: "ciws", name: "方陣近迫", nameEn: "Phalanx CIWS", rangeKm: 5, pKill: 0.5,
-    targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up"],
+    targetDomains: [], interceptProfiles: ["sea_skim", "cruise", "pop_up", "surface_run"],
     cooldownSec: 3, speedKnots: 1500,
   },
 };
@@ -171,6 +218,33 @@ export function initUnitWeapons(unit: Unit, catalogLoadout?: { weaponId: string;
   const ammoMax = mags.reduce((s, m) => s + m.ammoMax, 0);
   const ammoCurrent = mags.reduce((s, m) => s + m.ammoCurrent, 0);
   return { ...unit, weapons: mags, ammoMax, ammoCurrent };
+}
+
+/**
+ * 這具武器打不打得到這個目標（只看武器 × 目標本身，不看射程 / 彈量 / 冷卻）：
+ *   - 目標域在 targetDomains 內（[] = 純攔截武器 → 不主動攻擊）
+ *   - 特戰小組（sof）/ 步兵（infantry）只有 antiPersonnel 武器能打（不拿雄風打散開的步兵）
+ *   - maxTargetAltM：空中目標高於此高度打不到（肩射防空）
+ * combat / 火力分配 / UI 共用，規則只寫在這裡。
+ */
+export function weaponCanHit(spec: WeaponSpec, target: Pick<Unit, "kind" | "position" | "radarOff" | "relocate" | "hpCurrent">): boolean {
+  const cat = UNIT_CATALOG[target.kind];
+  if (!spec.targetDomains.includes(cat.domain)) return false;
+  if ((target.kind === "sof" || target.kind === "infantry") && !spec.antiPersonnel) return false;
+  if (spec.antiRadiation && !isEmitting(target)) return false;
+  if (spec.maxTargetAltM != null && cat.domain === "air") {
+    const alt = target.position.altMeters > 0 ? target.position.altMeters : cat.defaultAltitudeM;
+    if (alt > spec.maxTargetAltM) return false;
+  }
+  return true;
+}
+
+/**
+ * 雷達是否正在發射電磁波（可被 ESM 測向 / 反輻射飛彈鎖定）：
+ * catalog.radarEmitter、未關機、不在陣地轉換中、存活。
+ */
+export function isEmitting(u: Pick<Unit, "kind" | "radarOff" | "relocate" | "hpCurrent">): boolean {
+  return UNIT_CATALOG[u.kind].radarEmitter === true && !u.radarOff && !u.relocate && u.hpCurrent > 0;
 }
 
 /** 合成主武器的 spec（fallback 用） */

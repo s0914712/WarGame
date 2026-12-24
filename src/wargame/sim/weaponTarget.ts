@@ -13,9 +13,9 @@
  * 一個射手同時只能鎖定一個目標（Unit.engagingTargetId 只有一個），所以配對以射手為唯一鍵。
  * 純函式、零 browser 依賴（離線 / headless / MCP 共用）。
  */
+import { apparentKind } from "./deception";
 import type { SideId, SimulationState, Unit, UnitId, UnitKind } from "../types";
-import { UNIT_CATALOG } from "../catalog/units";
-import { loadoutOf } from "../catalog/weapons";
+import { loadoutOf, weaponCanHit } from "../catalog/weapons";
 import { haversineKm } from "./geo";
 import { detectionRank, MIN_ENGAGE_STATE } from "./detection";
 import { isPeriscopeDepth } from "./sonar";
@@ -87,6 +87,8 @@ export interface WtaOptions {
   pkGoal?: number;
   /** 每個目標最多幾個射手（預設 3） */
   maxPerTarget?: number;
+  /** 個別目標的射手上限（火協：第四階段算出的所需彈數）；沒列的用 maxPerTarget */
+  maxFor?: Record<UnitId, number>;
 }
 
 const MIN_ENGAGE_RANK = detectionRank(MIN_ENGAGE_STATE);
@@ -106,13 +108,12 @@ function isHostile(state: SimulationState, a: SideId, b: SideId): boolean {
  */
 export function evaluatePair(shooter: Unit, target: Unit): WtaOption | null {
   if (shooter.hpCurrent <= 0 || target.hpCurrent <= 0) return null;
-  const domain = UNIT_CATALOG[target.kind].domain;
   const dist = haversineKm([shooter.position.lng, shooter.position.lat], [target.position.lng, target.position.lat]);
   const submergedSub = shooter.kind === "submarine" && !isPeriscopeDepth(shooter);
   let best: WtaOption | null = null;
   for (const lw of loadoutOf(shooter)) {
     if (lw.spec.targetDomains.length === 0) continue;
-    if (!lw.spec.targetDomains.includes(domain)) continue;
+    if (!weaponCanHit(lw.spec, target)) continue;
     if (submergedSub && lw.mag.weaponId !== "torpedo") continue;
     if (lw.mag.ammoCurrent <= 0) continue;
     const opt: WtaOption = {
@@ -170,9 +171,11 @@ export function buildWtaContext(state: SimulationState, sideId: SideId): WtaCont
       nearest = Math.min(nearest, o.distKm);
       if (o.inRange) inRange++;
     }
+    // 誘餌未識破 → 依冒充種類排序 / 顯示（U4 / R4 才有欺敵效果）
+    const k = apparentKind(t, sideId);
     return {
-      id: t.id, callsign: t.callsign, kind: t.kind, category: CATEGORY_OF[t.kind],
-      weight: weightOf(profile, t.kind), nearestKm: nearest, inRangeShooters: inRange,
+      id: t.id, callsign: t.callsign, kind: k, category: CATEGORY_OF[k],
+      weight: weightOf(profile, k), nearestKm: nearest, inRangeShooters: inRange,
     };
   });
   targets.sort((a, b) => b.weight - a.weight || a.nearestKm - b.nearestKm || a.callsign.localeCompare(b.callsign));
@@ -248,7 +251,8 @@ export function autoAssign(ctx: WtaContext, opts: WtaOptions = {}): WtaAssignmen
     for (const t of ranked) {
       if (free.size === 0) break;
       const pks = perTarget.get(t.id);
-      if (!pks || pks.length >= maxPer || cumulativePk(pks) >= pkGoal) continue;
+      const cap = opts.maxFor?.[t.id];
+      if (!pks || pks.length >= (cap ?? maxPer) || (cap === undefined && cumulativePk(pks) >= pkGoal)) continue;
       const o = pick(t);
       if (o && o.inRange) { take(o); changed = true; }
     }

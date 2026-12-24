@@ -20,9 +20,10 @@ import { netStore } from "../../wargame/net/netStore";
 import { validatePlan } from "../../wargame/sim/validate";
 import { planSonobuoyField } from "../../wargame/sim/sonobuoyField";
 import { SUB_MAX_DEPTH_M } from "../../wargame/sim/sonar";
-import { loadoutOf } from "../../wargame/catalog/weapons";
+import { loadoutOf, weaponCanHit } from "../../wargame/catalog/weapons";
 import { sideName } from "../../wargame/i18n/names";
 import { haversineKm, bearingDeg } from "../../wargame/sim/geo";
+import { SWEEP_FAST_KNOTS } from "../../wargame/sim/mines";
 import type { SideId, Unit, WeaponMagazine } from "../../wargame/types";
 import { t, useLang, langStore } from "../../wargame/i18n/lang";
 import {
@@ -32,7 +33,9 @@ import {
 import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
-import { formatSimClock } from "../../wargame/sim/schedule";
+import { effectiveSchedule, formatSimClock } from "../../wargame/sim/schedule";
+import { apparentKind } from "../../wargame/sim/deception";
+import { exposurePct } from "../../wargame/sim/electronicWarfare";
 
 const ROE_SHORT: Record<RoeMode, { label: string; labelEn: string; color: string }> = {
   weapons_free: { label: "自由接戰", labelEn: "Weapons free", color: "#fca5a5" },
@@ -62,7 +65,7 @@ function liveSig(): string {
   const pov = viewStore.getActiveSideId();
   const geo = pov && u.sideId !== pov ? contactGeometry(u, pov) : null;
   const g = geo ? `${Math.round(geo.nearest?.distKm ?? -1)}|${geo.inRange}` : "";
-  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.schedule?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
+  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.radarOff ? 1 : 0}${u.relocate?.phase ?? ""}${u.hiding ? 1 : 0}|${exposurePct(u)}|${u.cargo?.length ?? 0}|${u.extensions.minesLoaded ?? ""}|${u.exposedUntilSimSec && u.exposedUntilSimSec > now ? 1 : 0}|${pov ? (u.bdaBy?.[pov] ? 1 : 0) : ""}|${effectiveSchedule(u, scenarioStore.getState().pendingCommands)?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
 }
 
 interface ContactGeometry {
@@ -78,7 +81,6 @@ function contactGeometry(target: Unit, pov: SideId): ContactGeometry | null {
   const state = target.detectedBy[pov] ?? "hidden";
   if (state === "hidden" || target.contactQuality?.[pov] === "bearing") return null;
   const tPos: [number, number] = [target.position.lng, target.position.lat];
-  const tDomain = UNIT_CATALOG[target.kind].domain;
   let nearest: ContactGeometry["nearest"] = null;
   let inRange = 0;
   for (const u of Object.values(scenarioStore.getState().units)) {
@@ -86,7 +88,7 @@ function contactGeometry(target: Unit, pov: SideId): ContactGeometry | null {
     const uPos: [number, number] = [u.position.lng, u.position.lat];
     const d = haversineKm(uPos, tPos);
     if (!nearest || d < nearest.distKm) nearest = { callsign: u.callsign, distKm: d, bearing: bearingDeg(uPos, tPos) };
-    if (loadoutOf(u).some((w) => w.mag.ammoCurrent > 0 && w.rangeKm >= d && w.spec.targetDomains.includes(tDomain))) inRange++;
+    if (loadoutOf(u).some((w) => w.mag.ammoCurrent > 0 && w.rangeKm >= d && weaponCanHit(w.spec, target))) inRange++;
   }
   return { nearest, inRange };
 }
@@ -125,6 +127,8 @@ export function ConsoleUnitInfo() {
   const LABELS = lang === "en" ? CORE_ATTRIBUTE_LABELS_EN : CORE_ATTRIBUTE_LABELS;
   const hpFrac = unit.core.hpMax > 0 ? unit.hpCurrent / unit.core.hpMax : 0;
   const destroyed = unit.hpCurrent <= 0;
+  // 誘餌（U4 / R4）：未識破的敵方看到的是冒充的種類
+  const shownKind = !isOwn && pov ? apparentKind(unit, pov) : unit.kind;
 
   return (
     <div style={{ position: "relative", height: "100%", display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
@@ -135,7 +139,7 @@ export function ConsoleUnitInfo() {
         <span style={{ fontSize: 14, color: muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
           {unit.displayName}
           {" · "}{side ? sideName(side, lang === "en") : unit.sideId}
-          {" · "}{lang === "en" ? UNIT_KIND_DISPLAY_EN[unit.kind] : cat.displayName}
+          {" · "}{lang === "en" ? UNIT_KIND_DISPLAY_EN[shownKind] : UNIT_CATALOG[shownKind].displayName}
         </span>
         <span style={{ flex: 1 }} />
         {isOwn && (
@@ -152,7 +156,7 @@ export function ConsoleUnitInfo() {
             {unit.core.speedKnots > 0 && <button className="wg-btn" data-testid="unit-schedule-btn" title={lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵"}
               style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4 }}
               onClick={() => unitMenuStore.openDialog("schedule", unit.id)}>
-              <CalendarClock size={14} />{unit.schedule?.length ? ` ${unit.schedule.length}` : ""}
+              <CalendarClock size={14} />{(() => { const n = effectiveSchedule(unit, scenarioStore.getState().pendingCommands)?.length; return n ? ` ${n}` : ""; })()}
             </button>}
             <button className="wg-btn" data-testid="unit-rename-btn" title={lang === "en" ? "Rename" : "重新命名"} style={iconBtn(false)}
               onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
@@ -243,6 +247,7 @@ export function ConsoleUnitInfo() {
                     v={`${unit.extensions.commandRadiusKm.toFixed(0)} km (${(unit.extensions.commandRadiusKm / 1.852).toFixed(0)} nm)`} />
                 )}
                 {unit.activeSonar && <Chip k={lang === "en" ? "Active sonar" : "主動聲納"} v={lang === "en" ? "ON · exposed" : "ON·曝露"} color="#7dd3fc" />}
+                <SpecialChips unit={unit} />
                 <LogisticsChips unit={unit} />
                 <NextStopChip unit={unit} />
               </div>
@@ -426,7 +431,10 @@ function EnemyContact({ unitId }: { unitId: string }) {
       {q && state !== "hidden" && (
         <Chip k={en ? "Fix quality" : "定位品質"} v={(en ? CONTACT_QUALITY_LABEL_EN : CONTACT_QUALITY_LABEL)[q] ?? q} color={CONTACT_QUALITY_COLOR[q] ?? "#fca5a5"} />
       )}
-      {identified && (
+      {identified && !u.bdaBy?.[pov] && (
+        <Chip k={en ? "Est. damage" : "估計損傷"} v={en ? "no BDA asset" : "無戰損評估"} color={muted} />
+      )}
+      {identified && !!u.bdaBy?.[pov] && (
         <Chip k={en ? "Est. damage" : "估計損傷"} v={`${Math.round((1 - u.hpCurrent / Math.max(1, u.core.hpMax)) * 100)}%`}
           color={hpColor(u.hpCurrent / Math.max(1, u.core.hpMax))} />
       )}
@@ -438,12 +446,61 @@ function EnemyContact({ unitId }: { unitId: string }) {
           color={geo.inRange > 0 ? "#fca5a5" : muted} />
       )}
       <div style={{ color: muted, width: "100%" }}>
+        {identified && !u.bdaBy?.[pov] && (en
+          ? "Damage unknown — needs SOF, a drone or a recon USV watching the target (BDA). "
+          : "損傷未知 — 需特戰、無人機或偵察無人艇目視才能做戰損評估。")}
         {q === "bearing"
           ? (en ? "Bearing only, not localized — needs a cross-fix or TMA ranging before fire control" : "僅有方位、未定位 — 需交叉定位或 TMA 機動測距才能射控")
           : (en ? "Right-click this enemy = the selected own unit engages it" : "右鍵點此敵方＝選中的己方單位對其接戰")}
       </div>
     </div>
   );
+}
+
+/** 雷達 / 陣地轉換 / 潛伏 / 載運 / 水雷 狀態（R1 R3 S2 U5 U6） */
+function SpecialChips({ unit }: { unit: Unit }) {
+  const en = langStore.get() === "en";
+  const cat = UNIT_CATALOG[unit.kind];
+  const now = wargameClock.getSimTime();
+  const chips: React.ReactNode[] = [];
+  if (cat.radarEmitter) {
+    if (unit.relocate) {
+      const left = unit.relocate.phase === "setup" && unit.relocate.setupUntilSimSec != null ? Math.max(0, Math.round((unit.relocate.setupUntilSimSec - now) / 60)) : null;
+      chips.push(<Chip key="rl" k={en ? "Relocating" : "陣地轉換"} v={unit.relocate.phase === "moving" ? (en ? "moving · radar off" : "移動中 · 雷達關") : (en ? `setting up ${left ?? "?"} min` : `架設中 ${left ?? "?"} 分`)} color="#fbbf24" />);
+    } else {
+      chips.push(<Chip key="rd" k={en ? "Radar" : "雷達"} v={unit.radarOff ? (en ? "OFF · silent" : "關 · 靜默") : (en ? "ON · emitting" : "開 · 發射中")} color={unit.radarOff ? "#94a3b8" : "#86efac"} />);
+    }
+    const ex = exposurePct(unit);
+    if (ex > 0) chips.push(<Chip key="ex" k={en ? "ELINT exposure" : "電偵暴露"} v={`${ex}%`} color={ex >= 100 ? "#f87171" : ex >= 60 ? "#fbbf24" : "#e2e8f0"} />);
+  }
+  if (unit.kind === "sof") {
+    if (unit.hiding) chips.push(<Chip key="hd" k={en ? "Posture" : "姿態"} v={en ? "Hiding (≤1.5 km)" : "潛伏（≤1.5 km 才可見）"} color="#86efac" />);
+    if (unit.exposedUntilSimSec && unit.exposedUntilSimSec > now) {
+      chips.push(<Chip key="xp" k={en ? "Exposed" : "開火暴露"} v={`${Math.ceil((unit.exposedUntilSimSec - now) / 60)} ${en ? "min" : "分"}`} color="#f87171" />);
+    }
+    if (typeof unit.extensions.demoCharges === "number") chips.push(<Chip key="dc" k={en ? "Demo charges" : "爆破器材"} v={`${unit.extensions.demoCharges}`} />);
+  }
+  if (cat.carryCapacity) {
+    const c = unit.cargo ?? [];
+    chips.push(<Chip key="cg" k={en ? "Embarked" : "載運"} v={`${c.length}/${cat.carryCapacity}${c.length ? " · " + c.map((x) => x.callsign).join(", ") : ""}`} />);
+  }
+  if (typeof unit.extensions.minesLoaded === "number") {
+    const batch = cat.mineBatch && cat.mineBatch < unit.extensions.minesLoaded ? (en ? ` · ${cat.mineBatch} per lay` : ` · 每次 ${cat.mineBatch}`) : "";
+    chips.push(<Chip key="mn" k={en ? "Mines" : "水雷"} v={`${unit.extensions.minesLoaded}${batch}`} />);
+  }
+  if (cat.mcm) {
+    const st = scenarioStore.getState();
+    const sides = st.scenario.sides;
+    const known = (st.mines ?? []).filter((m) => m.count > 0 && m.revealedTo?.[unit.sideId] && m.sideId !== unit.sideId
+      && (sides.find((x) => x.id === unit.sideId)?.isHostileTo.includes(m.sideId) ?? false));
+    const inside = known.find((m) => haversineKm(m.position, [unit.position.lng, unit.position.lat]) <= m.radiusKm);
+    chips.push(<Chip key="mcm" k={en ? "Mine countermeasures" : "反水雷"}
+      v={inside
+        ? (en ? `sweeping · ${inside.count} left${unit.position.speedKnots > SWEEP_FAST_KNOTS ? " (slow down for 2×)" : ""}` : `掃雷中 · 剩 ${inside.count} 枚${unit.position.speedKnots > SWEEP_FAST_KNOTS ? "（減速可加倍）" : ""}`)
+        : (en ? `${known.length} enemy field(s) found` : `已偵知敵雷區 ${known.length} 片`)}
+      color={inside ? "#fbbf24" : "#e2e8f0"} />);
+  }
+  return <>{chips}</>;
 }
 
 function DepthRow({ unitId }: { unitId: string }) {
@@ -531,8 +588,9 @@ const chipBtn: React.CSSProperties = {
 };
 
 function NextStopChip({ unit }: { unit: Unit }) {
-  const next = unit.schedule?.find((s) => s.reachedSimSec === undefined);
-  if (!unit.schedule?.length) return null;
+  const sched = effectiveSchedule(unit, scenarioStore.getState().pendingCommands);
+  const next = sched?.find((s) => s.reachedSimSec === undefined);
+  if (!sched?.length) return null;
   const en = langStore.get() === "en";
   if (!next) return <Chip k={en ? "Schedule" : "行程"} v={en ? "✓ all reached" : "✓ 全部到達"} color="#86efac" />;
   return <Chip k={en ? "Next stop" : "下一站"} v={`#${next.seq}${next.name ? " " + next.name : ""} · ${formatSimClock(next.arriveSimSec)}`} color="#fdba74" />;

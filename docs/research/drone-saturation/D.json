@@ -1,0 +1,425 @@
+{
+ "exp": "D",
+ "runs": 80,
+ "generatedSec": 485,
+ "data": {
+  "x": "飛彈發射間隔（秒 / 枚）",
+  "xEn": "Missile launch interval (s)",
+  "series": [
+   {
+    "name": "雄二 ×6 + MOWA ×16",
+    "nameEn": "HF-2 ×6 + MOWA ×16",
+    "points": [
+     {
+      "x": 0,
+      "pKill": 0.75,
+      "ciLo": 0.645,
+      "ciHi": 0.832,
+      "mslHits": 1.675,
+      "mslLeaked": 2.725,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 1,
+      "pKill": 0.675,
+      "ciLo": 0.566,
+      "ciHi": 0.768,
+      "mslHits": 1.6,
+      "mslLeaked": 2.625,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 2,
+      "pKill": 0.413,
+      "ciLo": 0.311,
+      "ciHi": 0.522,
+      "mslHits": 1.2,
+      "mslLeaked": 2.038,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 3,
+      "pKill": 0.313,
+      "ciLo": 0.222,
+      "ciHi": 0.421,
+      "mslHits": 0.988,
+      "mslLeaked": 1.613,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 4,
+      "pKill": 0.213,
+      "ciLo": 0.137,
+      "ciHi": 0.314,
+      "mslHits": 0.763,
+      "mslLeaked": 1.388,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 6,
+      "pKill": 0.063,
+      "ciLo": 0.027,
+      "ciHi": 0.138,
+      "mslHits": 0.288,
+      "mslLeaked": 0.525,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 8,
+      "pKill": 0.025,
+      "ciLo": 0.007,
+      "ciHi": 0.087,
+      "mslHits": 0.163,
+      "mslLeaked": 0.3,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 10,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.138,
+      "mslLeaked": 0.3,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 15,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.1,
+      "mslLeaked": 0.2,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 20,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.063,
+      "mslLeaked": 0.138,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 30,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.075,
+      "mslLeaked": 0.15,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     }
+    ]
+   },
+   {
+    "name": "雄三 ×6 + MOWA ×16",
+    "nameEn": "HF-3 ×6 + MOWA ×16",
+    "points": [
+     {
+      "x": 0,
+      "pKill": 0.913,
+      "ciLo": 0.83,
+      "ciHi": 0.957,
+      "mslHits": 1.9,
+      "mslLeaked": 2.975,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 1,
+      "pKill": 0.725,
+      "ciLo": 0.619,
+      "ciHi": 0.811,
+      "mslHits": 1.7,
+      "mslLeaked": 2.95,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 2,
+      "pKill": 0.775,
+      "ciLo": 0.672,
+      "ciHi": 0.853,
+      "mslHits": 1.7,
+      "mslLeaked": 2.575,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 3,
+      "pKill": 0.45,
+      "ciLo": 0.346,
+      "ciHi": 0.559,
+      "mslHits": 1.275,
+      "mslLeaked": 2.063,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 4,
+      "pKill": 0.3,
+      "ciLo": 0.211,
+      "ciHi": 0.408,
+      "mslHits": 1.025,
+      "mslLeaked": 1.713,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 6,
+      "pKill": 0.25,
+      "ciLo": 0.168,
+      "ciHi": 0.355,
+      "mslHits": 0.8,
+      "mslLeaked": 1.263,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 8,
+      "pKill": 0.288,
+      "ciLo": 0.2,
+      "ciHi": 0.395,
+      "mslHits": 0.925,
+      "mslLeaked": 1.25,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 10,
+      "pKill": 0.25,
+      "ciLo": 0.168,
+      "ciHi": 0.355,
+      "mslHits": 0.938,
+      "mslLeaked": 1.413,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 15,
+      "pKill": 0.15,
+      "ciLo": 0.088,
+      "ciHi": 0.244,
+      "mslHits": 0.763,
+      "mslLeaked": 1.275,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 20,
+      "pKill": 0.213,
+      "ciLo": 0.137,
+      "ciHi": 0.314,
+      "mslHits": 0.825,
+      "mslLeaked": 1.188,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     },
+     {
+      "x": 30,
+      "pKill": 0.263,
+      "ciLo": 0.179,
+      "ciHi": 0.368,
+      "mslHits": 0.85,
+      "mslLeaked": 1.413,
+      "droneHits": 0,
+      "samUsed": 32,
+      "samAtMslEntry": 0,
+      "n": 80
+     }
+    ]
+   },
+   {
+    "name": "雄三 ×6（無無人機）",
+    "nameEn": "HF-3 ×6 (no drones)",
+    "points": [
+     {
+      "x": 0,
+      "pKill": 0.188,
+      "ciLo": 0.117,
+      "ciHi": 0.287,
+      "mslHits": 0.688,
+      "mslLeaked": 1.163,
+      "droneHits": 0,
+      "samUsed": 10,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 1,
+      "pKill": 0.088,
+      "ciLo": 0.043,
+      "ciHi": 0.17,
+      "mslHits": 0.463,
+      "mslLeaked": 0.725,
+      "droneHits": 0,
+      "samUsed": 10.65,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 2,
+      "pKill": 0.025,
+      "ciLo": 0.007,
+      "ciHi": 0.087,
+      "mslHits": 0.238,
+      "mslLeaked": 0.538,
+      "droneHits": 0,
+      "samUsed": 11,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 3,
+      "pKill": 0.025,
+      "ciLo": 0.007,
+      "ciHi": 0.087,
+      "mslHits": 0.15,
+      "mslLeaked": 0.325,
+      "droneHits": 0,
+      "samUsed": 11.95,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 4,
+      "pKill": 0.025,
+      "ciLo": 0.007,
+      "ciHi": 0.087,
+      "mslHits": 0.138,
+      "mslLeaked": 0.263,
+      "droneHits": 0,
+      "samUsed": 12.775,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 6,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.025,
+      "mslLeaked": 0.1,
+      "droneHits": 0,
+      "samUsed": 13.838,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 8,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.063,
+      "mslLeaked": 0.063,
+      "droneHits": 0,
+      "samUsed": 14.825,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 10,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0.013,
+      "mslLeaked": 0.013,
+      "droneHits": 0,
+      "samUsed": 15.65,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 15,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 16.35,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 20,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 16.238,
+      "samAtMslEntry": 32,
+      "n": 80
+     },
+     {
+      "x": 30,
+      "pKill": 0,
+      "ciLo": 0,
+      "ciHi": 0.046,
+      "mslHits": 0,
+      "mslLeaked": 0,
+      "droneHits": 0,
+      "samUsed": 16.5,
+      "samAtMslEntry": 32,
+      "n": 80
+     }
+    ]
+   }
+  ]
+ }
+}

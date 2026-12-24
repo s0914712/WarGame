@@ -53,7 +53,18 @@ export type UnitKind =
   | "mlrs"             // 多管火箭 / 戰術彈道飛彈車（HIMARS / 雷霆-2000 / PHL-16）
   | "frigate"          // 護衛艦 / 巡防艦（解放軍 054A 江凱 II）
   | "ammo_depot"       // AST 彈藥補給點：固定點，範圍內地面飛彈單位補飛彈（扣庫存 stockMissiles）
-  | "logistics_depot"; // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
+  | "logistics_depot" // FLST 後勤整補點：派補給車把糧食 / 輕彈藥 / 油料送到地面飛彈車與雷達車
+  | "sof"              // 特戰小組（海龍蛙兵 / 特指部 / 解放軍特戰旅）：低可視偵察 + 近距破襲 + 肩射防空
+  | "usv"              // 自殺無人艇（爆裝 USV）：低矮小目標，撞擊吃水線；只有近迫武器攔得到（surface_run）
+  | "usv_recon"        // 警戒無人艇：長航時前沿感測 / 電子偵察 / 載運 1 組特戰
+  | "usv_decoy"        // 誘餌無人艇：雷達反射器，在敵方雷達上像一艘軍艦（spoofKind）
+  | "usv_mine"         // 布雷無人艇：在登陸航道佈設水雷區（state.mines）
+  | "minelayer"        // 布雷艦（閩江級快速布雷艇 / 918 型）：載雷多、分批佈設大型雷區
+  | "minesweeper"      // 掃雷 / 獵雷艦（082II / 永靖級）：偵知並掃除雷區（catalog.mcm）
+  | "artillery"        // 自走砲 / 牽引砲（M109A7 / M109A2 / PLZ-05 / PCL-181）：155mm 管砲，近接火力支援
+  | "infantry"         // 步兵（機步營 / 合成營步兵連）：佔領守備、反裝甲、反登陸；只有 antiPersonnel 武器打得到
+  | "medical"          // 地面醫療單位（野戰醫院 / 救護站）：半徑內友軍地面單位緩慢回復 HP（sim/medical.ts）
+  | "radar_decoy";     // 誘餌雷達：假雷達訊號源，吸引反輻射飛彈（spoofKind = mobile_radar）
 export type Domain = "land" | "air" | "sea" | "subsurface";
 
 export interface UnitCatalogEntry {
@@ -90,6 +101,27 @@ export interface UnitCatalogEntry {
    * 可打全域），以保留舊行為。攔截能力由掛載中具 interceptProfiles 的武器提供。
    */
   defaultLoadout?: { weaponId: string; ammoMax: number; rangeKm?: number | "core" }[];
+  /**
+   * 主動雷達可開關（電子戰模型）：開機 = 用 detectionRangeKm 偵測，但會被敵方 ESM 在遠處測向；
+   * 關機（Unit.radarOff）= 只剩 radarOffDetectionKm 的光學 / 目視，且不再暴露。
+   */
+  radarEmitter?: boolean;
+  /** 雷達關機時剩下的感測距離（km，光學 / 目視）；省略 = 0（全盲） */
+  radarOffDetectionKm?: number;
+  /** ESM 訊號特徵距離（km）：敵方在 1.5 倍此距離內可測向；省略 = core.detectionRangeKm（誘餌用來冒充真雷達） */
+  emitterSignatureKm?: number;
+  /** 具電子偵察（ESM / RWR）：可被動測向敵方開機中的雷達 */
+  esm?: boolean;
+  /** 在敵方感測器上冒充成這個 kind，直到近距（SPOOF_REVEAL_KM）目視識破（誘餌） */
+  spoofKind?: UnitKind;
+  /** 可載運特戰小組數（潛艦 / 直升機 / 快艇 / 警戒無人艇 / 登陸艦） */
+  carryCapacity?: number;
+  /** 戰損評估感測器：看得到敵方目標的確切損傷（特戰 / 無人機 / 警戒無人艇） */
+  bdaSensor?: boolean;
+  /** 每次 lay_mines 佈設的水雷數（布雷艦分批佈設）；省略 = 一次佈完 */
+  mineBatch?: number;
+  /** 反水雷（掃雷 / 獵雷）：靠近可偵知敵方雷區、在雷區內逐枚掃除，自身觸雷機率大減（sim/mines.ts） */
+  mcm?: boolean;
 }
 
 export interface UnitConstraints {
@@ -137,7 +169,14 @@ export type ExtensionKey =
   | "truckCount"           // FLST 補給車數
   | "supplyRadiusKm"       // AST 裝填半徑 / FLST 派車服務半徑（km）
   | "resupplyThresholdPct" // FLST 派車門檻：任一項低於此百分比就派車（%）
-  | "provisionDays";       // 糧秣基本攜行天數（滿載可吃幾天；省略 = 地面 3 / 海上 30，空中不計）
+  | "provisionDays"        // 糧秣基本攜行天數（滿載可吃幾天；省略 = 地面 3 / 海上 30，空中不計）
+  | "foodPerDay"           // 每日糧秣消耗（人日份 / 日；省略 = 編制人數，每人每日 1 份）
+  | "fuelPerDay"           // 每日油料消耗（公升 / 日：駐止 / 發電機 / 怠速；移動另計 1 L/km；省略 = 依類型預設）
+  | "stockShells"          // AST 砲彈 / 輕兵器彈藥庫存（發）：榴砲、步兵輕兵器
+  | "deliveryRadiusKm"     // AST 彈藥車配送半徑（km；需 truckCount > 0）
+  // 特戰 / 無人艇
+  | "minesLoaded"          // 布雷無人艇剩餘水雷數
+  | "demoCharges";         // 特戰小組剩餘爆破器材（敵後道路阻絕次數）
 
 export type ExtensionAttributes = Partial<Record<ExtensionKey, number | string>>;
 
@@ -163,10 +202,28 @@ export interface WeaponSpec {
   interceptProfiles?: MissileProfile[];
   /** 射擊冷卻（sim sec） */
   cooldownSec?: number;
+  /**
+   * 防空射擊紀律（shoot-shoot-look）：同一個來襲目標，本陣營此類攔截彈同時在途最多幾枚。
+   * 省略 = 不限（近迫砲持續射擊同一目標）。艦載 / 岸置 SAM = 2：兩發齊射 → 看結果 → 未擊落再補射，
+   * 不會把整個彈艙倒在最近的一個目標上。
+   */
+  salvoPerThreat?: number;
   /** 命中傷害（target.hpMax 比例）；省略 = 0.6 */
   damageFrac?: number;
   /** 一次性攻擊（自殺無人機）：發射即載台本身撲向目標 — 載台從戰場移除、飛行速度 = 載台最大速度 */
   oneWay?: boolean;
+  /**
+   * 可有效攻擊特戰小組（kind "sof"）等小型徒步目標。未設 → 不打 sof
+   * （雄風 / 巡弋 / 彈道飛彈不會浪費在幾個人的小組上；火箭、火砲、自殺無人機、近距破襲可以）。
+   */
+  antiPersonnel?: boolean;
+  /** 只能打這個高度（公尺）以下的空中目標（肩射防空 ~3800 m）；省略 = 不限 */
+  maxTargetAltM?: number;
+  /**
+   * 反輻射飛彈：只鎖定「開機中」的雷達（含誘餌雷達 / 誘餌無人艇）；只得方位的接觸也能發射；
+   * 飛行中目標關機 → 命中率 × 0.3（見 combat.ts）。
+   */
+  antiRadiation?: boolean;
   /** 接近目標時直接引爆的半徑（km）；省略 = 不啟用接近引爆 */
   proximityRadiusKm?: number;
   /** 接近引爆時直接扣除的目標 HP；省略 = 不啟用固定傷害 */
@@ -322,6 +379,26 @@ export interface Unit {
    * 各站座標同時是 waypoints 中的錨點；站點從航線消失 = 已到達（記 reachedSimSec）。見 sim/schedule.ts。
    */
   schedule?: ScheduleStop[];
+  // ── 電子戰（R1 / R3）──
+  /** 雷達關機（catalog.radarEmitter 才有意義）；省略 = 開機 */
+  radarOff?: boolean;
+  /** 連續開機累計秒數（暴露值）；≥ EXPOSURE_FIX_SEC 時單一 ESM 也能定位。關機時緩慢回落 */
+  emitSec?: number;
+  /** 陣地轉換中：moving = 前往新陣地（雷達強制關機）→ setup = 架設中，到 setupUntilSimSec 後自動開機 */
+  relocate?: { phase: "moving" | "setup"; setupUntilSimSec?: number };
+  // ── 欺敵（R4 / U4）──
+  /** 冒充單位已被該方近距識破（catalog.spoofKind 才有意義） */
+  revealedTo?: Partial<Record<SideId, boolean>>;
+  // ── 特戰（S2 / S4）──
+  /** 特戰開火後暴露到此 sim sec（被發現距離上限放寬） */
+  exposedUntilSimSec?: number;
+  /** 特戰潛伏：原地不動、更難發現、不開火 */
+  hiding?: boolean;
+  /** 艙內載運的單位（特戰小組；不在 units 裡，不參與偵測 / 戰鬥；載具被毀一併損失） */
+  cargo?: Unit[];
+  // ── 戰損評估（S5）──
+  /** 該方目前有戰損評估感測器（特戰 / 無人機 / 警戒無人艇）看著此單位 → 看得到確切損傷 */
+  bdaBy?: Partial<Record<SideId, boolean>>;
 }
 
 export interface ScheduleStop {
@@ -358,8 +435,11 @@ export interface SupplyConvoy {
   path?: LngLat[];
   headingDeg: number;
   speedKnots: number;
-  /** 載貨（出發時已從 FLST 庫存扣除；目標毀損 → 原車載回、回庫） */
-  cargo: { food: number; lightAmmo: number; fuel: number };
+  /**
+   * 載貨（出發時已從後勤點庫存扣除；目標毀損 → 原車載回、回庫）。
+   * ammo = AST 彈藥車載的彈（依庫存欄：雄二 / 雄三 / 其他飛彈 / 砲彈）。
+   */
+  cargo: { food: number; lightAmmo: number; fuel: number; ammo?: Partial<Record<"stockHf2" | "stockHf3" | "stockMissiles" | "stockShells", number>> };
   /** 卸載完成的 sim sec（phase = unloading 時有效） */
   unloadDoneSimSec?: number;
   dispatchedSimSec: number;
@@ -388,7 +468,19 @@ export type Command =
   | {
       id: CommandId; unitId: UnitId; simAtSec: number; kind: "deploy_sonobuoys";
       cornerA: LngLat; cornerB: LngLat; count: number; mdrKm?: number; lifetimeSec?: number;
-    };
+    }
+  /** 雷達開機 / 關機（R1） */
+  | { id: CommandId; unitId: UnitId; simAtSec: number; kind: "set_radar"; on: boolean }
+  /** 陣地轉換（R3）：雷達關機 → 沿 waypoints 到新陣地 → 架設 deploymentTimeSec → 自動開機、暴露值歸零 */
+  | { id: CommandId; unitId: UnitId; simAtSec: number; kind: "relocate"; waypoints: LngLat[] }
+  /** 特戰潛伏（S2） */
+  | { id: CommandId; unitId: UnitId; simAtSec: number; kind: "set_hide"; on: boolean }
+  /** 布雷（U5）：在目前位置佈設剩餘水雷 */
+  | { id: CommandId; unitId: UnitId; simAtSec: number; kind: "lay_mines" }
+  /** 登載（S4 / U6）：unitId（特戰）登上 3 km 內的載具 carrierId */
+  | { id: CommandId; unitId: UnitId; simAtSec: number; kind: "embark"; carrierId: UnitId }
+  /** 下卸（S4 / U6）：unitId（載具）把艙內單位放到 5 km 內最近的陸地 */
+  | { id: CommandId; unitId: UnitId; simAtSec: number; kind: "disembark" };
 
 // ── events ───────────────────────────────────────────────
 export type EngagementEventKind =
@@ -443,6 +535,12 @@ export interface Side {
   /** 陣營預設 ROE；省略 → "weapons_free"。可被 unit.roe 覆寫 */
   roe?: RoeMode;
   /**
+   * 防空威脅評估（攔截武器先打哪個來襲目標）：
+   *   "nearest"（省略）= 離防空單位最近者優先；
+   *   "time_to_go" = 預估最快抵達目標者優先（距離 ÷ 速度）—— 較先進的作戰系統，慢速無人機較難吸走火力。
+   */
+  adThreatEval?: "nearest" | "time_to_go";
+  /**
    * 攻擊優序（每類目標 0–5 分 + 優序 / 距離權衡）。省略 → 自動交戰打最近目標（原行為）。
    * 見 sim/targetPriority.ts。
    */
@@ -462,9 +560,33 @@ export type VictoryCondition =
    * requireKinds 設了 → 只有這些 kind 的單位算數（如運補需 supply_ship 抵達卸載，
    * 避免岸砲/護航艦本來就在區內就誤判控制）。
    */
-  | { kind: "hold_area"; centerLngLat: LngLat; radiusKm: number; sideId: SideId; forSec: number; requireKinds?: UnitKind[]; label?: string; labelEn?: string }
-  /** 時限到時：誰存活單位多、誰勝（中性條件，每場景建議加一條當 fallback） */
-  | { kind: "time_limit"; label?: string; labelEn?: string };
+  | { kind: "hold_area"; centerLngLat: LngLat; radiusKm: number; sideId: SideId; forSec: number; requireKinds?: UnitKind[];
+      /** 區內同時至少幾個合格單位（省略 = 1）；如運補需 2 艘運補艦同時卸載 */
+      minUnits?: number; label?: string; labelEn?: string }
+  /**
+   * sideId 方勝：targetSideId 的開局兵力（場景初始單位表）損失 ≥ minLossPct %。
+   * kinds 設了 → 只算這些 kind；measure "count" = 依單位數，省略 / "hp" = 依 HP 加權。
+   */
+  | { kind: "attrition"; sideId: SideId; targetSideId: SideId; minLossPct: number; kinds?: UnitKind[]; measure?: "hp" | "count"; label?: string; labelEn?: string }
+  /**
+   * sideId 方勝：conditions 全部同時成立（不可巢狀 all_of）。子條件語意：
+   * preserve_unit = 目前存活、destroy_unit / eliminate_side / attrition = 已達成、
+   * hold_area = 已連續控制滿 forSec、time_limit = 時限已到（用來把勝利限定在時限結算）。
+   */
+  | { kind: "all_of"; sideId: SideId; conditions: VictoryCondition[]; label?: string; labelEn?: string }
+  /**
+   * 時限到時：比「戰力保存率」（剩餘 HP ÷ 開局 HP，同一陣線的友軍合計）。
+   * 勝方須領先 ≥ minLeadPct 個百分點（預設 25）且敵方損失 ≥ minEnemyLossPct %（預設 60），否則平手。
+   * 中性條件，每場景建議加一條當 fallback。見 sim/strength.ts。
+   */
+  | { kind: "time_limit"; minLeadPct?: number; minEnemyLossPct?: number; label?: string; labelEn?: string };
+
+/** 開局兵力表一筆（戰力保存率的分母） */
+export interface RosterEntry {
+  sideId: SideId;
+  kind: UnitKind;
+  hpMax: number;
+}
 
 export interface Scenario {
   id: string;
@@ -505,6 +627,14 @@ export interface Scenario {
    * 有設時：層深取 acousticEnv.layerDepthM（由 BT 導出）、環境噪音由海況、淺水底反射 + CZ 深水閘門。
    */
   acousticEnv?: AcousticEnvironment;
+  /**
+   * 電子戰模型（R1 / R5）。省略 = 啟用：開機雷達會被敵方 ESM 測向 / 交會定位、長時間開機可被單站定位，
+   * 開火命中率依射控品質打折（只有 ESM / 聲學定位 ×0.7、記憶接觸 ×0.8）。
+   * 設 false = 關閉（舊行為：不測向、射控不打折）。
+   */
+  ewModel?: boolean;
+  /** 預置海上雷區（Plan Mode「海上雷區」地形 / 場景作者佈設）；開局複製到 state.mines */
+  mines?: MineField[];
 }
 
 /**
@@ -533,7 +663,9 @@ export interface AcousticEnvironment {
  *   - ballistic：彈道，只有長程 SAM（愛國者）攔得到
  *   - pop_up   ：末端拉高俯衝
  */
-export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up";
+/** direct = 地面近距直射 / 爆破（特戰破襲）：不是飛彈剖面，任何防空武器都攔不到 */
+/** surface_run = 自殺無人艇貼水面衝刺：只有近迫武器（CIWS）在 2 km 內攔得到 */
+export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct" | "surface_run";
 /** 飛彈角色：attack = 攻擊彈打單位；interceptor = 攔截彈打來襲飛彈 */
 export type MissileRole = "attack" | "interceptor";
 
@@ -623,6 +755,23 @@ export interface Sonobuoy {
   lifetimeSec: number;
 }
 
+// ── 水雷區（U5，布雷無人艇佈設）────────────────────────────
+export interface MineField {
+  id: string;
+  sideId: SideId;
+  position: LngLat;
+  radiusKm: number;
+  /** 剩餘水雷數（每次觸雷 / 掃除 −1，歸零移除） */
+  count: number;
+  laidAtSimSec: number;
+  /** 已被哪些敵方陣營偵知（掃雷艦接近 / 己艦觸雷）→ 該方地圖畫出、回合狀態檔保留 */
+  revealedTo?: Partial<Record<SideId, boolean>>;
+  /** 雷區名稱（Plan Mode 地形雷區） */
+  label?: string;
+  /** 場景預置（Plan Mode「海上雷區」地形）而非開戰後由單位佈設 */
+  preset?: boolean;
+}
+
 // ── simulation state ─────────────────────────────────────
 export interface SimulationState {
   scenario: Scenario;
@@ -656,10 +805,17 @@ export interface SimulationState {
    * 不在區域內 → null。達到 forSec 即勝。
    */
   holdProgress: Record<number, number | null>;
+  /**
+   * 開局兵力表（time_limit / attrition 的分母）：loadScenario 由場景單位建立，
+   * Plan Mode 增刪單位同步更新。省略（舊存檔）→ 用 scenario.units。見 sim/strength.ts。
+   */
+  roster?: Record<UnitId, RosterEntry>;
   /** FLST 補給車（後勤視覺化）；省略 = 無 */
   convoys?: SupplyConvoy[];
+  /** 水雷區（U5）；省略 = 無 */
+  mines?: MineField[];
   /**
-   * 隨機種子鹽（蒙地卡羅研究用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
+   * 隨機種子鹽（蒙地卡羅用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
    */
   rngSeed?: number;
   outcome: { winner: SideId | null; reason: string; reasonEn?: string; conditionLabel?: string; conditionLabelEn?: string } | null;

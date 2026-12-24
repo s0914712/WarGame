@@ -8,7 +8,7 @@
  *
  * 時間格式：場景起算 sim 秒，顯示為 T+HH:MM（formatSimClock / parseSimClock）。
  */
-import type { LngLat, ScheduleStop, Unit } from "../types";
+import type { Command, LngLat, ScheduleStop, Unit, UnitId } from "../types";
 import { haversineKm, knotsToKmPerSec } from "./geo";
 
 const EPS_DEG = 1e-7;
@@ -21,6 +21,39 @@ const same = (a: LngLat, s: ScheduleStop) => Math.abs(a[0] - s.lng) < EPS_DEG &&
 export function stopIndexIn(waypoints: readonly LngLat[], s: ScheduleStop): number {
   for (let i = 0; i < waypoints.length; i++) if (same(waypoints[i]!, s)) return i;
   return -1;
+}
+
+/**
+ * 已下令、引擎還沒執行的行程（時鐘暫停 / 回合制規劃階段時，指令留在 pendingCommands）。
+ * 依執行順序疊加該單位的 set_waypoints（與 commands.ts 相同語意）；沒有待執行的行程變更 → 原 unit.schedule。
+ * UI（行程表對話框、行程 CSV、屬性、總表、地圖站點）用這個讀，才看得到剛排好的行程。
+ */
+export function effectiveSchedule(unit: Unit, pending: readonly Command[]): ScheduleStop[] | undefined {
+  let sched = unit.schedule;
+  const mine = pending
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.unitId === unit.id && c.kind === "set_waypoints")
+    .sort((a, b) => a.c.simAtSec - b.c.simAtSec || a.i - b.i);
+  for (const { c } of mine) {
+    if (c.kind !== "set_waypoints") continue;
+    sched = c.schedule === undefined ? keepSchedule(sched, c.waypoints) : (c.schedule ?? undefined);
+  }
+  return sched && sched.length > 0 ? sched : undefined;
+}
+
+/** 單位換上 effectiveSchedule（無變更回傳原物件） */
+export function withPendingSchedule(unit: Unit, pending: readonly Command[]): Unit {
+  const sched = effectiveSchedule(unit, pending);
+  return sched === unit.schedule ? unit : { ...unit, schedule: sched };
+}
+
+/** 整張 units 表套用 withPendingSchedule（只複製有待執行行程的單位） */
+export function unitsWithPendingSchedules(units: Readonly<Record<UnitId, Unit>>, pending: readonly Command[]): Record<UnitId, Unit> {
+  const ids = new Set(pending.filter((c) => c.kind === "set_waypoints").map((c) => c.unitId));
+  if (ids.size === 0) return units as Record<UnitId, Unit>;
+  const out: Record<UnitId, Unit> = { ...units };
+  for (const id of ids) { const u = units[id]; if (u) out[id] = withPendingSchedule(u, pending); }
+  return out;
 }
 
 /** set_waypoints 未帶 schedule 時：未到站點都還在新航線上才保留（自動改道），否則清除（玩家改派任務） */

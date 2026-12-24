@@ -9,7 +9,7 @@ import type { ExtensionKey, Unit } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { useLang } from "../../wargame/i18n/lang";
 import {
-  basicLoad, depotParams, isAstServed, isFlstServed, sustainOf,
+  AMMO_TRUCK_MISSILES, AMMO_TRUCK_SHELLS, basicLoad, depotParams, isAstServed, isFlstServed, sustainOf,
 } from "../../wargame/sim/depotLogistics";
 import { haversineKm } from "../../wargame/sim/geo";
 import { convoyStatusText } from "../../map/wargameConvoyLayer";
@@ -62,12 +62,34 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
         <Slider unit={unit} locked={locked} color={color} def={{ key: "stockHf2", label: "雄風二型庫存", labelEn: "HF-2 stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockHf2 }} />
         <Slider unit={unit} locked={locked} color={color} def={{ key: "stockHf3", label: "雄風三型庫存", labelEn: "HF-3 stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockHf3 }} />
         <Slider unit={unit} locked={locked} color={color} def={{ key: "stockMissiles", label: "其他飛彈庫存（火箭 / 防空等）", labelEn: "Other missile stock", min: 0, max: 500, step: 1, unit: en ? "rds" : "枚", value: p.stockMissiles }} />
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "stockShells", label: "砲彈 / 輕兵器彈藥庫存", labelEn: "Shell / small-arms stock", min: 0, max: 20000, step: 50, unit: en ? "rds" : "發", value: p.stockShells }} />
         <Slider unit={unit} locked={locked} color={color} def={{ key: "supplyRadiusKm", label: "裝填半徑", labelEn: "Reload radius", min: 1, max: 20, step: 1, unit: "km", value: p.radiusKm }} />
-        <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.5 }}>
+        <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.5, marginBottom: 8 }}>
           {en
-            ? "Friendly missile launchers / rocket artillery / SAMs inside the radius reload automatically (1 round / 20 s each)."
-            : "半徑內的己方飛彈車 / 火箭車 / 防空飛彈車自動裝填（每輛每 20 秒 1 枚），依彈種從對應庫存扣除（雄二 / 雄三 / 其他）。"}
+            ? "Friendly missile launchers / rocket artillery / SAMs / artillery / infantry inside the radius reload automatically (1 missile / 20 s; shells 20× faster)."
+            : "半徑內的己方飛彈車 / 火箭車 / 防空飛彈車 / 自走砲 / 步兵自動裝填（飛彈每 20 秒 1 枚、砲彈快 20 倍），依彈種從對應庫存扣除（雄二 / 雄三 / 砲彈 / 其他）。"}
         </div>
+        <Slider unit={unit} locked={locked} color={color} def={{ key: "truckCount", label: "彈藥車（0 = 單位自行回來裝填）", labelEn: "Ammo trucks (0 = units come to reload)", min: 0, max: 12, step: 1, unit: en ? "" : "輛", value: p.truckCount }} />
+        {p.truckCount > 0 && (
+          <>
+            <Slider unit={unit} locked={locked} color={color} def={{ key: "deliveryRadiusKm", label: "配送半徑", labelEn: "Delivery radius", min: 5, max: 200, step: 5, unit: "km", value: p.deliveryRadiusKm }} />
+            <Slider unit={unit} locked={locked} color={color} def={{ key: "resupplyThresholdPct", label: "派車門檻（彈量低於）", labelEn: "Dispatch when ammo below", min: 10, max: 100, step: 5, unit: "%", value: p.thresholdPct }} />
+            <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.5, marginBottom: 6 }}>
+              {en
+                ? `Units in the delivery radius but outside the reload radius get an ammo truck when below the threshold (≤ ${AMMO_TRUCK_MISSILES} missiles or ${AMMO_TRUCK_SHELLS} shells per trip).`
+                : `配送半徑內、裝填半徑外、彈量低於門檻的單位 → 派彈藥車送彈（每趟最多 ${AMMO_TRUCK_MISSILES} 枚飛彈或 ${AMMO_TRUCK_SHELLS} 發砲彈）。`}
+            </div>
+            {(state.convoys ?? []).filter((c) => c.depotId === unit.id).sort((a, b) => a.truckNo - b.truckNo).map((c) => {
+              const t = convoyStatusText(state, c, en);
+              return (
+                <div key={c.id} style={row} data-testid="ast-truck">
+                  <div style={{ color: c.phase === "unloading" ? "#fde68a" : c.phase === "return" ? "#94a3b8" : "#e2e8f0" }}>{t.title}</div>
+                  <div style={{ color: "#94a3b8" }}>{t.cargo}</div>
+                </div>
+              );
+            })}
+          </>
+        )}
         {loading.length > 0 && (
           <div style={{ marginTop: 8 }}>
             {loading.map((u) => (
@@ -95,8 +117,8 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
         <Slider unit={unit} locked={locked} color={color} def={{ key: "supplyRadiusKm", label: "服務半徑", labelEn: "Service radius", min: 5, max: 200, step: 5, unit: "km", value: p.radiusKm }} />
         <Slider unit={unit} locked={locked} color={color} def={{ key: "resupplyThresholdPct", label: "派車門檻（任一項低於）", labelEn: "Dispatch when any item below", min: 10, max: 100, step: 5, unit: "%", value: p.thresholdPct }} />
         <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.5, marginBottom: 8 }}>
-          {L("服務半徑內的己方地面飛彈車 / 雷達車，糧食、輕彈藥或油料任一項低於門檻 → 派補給車送貨、卸載後回點。",
-             "Friendly missile launchers / radar vehicles in range with food, light ammo or fuel below the threshold get a supply truck; it unloads and returns.")}
+          {L("服務半徑內的己方地面飛彈車 / 雷達車 / 自走砲 / 步兵 / 醫療站，糧食、輕彈藥或油料任一項低於門檻 → 派補給車送貨、卸載後回點。",
+             "Friendly missile launchers / radars / artillery / infantry / medical units in range with food, light ammo or fuel below the threshold get a supply truck; it unloads and returns.")}
         </div>
         <div style={{ fontSize: 15, color: "#cbd5e1", marginBottom: 6 }}>
           {L(`補給車動態（出勤 ${trucks.length}/${p.truckCount}）`, `Trucks out: ${trucks.length}/${p.truckCount}`)}
@@ -141,12 +163,15 @@ export function LogisticsSection({ unit, locked, color }: { unit: Unit; locked: 
 /** 控制台重繪簽章：庫存 / 存量 / 相關補給車狀態有變才重繪 */
 export function logisticsSig(u: Unit): string {
   const st = scenarioStore.getState();
-  if (u.kind === "ammo_depot") { const p = depotParams(u); return `a${Math.floor(p.stockHf2)}|${Math.floor(p.stockHf3)}|${Math.floor(p.stockMissiles)}`; }
   const rel = (st.convoys ?? []).filter((c) => c.depotId === u.id || c.targetId === u.id)
     .map((c) => `${c.truckNo}${c.phase}${c.position[0].toFixed(3)},${c.position[1].toFixed(3)}${Math.floor(((c.unloadDoneSimSec ?? 0) - st.simTimeSec) / 5)}`).join(";");
-  if (u.kind === "logistics_depot") {
+  if (u.kind === "ammo_depot" || u.kind === "logistics_depot") {
+    // 參數 slider（半徑 / 車數 / 門檻 / 配送半徑）也要進簽章，否則拖了 slider 控制台不重繪
     const p = depotParams(u);
-    return `f${Math.round(p.stockFood)}|${Math.round(p.stockLightAmmo)}|${Math.round(p.stockFuel)}|${rel}`;
+    const params = `${p.radiusKm}|${p.truckCount}|${p.thresholdPct}|${p.deliveryRadiusKm}`;
+    return u.kind === "ammo_depot"
+      ? `a${Math.floor(p.stockHf2)}|${Math.floor(p.stockHf3)}|${Math.floor(p.stockMissiles)}|${Math.floor(p.stockShells)}|${params}|${rel}`
+      : `f${Math.round(p.stockFood)}|${Math.round(p.stockLightAmmo)}|${Math.round(p.stockFuel)}|${params}|${rel}`;
   }
   if (isFlstServed(u)) {
     const s = sustainOf(u);
@@ -175,6 +200,8 @@ export function LogisticsChips({ unit }: { unit: Unit }) {
         <Chip k={en ? "HF-2" : "雄二庫存"} v={`${Math.floor(p.stockHf2)}`} color={c(p.stockHf2)} />
         <Chip k={en ? "HF-3" : "雄三庫存"} v={`${Math.floor(p.stockHf3)}`} color={c(p.stockHf3)} />
         {p.stockMissiles > 0 && <Chip k={en ? "Other msl" : "其他飛彈"} v={`${Math.floor(p.stockMissiles)}`} color="#fbbf24" />}
+        {p.stockShells > 0 && <Chip k={en ? "Shells" : "砲彈"} v={`${Math.floor(p.stockShells)}`} color="#fbbf24" />}
+        {p.truckCount > 0 && <Chip k={en ? "Ammo trucks out" : "彈藥車出勤"} v={`${(state.convoys ?? []).filter((c) => c.depotId === unit.id).length}/${p.truckCount}`} color="#fde68a" />}
       </>
     );
   }

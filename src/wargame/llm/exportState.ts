@@ -3,6 +3,8 @@
  *
  * 純讀 — 沒副作用。LLM 拿到後可分析戰場做決策。
  */
+import { mineFieldVisibleTo } from "../sim/mines";
+import { apparentKind } from "../sim/deception";
 import { describeProfile } from "../sim/targetPriority";
 import { scenarioStore } from "../scenarioStore";
 import { wargameClock, formatTPlus } from "../clock";
@@ -47,7 +49,8 @@ export function buildStateExport(povOverride?: import("../types").SideId): LlmSt
     return {
       id: u.id,
       side: u.sideId,
-      kind: u.kind,
+      // 誘餌未識破 → 敵方看到冒充種類
+      kind: hostileToPov.includes(u.sideId) ? apparentKind(u, povSide) : u.kind,
       domain: cat.domain,
       callsign: u.callsign,
       name: u.displayName,
@@ -85,6 +88,11 @@ export function buildStateExport(povOverride?: import("../types").SideId): LlmSt
     .filter((b) => b.sideId === povSide)
     .map((b) => ({ lng: round6(b.position[0]), lat: round6(b.position[1]), mdrKm: b.mdrKm, side: b.sideId }));
 
+  // 看得到的海上雷區（己方 / 友軍 + 已偵知的敵方）
+  const minefields = (state.mines ?? [])
+    .filter((m) => m.count > 0 && mineFieldVisibleTo(m, povSide, state.scenario.sides))
+    .map((m) => ({ lng: round6(m.position[0]), lat: round6(m.position[1]), radiusKm: m.radiusKm, mines: m.count, side: m.sideId, enemy: hostileToPov.includes(m.sideId) }));
+
   return {
     version: STATE_VERSION,
     scenario: {
@@ -107,6 +115,7 @@ export function buildStateExport(povOverride?: import("../types").SideId): LlmSt
     })),
     units,
     ...(ownBuoys.length > 0 ? { sonobuoys: ownBuoys } : {}),
+    ...(minefields.length > 0 ? { minefields } : {}),
   };
 }
 
