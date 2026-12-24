@@ -743,6 +743,41 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     },
   },
 
+  // 自殺無人艇：接近敵方單位 50 m 內時引爆，固定扣除目標 30 HP。
+  suicide_usv: {
+    kind: "suicide_usv",
+    displayName: "自殺無人艇",
+    domain: "sea",
+    defaultAltitudeM: 0,
+    iconShape: "diamond",
+    defaultCore: {
+      rangeKm: 60,
+      speedKnots: 45,
+      movementRangeKm: 400,
+      detectionRangeKm: 50,
+      hpMax: 60,
+    },
+    uiRanges: {
+      rangeKm:          { min: 0,   max: 150,  step: 5,  unit: "km" },
+      speedKnots:       { min: 10,  max: 60,   step: 1,  unit: "kn" },
+      movementRangeKm:  { min: 50,  max: 1000, step: 25, unit: "km" },
+      detectionRangeKm: { min: 0,   max: 200,  step: 5,  unit: "km" },
+      hpMax:            { min: 1,   max: 300,  step: 10, unit: "點" },
+    },
+    constraints: {
+      forbidDomains: ["land", "subsurface"],
+      defaultPlanTimeLimitSec: 14400,
+      requireRoundTrip: false,
+    },
+    defaultAmmoMax: 1,
+    defaultLoadout: [{ weaponId: "owa_usv", ammoMax: 1, rangeKm: "core" }],
+    acoustics: {
+      sourceLevelDb: 145,
+      noisePerKnotDb: 1.2,
+      targetStrengthDb: 18,
+    },
+  },
+
   // 多管火箭 / 戰術彈道飛彈車：國軍 M142 HIMARS（29 輛）、雷霆-2000；解放軍 PHL-16 / PCH-191。
   // HIMARS 公開性能：GMLRS 導引火箭 ×6（~70 km）或 ATACMS ×1（~300 km）；道路 85 km/h、航程 480 km。
   // 只打陸上目標；無自有雷達，靠友軍目獲。
@@ -928,6 +963,7 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   uav_ruihuo: "Ruihuo UAV",
   sowa: "SOWA Loitering Munition",
   mowa: "MOWA Loitering Munition",
+  suicide_usv: "Suicide Unmanned Surface Vessel",
   landing_ship: "Landing Ship",
   aew: "AEW Aircraft",
   mpa: "Maritime Patrol Aircraft",

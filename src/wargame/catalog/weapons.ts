@@ -99,6 +99,12 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   owa_medium: {
     id: "owa_medium", name: "中型自殺無人機", nameEn: "Medium loitering munition", rangeKm: "core", pKill: 0.65,
     targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.3, oneWay: true,
+    proximityRadiusKm: 0.05, proximityDamageHp: 30,
+  },
+  owa_usv: {
+    id: "owa_usv", name: "自殺無人艇", nameEn: "Suicide unmanned surface vessel", rangeKm: "core", pKill: 0.7,
+    targetDomains: ["sea", "land"], profile: "sea_skim", damageFrac: 0.3, oneWay: true,
+    proximityRadiusKm: 0.05, proximityDamageHp: 30,
   },
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {

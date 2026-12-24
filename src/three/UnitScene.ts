@@ -233,6 +233,7 @@ function domainOf(kind: Unit["kind"]): Domain {
     case "uav_ruihuo": return "air";
     case "sowa": return "air";
     case "mowa": return "air";
+    case "suicide_usv": return "sea";
     case "landing_ship": return "sea";
     case "aew": return "air";
     case "mpa": return "air";
