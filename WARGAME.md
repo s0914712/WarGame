@@ -793,8 +793,11 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
 - **程式**：狀態 `src/wargame/maritime/maritimeLayerStore.ts`、圖層 `src/map/maritimeRefLayer.ts`（掛在方格線之上、兵棋圖層之下）、開關 `MaritimeLayerControls.tsx`。
 - **格線面板**：頂部列 ⬡ 鈕 = 「格線 / 六角格」面板（`HexToolbar.tsx` + `GridLayerToggles.tsx`）：六角格 · 勢力範圍 / 3′ 方格座標線 / 2′ 經緯網格線三個勾選，六角格開著時下面才有塗格工具。面板開關與六角格顯示脫鉤（`hexStore.isPanelOpen / setPanelOpen`）：✕ 只收面板，勾著的格線留在地圖上；什麼格線都沒開時按 ⬡ 會順便打開六角格（與舊版一按就有六角格相同）。
 
-- **六角格自訂圖層**（§8.14）：頂部列 ⬡ 面板內，「新增圖層」▾ 選預設集即建一層；圖層按順序疊加（上方圖層蓋下方）。
-  - **預設集**（`HEX_LAYER_PRESETS`，共 8 組）：地形 / 通行性 / 管制 / 威脅 / 偵蒐 / 損毀 / CBRN / 空白，各含 2–4 種狀態（顏色 + 縮寫，中英雙語）。
+
+### 8.23 六角格自訂圖層 + 格內狀態
+
+- **用法**：頂部列 ⬡ 面板內，「新增圖層」▾ 選預設集即建一層；圖層按順序疊加（上方圖層蓋下方）。
+  - **預設集**（`HEX_LAYER_PRESETS`，共 8 組）：地形 / 通行性 / 控制狀態 / 威脅等級 / 偵蒐狀態 / 設施損害 / 污染管制 / 自訂（空白），各帶 1–6 種狀態（顏色 + 縮寫，中英雙語）。
   - **狀態**：每層最多 30 種狀態；點筆刷直接在地圖上塗格；按 ✏ 進編輯模式可改色、改名稱、改縮寫、刪除；「新增狀態」以未使用顏色自動配色。
   - **樣式**：填色（fill）與描邊（outline）兩種，outline 層自動向格心縮進避免重疊；不透明度 0.05–0.9；「格內文字」顯示縮寫（zoom ≥ 7.4）。
   - **工具列**：塗格 / 橡皮擦 / 平移 / 查格（inspect）/ 清除整層（2 下確認）；查格 popup 列出勢力範圍 + 所有圖層狀態、DMS 座標、方格座標、面積 100 km²。
@@ -803,6 +806,6 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
     - JSON 匯出：格式 `wargame-hex-layers` v1，含勢力範圍與所有自訂圖層（`hex-layers-<scn>.json`）。
     - CSV 匯出：欄位 圖層, 狀態, 緯度, 經度, 六角格, 方格；勢力範圍以圖層名「勢力範圍」輸出。
     - CSV 範本：下載空白範本（含範例列）。
-    - 匯入：接受 .json（完整還原）/ .csv（依欄位對應；hex `(q,r)` / lat、lon / 方格座標 三種定位方式），自動建立不重名的圖層與狀態；匯入勢力範圍列自動分派給對應陣營。
+    - 匯入：接受 .json（附加到現有圖層，同名者改名為「地形 2」，不覆蓋；勢力範圍併入）/ .csv（依欄位對應；hex `(q,r)` / lat、lon / 方格座標 三種定位方式），自動建立不重名的圖層與狀態；匯入勢力範圍列自動分派給對應陣營。
   - **程式**：純函式 `src/wargame/hex/hexLayers.ts`、狀態 `src/wargame/hex/hexLayerStore.ts`（localStorage `wargame.hexLayers.v1.<scenarioId>`）、`hexStore.ts` 整合（activeLayer / isPainting / inspect）、圖層 `src/map/wargameHexLayer.ts`（新增 sources `wg-hex-custom-src` / `wg-hex-custom-label-src`，layers `wg-hex-custom-fill` / `wg-hex-custom-line` / `wg-hex-custom-label`）、UI `src/components/wargame/HexLayersSection.tsx`。
   - **行動版**：設定頁「六角格圖層 / 塗格…」鈕直接開面板並收起 dock。
