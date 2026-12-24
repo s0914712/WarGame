@@ -11,6 +11,7 @@ import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { CivilLayerControls } from "./CivilLayerControls";
 import { MaritimeLayerControls } from "./MaritimeLayerControls";
 import { GridLayerToggles } from "./GridLayerToggles";
+import { hexStore } from "../../wargame/hex/hexStore";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
@@ -30,10 +31,12 @@ interface Props {
   onOpenLlm: () => void;
   onOpenBriefing: () => void;
   onOpenCheat: () => void;
+  /** 收起底部 dock（開六角格圖層面板時讓出地圖） */
+  onCloseDock?: () => void;
 }
 
 export function WargameMobileSettings({
-  map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat,
+  map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat, onCloseDock,
 }: Props) {
   const en = useLang() === "en";
   const L = (zh: string, e: string) => (en ? e : zh);
@@ -52,6 +55,12 @@ export function WargameMobileSettings({
 
       <Section label={L("格線 / 六角格", "Grids / hex")}>
         <GridLayerToggles fontSize={14} />
+        <button type="button" className="wg-btn" data-testid="mobile-hex-panel"
+          onClick={() => { hexStore.setVisible(true); hexStore.setPanelOpen(true); onCloseDock?.(); }}
+          style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(167, 139, 250, 0.45)",
+            background: "rgba(167, 139, 250, 0.12)", color: "#ddd6fe", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+          {L("六角格圖層 / 塗格（勢力範圍、地形、通行性…）", "Hex layers / paint (zones, terrain, mobility …)")}
+        </button>
       </Section>
 
       <Section label={L("行程表 / 彈藥 / 火力", "Schedule / ammo / fire")}>
