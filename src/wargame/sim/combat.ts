@@ -358,6 +358,63 @@ export function runCombat(
     const stepKm = knotsToKmPerSec(m.speedKnots) * dtSec;
     const from: LngLat = [m.position.lng, m.position.lat];
     const distToTarget = haversineKm(from, m.targetPositionAtFire);
+    const spec = specOf(m.weaponId ?? "");
+    const proximityRadiusKm = spec?.proximityRadiusKm;
+    const proximityDamageHp = spec?.proximityDamageHp;
+
+    if (spec?.oneWay && proximityRadiusKm != null && proximityDamageHp != null &&
+        (distToTarget <= proximityRadiusKm || stepKm >= distToTarget - proximityRadiusKm)) {
+      const target = units[m.targetId];
+      if (target && target.hpCurrent > 0) {
+        const newHp = Math.max(0, target.hpCurrent - proximityDamageHp);
+        const damaged: Unit = { ...target, hpCurrent: newHp };
+        units = { ...units, [target.id]: damaged };
+        events.push({
+          id: `evt-${simSec}-${m.id}-proximity-hit`,
+          simAtSec: simSec,
+          kind: "hit",
+          attackerId: m.attackerId,
+          targetId: target.id,
+          position: m.targetPositionAtFire,
+          damage: proximityDamageHp,
+          message: `${target.callsign} 進入接近引爆半徑被擊中 −${proximityDamageHp} hp（剩 ${newHp}）`,
+          messageEn: `${target.callsign} entered proximity detonation radius −${proximityDamageHp} hp (${newHp} left)`,
+        });
+        if (newHp <= 0) {
+          events.push({
+            id: `evt-${simSec}-${target.id}-killed`,
+            simAtSec: simSec,
+            kind: "destroyed",
+            attackerId: m.attackerId,
+            targetId: target.id,
+            targetSideId: target.sideId,
+            position: [target.position.lng, target.position.lat],
+            message: `${target.callsign} 被擊毀`,
+            messageEn: `${target.callsign} destroyed`,
+            ...(target.weapons && target.weapons.length > 0 ? {
+              lostLoadout: {
+                callsign: target.callsign, kind: target.kind,
+                weapons: target.weapons.map((w) => ({ weaponId: w.weaponId, ammo: w.ammoCurrent, ammoMax: w.ammoMax, fired: w.fired ?? 0 })),
+              },
+            } : {}),
+          });
+          wreckages = [...wreckages, {
+            id: `wreck-${target.id}-${simSec}`,
+            position: [target.position.lng, target.position.lat],
+            sideId: target.sideId,
+            kind: target.kind,
+            callsign: target.callsign,
+            destroyedAtSimSec: simSec,
+            durationSec: WRECK_DURATION_SEC,
+          } as Wreck];
+          const { [target.id]: _removed, ...rest } = units;
+          void _removed;
+          units = rest;
+        }
+        explosions = [...explosions, mkExplosion(m, true, simSec)];
+      }
+      continue;
+    }
 
     if (distToTarget <= MISSILE_ARRIVE_THRESHOLD_KM || stepKm >= distToTarget) {
       // 抵達 → 解算
