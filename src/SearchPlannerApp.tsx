@@ -19,7 +19,7 @@ import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { searchStrings } from "./wargame/search/i18n";
 import { langStore, useLang } from "./wargame/i18n/lang";
-import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
+import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleKey } from "./map/offlineBasemap";
 import { mapPackStore } from "./map/mapPack";
 import { attachDetailRoads } from "./map/detailRoadsLayer";
 import { MapStyleSwitcher } from "./components/MapStyleSwitcher";
@@ -158,7 +158,7 @@ export default function SearchPlannerApp() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
+    const key = styleKey(styleId, packVersion);
     if (appliedStyleRef.current === key) return;
     appliedStyleRef.current = key;
     gridDetachRef.current?.();

@@ -20,6 +20,8 @@ export const WARGAME_MAP_STYLES: WargameMapStyle[] = [
   { id: "outdoors",  name: "地形圖", nameEn: "Outdoors", url: "mapbox://styles/mapbox/outdoors-v12",      isDark: false },
   { id: "streets",   name: "街道圖", nameEn: "Streets", url: "mapbox://styles/mapbox/streets-v12",       isDark: false },
   { id: "light",     name: "淺色", nameEn: "Light", url: "mapbox://styles/mapbox/light-v11",         isDark: false },
+  // OpenStreetMap 標準配色（淺藍海 / 米色陸地 / 綠林地 / 紅色公路）；style 物件由 resolveMapStyle() 產生
+  { id: "osm",       name: "OSM 標準地圖", nameEn: "OSM standard", url: "osm://standard",                        isDark: false },
   // 離線底圖：本地海岸線 GeoJSON，不需網路 / token。url 只是標記，實際 style 物件由
   // src/map/offlineBasemap.ts 的 resolveMapStyle() 產生（這裡保持純資料，供 headless 共用）
   { id: "offline",   name: "離線底圖（海岸線）", nameEn: "Offline basemap (coastline)", url: "offline://basemap",                     isDark: true },
@@ -28,6 +30,7 @@ export const WARGAME_MAP_STYLES: WargameMapStyle[] = [
   { id: "offline-sat",   name: "離線衛星圖", nameEn: "Offline satellite", url: "offline://satellite",                   isDark: true },
 ];
 
+export const OSM_STYLE_ID = "osm";
 export const OFFLINE_STYLE_ID = "offline";
 export const OFFLINE_ROADS_STYLE_ID = "offline-roads";
 export const OFFLINE_SAT_STYLE_ID = "offline-sat";

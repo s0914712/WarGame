@@ -82,7 +82,7 @@ import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
-import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
+import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleKey } from "./map/offlineBasemap";
 import { mapPackStore } from "./map/mapPack";
 import { preloadLandForRouting } from "./map/autoRoute";
 import { detectWebGL2, mapFailHelp } from "./map/mapSupport";
@@ -523,7 +523,7 @@ export default function WargameApp() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const key = styleNeedsPack(styleId) ? `${styleId}#${packVersion}` : styleId;
+    const key = styleKey(styleId, packVersion);
     if (appliedStyleRef.current === key) return;
     appliedStyleRef.current = key;
     for (const d of detachersRef.current) d();

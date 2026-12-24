@@ -27,6 +27,7 @@ import {
   OFFLINE_ROADS_STYLE_ID,
   OFFLINE_SAT_STYLE_ID,
   OFFLINE_STYLE_ID,
+  OSM_STYLE_ID,
   WARGAME_MAP_STYLES,
   getStyleById,
   type WargameMapStyle,
@@ -66,11 +67,11 @@ export function localMapOptions(): Partial<mapboxgl.MapOptions> {
 export const INITIAL_STYLE_ID = USE_LOCAL_BASEMAP ? OFFLINE_STYLE_ID : DEFAULT_STYLE_ID;
 
 const PACK_STYLE_IDS = new Set([OFFLINE_ROADS_STYLE_ID, OFFLINE_SAT_STYLE_ID]);
-const LOCAL_STYLE_IDS = new Set([OFFLINE_STYLE_ID, OFFLINE_ROADS_STYLE_ID, OFFLINE_SAT_STYLE_ID]);
+const LOCAL_STYLE_IDS = new Set([OSM_STYLE_ID, OFFLINE_STYLE_ID, OFFLINE_ROADS_STYLE_ID, OFFLINE_SAT_STYLE_ID]);
 
 /**
  * 底圖切換器可選的項目：
- *   - 沒 token：Mapbox 線上底圖全部無法使用，只留離線底圖
+ *   - 沒 token：Mapbox 線上底圖全部無法使用，只留離線底圖與 OSM（不需要 token）
  *   - 道路圖 / 衛星圖：需先載入地圖資料包（src/map/mapPack.ts）
  */
 export function availableMapStyles(): WargameMapStyle[] {
@@ -114,11 +115,23 @@ function graticule(): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
+type RoadTheme = "dark" | "sat" | "osm";
+
+/** 道路配色；osm = OpenStreetMap Carto 低縮放級別的紅 / 橘 / 黃 */
+const ROAD_COLORS: Record<RoadTheme, {
+  rail: string; casing: string; motorway: string; primary: string; other: string;
+  track: string; service: string; detail: string;
+}> = {
+  dark: { rail: "#a78bfa", casing: "#06101f", motorway: "#f59e0b", primary: "#facc15", other: "#94a3b8", track: "#b08a5a", service: "#475569", detail: "#64748b" },
+  sat: { rail: "#e2e8f0", casing: "rgba(0,0,0,0.55)", motorway: "#f59e0b", primary: "#facc15", other: "#f8fafc", track: "#fcd9a0", service: "#e2e8f0", detail: "#f8fafc" },
+  osm: { rail: "#8a8a8a", casing: "#ffffff", motorway: "#e66e89", primary: "#f6967a", other: "#f0b95c", track: "#ac8331", service: "#cfc9be", detail: "#b8b2a7" },
+};
+
 /** 主要道路 / 鐵路圖層（資料包的 roads GeoJSON，properties.k = OSM 道路等級） */
-function roadLayers(onSatellite: boolean): mapboxgl.LayerSpecification[] {
+function roadLayers(theme: RoadTheme): mapboxgl.LayerSpecification[] {
+  const c = ROAD_COLORS[theme];
   const k = ["get", "k"] as const;
   const isLink: mapboxgl.ExpressionSpecification = ["in", "_link", ["get", "k"]];
-  const casing = onSatellite ? "rgba(0,0,0,0.55)" : "#06101f";
   const widthBy = (base: number): mapboxgl.ExpressionSpecification =>
     ["interpolate", ["linear"], ["zoom"], 6, base * 0.35, 10, base, 14, base * 2.6];
   const roadWidth: mapboxgl.ExpressionSpecification = ["case", isLink, 0.6,
@@ -130,13 +143,13 @@ function roadLayers(onSatellite: boolean): mapboxgl.LayerSpecification[] {
     {
       id: "offline-rail", type: "line", source: "roads",
       filter: ["==", k, "rail"], minzoom: 7,
-      paint: { "line-color": onSatellite ? "#e2e8f0" : "#a78bfa", "line-opacity": 0.7, "line-width": widthBy(0.8), "line-dasharray": [3, 2] },
+      paint: { "line-color": c.rail, "line-opacity": 0.7, "line-width": widthBy(0.8), "line-dasharray": [3, 2] },
     },
     {
       id: "offline-road-casing", type: "line", source: "roads",
       filter: ["!=", k, "rail"], minzoom: 8,
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": casing, "line-width": scaledByZoom([[8, 1.4], [10, 2.4], [14, 5]]) },
+      paint: { "line-color": c.casing, "line-width": scaledByZoom([[8, 1.4], [10, 2.4], [14, 5]]) },
     },
     {
       id: "offline-road", type: "line", source: "roads",
@@ -147,10 +160,10 @@ function roadLayers(onSatellite: boolean): mapboxgl.LayerSpecification[] {
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         "line-color": ["match", k,
-          ["motorway", "motorway_link"], "#f59e0b",
-          ["trunk", "trunk_link", "primary", "primary_link"], "#facc15",
-          onSatellite ? "#f8fafc" : "#94a3b8"],
-        "line-opacity": onSatellite ? 0.85 : 0.9,
+          ["motorway", "motorway_link"], c.motorway,
+          ["trunk", "trunk_link", "primary", "primary_link"], c.primary,
+          c.other],
+        "line-opacity": theme === "sat" ? 0.85 : 0.9,
         "line-width": scaledByZoom([[5, 0.5], [10, 1.2], [14, 3]]),
       },
     },
@@ -158,7 +171,9 @@ function roadLayers(onSatellite: boolean): mapboxgl.LayerSpecification[] {
 }
 
 /** 細部道路（資料包按區塊讀，見 detailRoadsLayer.ts）：巷道 / 產業道路（≥ z12）、服務道路（≥ z14）、農路林道（虛線） */
-function detailRoadLayers(onSatellite: boolean): mapboxgl.LayerSpecification[] {
+function detailRoadLayers(theme: RoadTheme): mapboxgl.LayerSpecification[] {
+  const c = ROAD_COLORS[theme];
+  const onSatellite = theme === "sat";
   const k = ["get", "k"] as const;
   const w = (a: number, b: number, c: number): mapboxgl.ExpressionSpecification =>
     ["interpolate", ["linear"], ["zoom"], 12, a, 15, b, 18, c];
@@ -167,19 +182,19 @@ function detailRoadLayers(onSatellite: boolean): mapboxgl.LayerSpecification[] {
       id: "offline-detail-track", type: "line", source: DETAIL_ROADS_SOURCE, minzoom: DETAIL_ROADS_MINZOOM,
       filter: ["==", k, "track"],
       layout: { "line-join": "round" },
-      paint: { "line-color": onSatellite ? "#fcd9a0" : "#b08a5a", "line-opacity": 0.8, "line-width": w(0.5, 1.2, 2.4), "line-dasharray": [2, 1.5] },
+      paint: { "line-color": c.track, "line-opacity": 0.8, "line-width": w(0.5, 1.2, 2.4), "line-dasharray": [2, 1.5] },
     },
     {
       id: "offline-detail-service", type: "line", source: DETAIL_ROADS_SOURCE, minzoom: 14,
       filter: ["==", k, "service"],
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": onSatellite ? "#e2e8f0" : "#475569", "line-opacity": onSatellite ? 0.55 : 0.8, "line-width": w(0.4, 0.8, 2.5) },
+      paint: { "line-color": c.service, "line-opacity": onSatellite ? 0.55 : 0.8, "line-width": w(0.4, 0.8, 2.5) },
     },
     {
       id: "offline-detail-road", type: "line", source: DETAIL_ROADS_SOURCE, minzoom: DETAIL_ROADS_MINZOOM,
       filter: ["!", ["match", k, ["track", "service"], true, false]],
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": onSatellite ? "#f8fafc" : "#64748b", "line-opacity": onSatellite ? 0.7 : 0.9, "line-width": w(0.5, 1.4, 5) },
+      paint: { "line-color": c.detail, "line-opacity": onSatellite ? 0.7 : 0.9, "line-width": w(0.5, 1.4, 5) },
     },
   ];
 }
@@ -192,16 +207,32 @@ const gridLayer: mapboxgl.LayerSpecification = {
     "line-width": ["case", ["get", "major"], 1, 0.6],
   },
 };
-const landLayer: mapboxgl.LayerSpecification = {
+const landLayer = (color: string): mapboxgl.LayerSpecification => ({
   id: "offline-land", type: "fill", source: "basemap",
   filter: ["==", ["get", "k"], "land"],
-  paint: { "fill-color": "#1a2433", "fill-outline-color": "#1a2433" },
+  paint: { "fill-color": color, "fill-outline-color": color },
+});
+
+/** OSM 官方圖磚（需網路；使用政策要求顯示標註、不得大量預抓 / 打包離線） */
+const OSM_TILES_SOURCE: mapboxgl.RasterSourceSpecification = {
+  type: "raster",
+  tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+  tileSize: 256,
+  maxzoom: 19,
+  attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
 };
 
-function offlineStyle(variant: "plain" | "roads" | "sat" = "plain"): mapboxgl.StyleSpecification {
+/**
+ * osm：同配色的本機海陸（+ 資料包道路）墊底，線上版再疊 OSM 圖磚 ——
+ * 斷網抓不到圖磚時看到的仍是同一套配色，不會是空白。離線版不連外，只有墊底那層。
+ */
+function offlineStyle(variant: "plain" | "roads" | "sat" | "osm" = "plain"): mapboxgl.StyleSpecification {
   const roads = variant !== "plain" ? mapPackStore.roads() : null;
   const detail = roads !== null && mapPackStore.detailRoadsZoom() !== null;
   const sat = variant === "sat";
+  const osm = variant === "osm";
+  const osmTiles = osm && !IS_OFFLINE_BUILD;
+  const roadTheme: RoadTheme = sat ? "sat" : osm ? "osm" : "dark";
   return {
     version: 8,
     name: "offline",
@@ -215,31 +246,33 @@ function offlineStyle(variant: "plain" | "roads" | "sat" = "plain"): mapboxgl.St
       basemap: { type: "geojson", data: basemapData(), tolerance: 0.3 },
       graticule: { type: "geojson", data: graticule() },
       ...(roads ? { roads: { type: "geojson" as const, data: roads, tolerance: 0.4, attribution: "© OpenStreetMap contributors" } } : {}),
+      ...(osmTiles ? { "osm-tiles": OSM_TILES_SOURCE } : {}),
       // 細部道路：先給空資料，detailRoadsLayer 依畫面範圍填
       ...(detail ? { [DETAIL_ROADS_SOURCE]: { type: "geojson" as const, data: { type: "FeatureCollection" as const, features: [] }, tolerance: 0.25 } } : {}),
     },
     layers: [
-      { id: "offline-sea", type: "background", paint: { "background-color": "#06101f" } },
+      { id: "offline-sea", type: "background", paint: { "background-color": osm ? "#aad3df" : "#06101f" } },
       // 一般底圖：網格壓在陸地下（只在海上看得到）；衛星圖：陸地 → [衛星] → 網格，
       // 衛星層由 applyStyleExtras 在 style.load 後插在 offline-grid 之前 —— 必須在不透明的陸地填色之上，
       // 否則陸地上只看得到灰底（舊版就是這樣：衛星圖只在海岸邊露出來）
-      ...(sat ? [landLayer, gridLayer] : [gridLayer, landLayer]),
+      ...(osm ? [landLayer("#f2efe9")] : sat ? [landLayer("#1a2433"), gridLayer] : [gridLayer, landLayer("#1a2433")]),
       {
         id: "offline-border", type: "line", source: "basemap",
         filter: ["==", ["get", "k"], "border"],
-        paint: { "line-color": "#64748b", "line-opacity": 0.55, "line-width": 0.8, "line-dasharray": [3, 2] },
+        paint: { "line-color": osm ? "#8d618b" : "#64748b", "line-opacity": 0.55, "line-width": 0.8, "line-dasharray": [3, 2] },
       },
       {
         id: "offline-coast", type: "line", source: "basemap",
         filter: ["==", ["get", "k"], "coast"],
         paint: {
-          "line-color": "#5b8bb8",
+          "line-color": osm ? "#8fb4c4" : "#5b8bb8",
           "line-opacity": sat ? 0.35 : 0.85,
           "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 8, 1.2, 12, 2],
         },
       },
-      ...(detail ? detailRoadLayers(sat) : []),   // 壓在主要道路下
-      ...(roads ? roadLayers(sat) : []),
+      ...(detail ? detailRoadLayers(roadTheme) : []),   // 壓在主要道路下
+      ...(roads ? roadLayers(roadTheme) : []),
+      ...(osmTiles ? [{ id: "osm-tiles", type: "raster" as const, source: "osm-tiles", paint: { "raster-fade-duration": 0 } }] : []),
     ],
   };
 }
@@ -280,6 +313,7 @@ export function applyStyleExtras(map: mapboxgl.Map, styleId: string): void {
 
 /** 把底圖 id 解析成 Map 建構 / setStyle 可用的值（URL 或 style 物件） */
 export function resolveMapStyle(id: string): string | mapboxgl.StyleSpecification {
+  if (id === OSM_STYLE_ID) return offlineStyle("osm");
   if (id === OFFLINE_STYLE_ID) return offlineStyle("plain");
   if (id === OFFLINE_ROADS_STYLE_ID) return offlineStyle("roads");
   if (id === OFFLINE_SAT_STYLE_ID) return offlineStyle("sat");
@@ -289,6 +323,11 @@ export function resolveMapStyle(id: string): string | mapboxgl.StyleSpecificatio
 /** 這個底圖是否需要資料包（資料包未就緒時要退回離線底圖） */
 export function styleNeedsPack(id: string): boolean {
   return PACK_STYLE_IDS.has(id);
+}
+
+/** 底圖的識別鍵：會畫資料包道路的底圖，資料包變動時要重建 style */
+export function styleKey(id: string, packVersion: number): string {
+  return styleNeedsPack(id) || id === OSM_STYLE_ID ? `${id}#${packVersion}` : id;
 }
 
 // 記住使用者選的「資料包底圖」（衛星 / 道路）：下次開啟、資料包從 IndexedDB 還原後自動切回
