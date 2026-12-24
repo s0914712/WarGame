@@ -3,6 +3,7 @@ import mapboxgl from "mapbox-gl";
 import { CursorCoordControl } from "./map/cursorCoordControl";
 import { attachGridLayer } from "./map/gridLayer";
 import { attachCivilDefenseLayer } from "./map/civilDefenseLayer";
+import { attachMaritimeRefLayer } from "./map/maritimeRefLayer";
 import { attachWargameGrgLayer } from "./map/wargameGrgLayer";
 import { grgStore } from "./wargame/editor/grgStore";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -267,7 +268,8 @@ export default function WargameApp() {
     registerFlagMarkers(map);
     detachersRef.current.push(
       attachDetailRoads(map),       // 資料包細部道路：只讀畫面內的區塊（底圖的一部分）
-      attachGridLayer(map),         // 3′ 方格座標線（地圖選單開關）：壓在所有兵棋圖層下
+      attachGridLayer(map),         // 3′ 方格座標線 / 2′ 經緯網格（六角格面板開關）：壓在所有兵棋圖層下
+      attachMaritimeRefLayer(map),  // 領海基線 / 12·24 浬線 / 海底電纜（地圖選單開關，預設開）
       attachCivilDefenseLayer(map), // 防空避難處所 / 下水道參考圖層（地圖選單開關）
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrgLayer(map),   // GRG 網格參考圖（火力面板 GRG 分頁）：區塊 / 編號點 / 目標區 / 禁射

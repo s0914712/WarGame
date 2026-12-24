@@ -3,26 +3,27 @@
  * 切換時觸發 props.onChange，由 WargameApp 處理 setStyle + 重掛 layer。
  *
  * 下方附「載入地圖資料包」：選 .wgmap 後解鎖「離線道路圖 / 離線衛星圖」並啟用沿道路路徑規劃
- * （資料包見 src/map/mapPack.ts）。
+ * （資料包見 src/map/mapPack.ts）。兵推的方格座標線 / 經緯網格開關在 ⬡ 格線面板（GridLayerToggles）；
+ * 搜索規劃器傳 gridToggles 在這裡顯示同一組開關（不含六角格）。
  */
 import { useRef, useSyncExternalStore } from "react";
-import { Map as MapIcon, FolderOpen, Grid3x3 } from "lucide-react";
+import { Map as MapIcon, FolderOpen } from "lucide-react";
 import { availableMapStyles } from "../map/offlineBasemap";
 import { mapPackStore } from "../map/mapPack";
 import { useLang } from "../wargame/i18n/lang";
-import { gridOverlayStore, graticuleStore } from "../wargame/grid/gridOverlayStore";
 import { OFFLINE_SAT_STYLE_ID } from "../wargame/mapStyles";
+import { GridLayerToggles } from "./wargame/GridLayerToggles";
 
 interface Props {
   selectedId: string;
   onChange: (id: string) => void;
   embedded?: boolean;
+  /** 附座標格線開關（搜索規劃器用；兵推的格線開關在 ⬡ 格線面板） */
+  gridToggles?: boolean;
 }
 
-export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Props) {
+export function MapStyleSwitcher({ selectedId, onChange, embedded = false, gridToggles = false }: Props) {
   const pack = useSyncExternalStore(mapPackStore.subscribe, mapPackStore.get);
-  const gridOn = useSyncExternalStore(gridOverlayStore.subscribe, gridOverlayStore.get);
-  const gratOn = useSyncExternalStore(graticuleStore.subscribe, graticuleStore.get);
   const en = useLang() === "en";
   const fileRef = useRef<HTMLInputElement>(null);
   const styles = availableMapStyles();
@@ -139,24 +140,7 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
           {statusText}
         </span>
       </div>
-      {/* 3′ 方格座標線（格名如 CA127；放大後加 1′ 九宮格子格 1..9） */}
-      <label data-testid="grid-overlay-toggle" style={{
-        display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#e2e8f0", cursor: "pointer", userSelect: "none",
-      }}>
-        <input type="checkbox" checked={gridOn} onChange={(e) => gridOverlayStore.set(e.target.checked)}
-          style={{ accentColor: "#facc15", width: 15, height: 15, margin: 0 }} />
-        <Grid3x3 size={14} color="#fde68a" />
-        {en ? "Grid reference lines (3′ cells · 1′ keypad sub-cells)" : "方格座標線（3′ 格 · 放大顯示 1′ 九宮格子格）"}
-      </label>
-      {/* 2′ 經緯網格：整 2 分一條經緯線 + 邊緣度分標籤 */}
-      <label data-testid="graticule-toggle" style={{
-        display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "#e2e8f0", cursor: "pointer", userSelect: "none",
-      }}>
-        <input type="checkbox" checked={gratOn} onChange={(e) => graticuleStore.set(e.target.checked)}
-          style={{ accentColor: "#67e8f9", width: 15, height: 15, margin: 0 }} />
-        <Grid3x3 size={14} color="#a5f3fc" />
-        {en ? "2′ lat / lon graticule (labels on the map edge)" : "2′ 經緯網格線（畫面邊緣標度分）"}
-      </label>
+      {gridToggles && <GridLayerToggles showHex={false} />}
     </div>
   );
 }

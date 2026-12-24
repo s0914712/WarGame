@@ -11,11 +11,13 @@ import { Package,
 } from "lucide-react";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { hexStore } from "../../wargame/hex/hexStore";
+import { gridOverlayStore, graticuleStore } from "../../wargame/grid/gridOverlayStore";
 import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { CivilLayerControls } from "./CivilLayerControls";
+import { MaritimeLayerControls } from "./MaritimeLayerControls";
 import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
@@ -210,16 +212,23 @@ function PovSelect({ minWidth }: { minWidth: number }) {
 
 function getSidesSig() { return scenarioStore.getState().scenario.sides.map((s) => s.id).join("|"); }
 
-// ── 六角格開關 ──
+// ── 格線 / 六角格面板開關（六角格 · 3′ 方格座標線 · 2′ 經緯網格）──
 function HexButton() {
   const en = useLang() === "en";
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
-  const on = hexStore.isVisible();
+  const gridOn = useSyncExternalStore(gridOverlayStore.subscribe, gridOverlayStore.get);
+  const gratOn = useSyncExternalStore(graticuleStore.subscribe, graticuleStore.get);
+  const panel = hexStore.isPanelOpen();
+  const anyOn = hexStore.isVisible() || gridOn || gratOn;
   return (
-    <BarButton active={on} accent="#a78bfa" title={en
-      ? (on ? "Hide hex grid / zones of control" : "Hex grid / zones of control (each hex ≈ 100 km²)")
-      : (on ? "關閉六角格 / 勢力範圍" : "六角格 / 勢力範圍（每格 ≈ 100 km²）")}
-      onClick={() => hexStore.setVisible(!on)}>
+    <BarButton active={panel || anyOn} accent="#a78bfa" testId="topbar-grid" title={en
+      ? (panel ? "Close the grids panel (grids stay on)" : "Grids: hex zones of control · 3′ grid reference · 2′ graticule")
+      : (panel ? "收起格線面板（格線保持顯示）" : "格線：六角格勢力範圍 · 3′ 方格座標線 · 2′ 經緯網格")}
+      onClick={() => {
+        if (panel) { hexStore.setPanelOpen(false); return; }
+        if (!anyOn) hexStore.setVisible(true);   // 什麼格線都沒開 → 一按就有六角格（與舊版相同）
+        hexStore.setPanelOpen(true);
+      }}>
       <Hexagon size={15} />
     </BarButton>
   );
@@ -260,6 +269,18 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <MenuLabel icon={<MapIcon size={13} />}>{en ? "Basemap" : "底圖"}</MenuLabel>
           <div style={{ padding: "2px 6px 8px" }}>
             <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
+            {/* 方格座標線 / 經緯網格移到 ⬡ 格線面板：這裡留一個入口 */}
+            <button type="button" className="wg-btn" data-testid="menu-open-grid-panel"
+              onClick={act(() => { hexStore.setPanelOpen(true); })}
+              style={{
+                marginTop: 8, display: "flex", alignItems: "center", gap: 6, width: "100%", padding: "5px 8px", borderRadius: 4,
+                fontSize: 12.5, fontFamily: "inherit", textAlign: "left", cursor: "pointer",
+                border: "1px solid rgba(167,139,250,0.35)", background: "rgba(167,139,250,0.1)", color: "#ddd6fe",
+              }}>
+              <Hexagon size={13} />
+              {en ? "Grids (hex · 3′ grid reference · 2′ graticule)…" : "格線（六角格 · 3′ 方格座標線 · 2′ 經緯網格）…"}
+            </button>
+            <MaritimeLayerControls />
             <CivilLayerControls />
             <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
           </div>

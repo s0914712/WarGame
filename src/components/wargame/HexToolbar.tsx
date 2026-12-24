@@ -1,7 +1,10 @@
 /**
- * 六角格勢力範圍工具列（格線開啟時顯示，地圖右上）。
+ * 格線 / 六角格面板（頂部列 ⬡ 鈕開關，地圖右上）。
  *
- *   [藍方 N 格] [紅方 N 格] [橡皮擦] [移動地圖]   [清除]
+ *   格線：[✓] 六角格 · 勢力範圍  [ ] 3′ 方格座標線  [ ] 2′ 經緯網格線
+ *   六角格開著時：[藍方 N 格] [紅方 N 格] [橡皮擦] [移動地圖]   [清除]
+ *
+ * 關面板（✕）只收起面板，已勾的格線留在地圖上。
  *
  * 選陣營筆刷 → 左鍵按住拖曳連續塗格；Esc 收起筆刷。
  * 多人連線時只能塗自己陣營（且標記不同步，僅本機）。
@@ -10,6 +13,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Hexagon, Eraser, Hand, Trash2, X } from "lucide-react";
 import { hexStore, type HexBrush } from "../../wargame/hex/hexStore";
 import { HEX_AREA_KM2 } from "../../wargame/hex/hexGrid";
+import { GridLayerToggles } from "./GridLayerToggles";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
@@ -38,7 +42,8 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
     return () => clearTimeout(t);
   }, [confirmClear]);
 
-  if (!hexStore.isVisible()) return null;
+  if (!hexStore.isPanelOpen()) return null;
+  const hexOn = hexStore.isVisible();
 
   const sides = scenarioStore.getState().scenario.sides
     .filter((s) => s.isHostileTo.length > 0 || s.isPlayer)
@@ -60,13 +65,20 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Hexagon size={15} color="#60a5fa" />
-        <span style={{ fontSize: 14, fontWeight: 700 }}>{en ? "Hex grid · zones of control" : "六角格 · 勢力範圍"}</span>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>{en ? "Grids · hex" : "格線 · 六角格"}</span>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, color: "#64748b" }}>{en ? `≈ ${HEX_AREA_KM2} km² / hex` : `每格 ≈ ${HEX_AREA_KM2} km²`}</span>
-        <button className="wg-btn" title={en ? "Hide hex grid" : "關閉六角格"} onClick={() => hexStore.setVisible(false)} style={iconBtn}>
+        <button className="wg-btn" data-testid="grid-panel-close"
+          title={en ? "Close panel (checked grids stay on the map)" : "收起面板（已勾的格線留在地圖上）"}
+          onClick={() => hexStore.setPanelOpen(false)} style={iconBtn}>
           <X size={13} />
         </button>
       </div>
+
+      <GridLayerToggles />
+
+      {hexOn && (<>
+      <div style={{ height: 1, background: "rgba(148,163,184,0.18)", margin: "2px 0" }} />
+      <div style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600 }}>{en ? "Zones of control" : "勢力範圍標示"}</div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {sides.map((s) => {
@@ -129,6 +141,7 @@ export function HexToolbar({ top, isMobile = false }: { top: number; isMobile?: 
           : (en ? "Pick a side to start marking zones of control" : "選一個陣營開始標示勢力範圍")}
         {netStore.isMultiplayer() && <div style={{ color: "#64748b" }}>{en ? "Multiplayer: markings stay on this device and are not shared" : "多人模式：標記僅存在本機，不會同步給其他玩家"}</div>}
       </div>
+      </>)}
     </div>
   );
 }

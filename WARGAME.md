@@ -652,8 +652,8 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **例**：左營軍港 22°41.7′N 120°16.2′E = `CH127-6`；正西 20 浬目標 22°41.7′N 119°54.5′E = `CA127-6`（3′ 格中心 22°42′N 119°54′E，子格中心 22°42′N 119°55′E）。
 - **純函式**：`src/wargame/grid/gridRef.ts`（`lngLatToGrid` / `gridRefOf` / `colLetters` …）。
 - **右下角游標座標**（`src/map/cursorCoordControl.ts`）後面附所在子格名；涵蓋範圍外不顯示。
-- **地圖方格線**：地圖選單（底圖下拉那一塊，兵推頂部列 / 行動版設定 / 搜索規劃器共用 `MapStyleSwitcher`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–9 每 5 格（15′）一線；≥ 9 每格 3′ 線、≥ 10 每格標格名；≥ 12 加 1′ 子格虛線、≥ 13 標九宮格碼。開關存 localStorage（`wargame.gridOverlay.v1`，`src/wargame/grid/gridOverlayStore.ts`）。
-- **2′ 經緯網格線**（與方格座標無關、另一個勾選「2′ 經緯網格線」）：純經緯度格線，z ≥ 8.5 每 2′、7–8.5 每 10′、< 7 每 1°；畫面左緣標緯度、上緣標經度（度分），青色細線；`buildGraticule(view, zoom)`（`gridLayer.ts`，最多 400 條）、開關 localStorage `wargame.graticule2.v1`（`graticuleStore`）。
+- **地圖方格線**：兵推在頂部列 ⬡「格線 / 六角格」面板（和六角格放一起，`GridLayerToggles.tsx`；☰ 選單底圖區有入口鈕；行動版在設定頁「格線 / 六角格」區）、搜索規劃器在地圖選單（`MapStyleSwitcher gridToggles`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–9 每 5 格（15′）一線；≥ 9 每格 3′ 線、≥ 10 每格標格名；≥ 12 加 1′ 子格虛線、≥ 13 標九宮格碼。開關存 localStorage（`wargame.gridOverlay.v1`，`src/wargame/grid/gridOverlayStore.ts`）。
+- **2′ 經緯網格線**（與方格座標無關、同一面板另一個勾選「2′ 經緯網格線」）：純經緯度格線，z ≥ 8.5 每 2′、7–8.5 每 10′、< 7 每 1°；畫面左緣標緯度、上緣標經度（度分），青色細線；`buildGraticule(view, zoom)`（`gridLayer.ts`，最多 400 條）、開關 localStorage `wargame.graticule2.v1`（`graticuleStore`）。
 - **CSV**：單位 CSV（`unitCsv.ts`）與行程表 CSV（`scheduleCsv.ts`）最後一欄「方格」= 1′ 子格名（只匯出；匯入依表頭對欄，方格欄略過）。
 
 ### 8.15 火協（火力協調）— 聯合目標作業循環（Fire 面板「火協流程」分頁）
@@ -781,3 +781,15 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
 - **威脅評估**（`Side.adThreatEval`）：省略 / `"nearest"` = 最近者優先；`"time_to_go"` = 最快抵達目標者優先（距離 ÷ 速度）。目前只能在場景檔設定。
 - **研究**：`scripts/sim/drone-saturation-study.ts` 用引擎跑 054A（SAM + CIWS）vs MOWA / SOWA + 雄二 / 雄三 的蒙地卡羅，結果與建議發射表見 `docs/research/drone-saturation/README.md`。主要結論：無人機的作用是耗光 SAM（約 2.6–2.9 枚換 1 架，12–14 架耗盡），第一架 MOWA 要在雄二彈著前 ≥ 19.5 分鐘發射，雄二要同時彈著（間隔 ≤ 1 s）。
 - 程式：`src/wargame/sim/airDefense.ts`（`planInterceptors(units, missiles, simSec, sides)`、`threatTimeToGoSec`）。
+
+### 8.22 預設海域參考圖層：領海基線 / 12 · 24 浬線 / 海底電纜 + 格線面板
+
+- **圖層**（☰ 選單「底圖」區「海域界線 / 海底電纜」勾選，存 localStorage `wargame.maritimeRef.v1`；預設 **基線 / 24 浬 / 海纜開、12 浬關**）：
+  - **領海基線**（洋紅實線）：內政部「中華民國第一批領海基線」（88 年公告、98 年修正）官方 SHP（data.gov.tw 155450），臺灣（含澎湖、彭佳嶼直線基線）/ 東沙 / 釣魚台列嶼 / 黃岩島。金門、馬祖未公告基線，沒有線。
+  - **12 浬領海外界線**（長虛線）/ **24 浬鄰接區外界線**（短虛線）：由基線外推的**計算線**（每區中心做等距方位投影 → buffer 22,224 / 44,448 m → 外框），抽樣驗證到基線的測地距離 = 12.00 / 24.00 浬；不是公告座標。
+  - **海底電纜**（青綠，營運中實線、規劃中虛線）+ 登陸站（縮放 ≥ 6，名稱 ≥ 8）：民用模式同一份 `public/geo/submarine_cables.geojson` / `landing_stations.geojson`（TeleGeography），裁到 E 112–128°、N 17–30°。灰色地帶情資的「海纜障礙」是另一層（即時故障狀態）。
+  - 點線 / 站 → popup（名稱、類型、狀態、啟用年、長度、台灣登陸點；界線說明來源 / 計算方式）。
+- **資料**：`src/map/maritimeRef.geojson`（82 KB，lazy `import(?raw)` 打包進 app，離線單檔版也有，不用載入任何檔）。重新產生：`scripts/preprocess/build-maritime-ref.py <基線 SHP zip>`（需 pyshp / shapely / pyproj / numpy，用法見檔頭）。
+- **程式**：狀態 `src/wargame/maritime/maritimeLayerStore.ts`、圖層 `src/map/maritimeRefLayer.ts`（掛在方格線之上、兵棋圖層之下）、開關 `MaritimeLayerControls.tsx`。
+- **格線面板**：頂部列 ⬡ 鈕 = 「格線 / 六角格」面板（`HexToolbar.tsx` + `GridLayerToggles.tsx`）：六角格 · 勢力範圍 / 3′ 方格座標線 / 2′ 經緯網格線三個勾選，六角格開著時下面才有塗格工具。面板開關與六角格顯示脫鉤（`hexStore.isPanelOpen / setPanelOpen`）：✕ 只收面板，勾著的格線留在地圖上；什麼格線都沒開時按 ⬡ 會順便打開六角格（與舊版一按就有六角格相同）。
+

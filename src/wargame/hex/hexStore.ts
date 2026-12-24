@@ -1,5 +1,8 @@
 /**
- * 六角格勢力範圍 store — 格線顯示開關、目前筆刷、各格所屬陣營。
+ * 六角格勢力範圍 store — 格線面板開關、六角格顯示開關、目前筆刷、各格所屬陣營。
+ *
+ * - 面板（頂部列 ⬡「格線 / 六角格」）與六角格顯示脫鉤：面板裡同時管 3′ 方格座標線 / 2′ 經緯網格
+ *   （gridOverlayStore），關面板不會關掉已勾的格線
  *
  * - 筆刷：某陣營 id（塗該方勢力）/ "erase"（清除）/ null（不塗，一般操作）
  * - 標記依場景分開存 localStorage（wargame.hex.v1.<scenarioId>），切場景自動換一套
@@ -14,6 +17,7 @@ const STORAGE_PREFIX = "wargame.hex.v1.";
 const VISIBLE_KEY = "wargame.hex.visible.v1";
 
 let visible = loadVisible();
+let panelOpen = visible;   // 重新整理後：上次開著六角格 → 面板照舊開著（與舊版行為相同）
 let brush: HexBrush = null;
 let cells = new Map<string, SideId>();
 let scenarioId = "";
@@ -67,6 +71,15 @@ export const hexStore = {
     visible = v;
     if (!v) brush = null;
     try { localStorage.setItem(VISIBLE_KEY, v ? "1" : "0"); } catch { /* ignore */ }
+    notify();
+  },
+
+  /** 格線 / 六角格面板（桌面頂部列 ⬡ 鈕） */
+  isPanelOpen(): boolean { return panelOpen; },
+  setPanelOpen(v: boolean): void {
+    if (v === panelOpen) return;
+    panelOpen = v;
+    if (!v) brush = null;   // 面板收起 → 筆刷一起收（避免看不到工具列還在塗格）
     notify();
   },
 

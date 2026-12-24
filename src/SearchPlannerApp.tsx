@@ -276,7 +276,7 @@ export default function SearchPlannerApp() {
         {!mapFailed && <RulerControl lang={lang} style={{ top: 12, left: 12 }} />}
         {pickHintEl}
         {langButton}
-        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={changeStyle} />}
+        {!mapFailed && <MapStyleSwitcher selectedId={styleId} onChange={changeStyle} gridToggles />}
       </div>
     </div>
   );
