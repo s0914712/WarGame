@@ -364,6 +364,8 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 
 一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。
 
+**OSM 標準地圖**（底圖選單，id `osm`，不需 token）：淺藍海 / 米色陸地 / 綠林地 / 紅色公路 / 紫灰界線的 OpenStreetMap 標準樣式。線上版 = `tile.openstreetmap.org` 官方圖磚，底下墊同配色的本機海陸（`offlineStyle("osm")`），斷網抓不到圖磚時仍是同一套配色；離線單檔版不連外，只有海陸 + 國界 + 資料包道路（無地名、林地）。OSM 圖磚使用政策：標註必須看得到、不可大量預抓或打包成離線圖磚。
+
 ### 8.1 離線地圖資料包（衛星 / 正射影像、道路 / 細部道路、沿道路路徑規劃）
 
 資料包 `WarGame-mapdata.wgmap` 太大，不塞進 HTML、也不能 email → 另外用隨身碟帶。使用者在 ☰ → 底圖 →「載入地圖資料包…」選檔**一次**，之後存在瀏覽器 IndexedDB、每次開啟自動還原（並切回上次選的衛星 / 道路底圖）。app 用 `Blob.slice` 按需讀，GB 級的資料包也不會整個讀進記憶體。
