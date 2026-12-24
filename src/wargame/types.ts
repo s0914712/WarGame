@@ -44,7 +44,6 @@ export type UnitKind =
   | "uav_ruihuo"       // 無人機 銳穫（滯空 6 hr、作戰半徑 50 浬 ≈ 92.6 km）
   | "sowa"             // 小型一次性攻擊無人機（Small One-Way Attack）
   | "mowa"             // 中型一次性攻擊無人機（Medium One-Way Attack）
-  | "suicide_usv"      // 自殺無人艇（Self-Destructive Unmanned Surface Vessel）
   | "landing_ship"     // 登陸艦（075 / 071 / 072 等兩棲艦）
   | "aew"              // 空中預警機（E-2K / E-2D / 空警-500）
   | "mpa"              // 定翼反潛巡邏機（P-3C / P-8A / 運-8Q）

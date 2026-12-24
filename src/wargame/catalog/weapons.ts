@@ -136,10 +136,11 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     maxTargetAltM: 3800,
   },
   // 自殺無人艇爆裝（~250 kg）：載台即彈體（oneWay，飛行速度 = 艇速），撞擊吃水線；
-  // surface_run 剖面 → 只有近迫武器 2 km 內攔得到
+  // surface_run 剖面 → 只有近迫武器 2 km 內攔得到；接近目標 50 m 內引爆扣 30 HP
   usv_charge: {
     id: "usv_charge", name: "無人艇爆裝", nameEn: "USV explosive charge", rangeKm: "core", pKill: 0.75,
     targetDomains: ["sea"], profile: "surface_run", damageFrac: 0.45, oneWay: true,
+    proximityRadiusKm: 0.05, proximityDamageHp: 30,
   },
   // 反輻射飛彈（AGM-88 HARM / 鷹擊-91）：只打開機中的雷達；只得方位也能發射（循訊號歸向）；
   // 目標中途關機 → 命中率 × 0.3（combat.ts）
@@ -147,11 +148,6 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: "arm", name: "反輻射飛彈", nameEn: "Anti-radiation missile", rangeKm: 120, pKill: 0.7,
     targetDomains: ["land", "sea"], profile: "cruise", speedKnots: 1700, damageFrac: 0.5,
     antiRadiation: true,
-  },
-  owa_usv: {
-    id: "owa_usv", name: "自殺無人艇", nameEn: "Suicide unmanned surface vessel", rangeKm: "core", pKill: 0.7,
-    targetDomains: ["sea", "land"], profile: "sea_skim", damageFrac: 0.3, oneWay: true,
-    proximityRadiusKm: 0.05, proximityDamageHp: 30,
   },
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {

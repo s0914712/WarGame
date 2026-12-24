@@ -73,7 +73,9 @@ export function parseScenarioJson(text: string, en = false): ScenarioJsonImport 
   raw.units.forEach((r, i) => {
     const tag = isObj(r) && typeof r.callsign === "string" ? r.callsign : L(`第 ${i + 1} 個單位`, `Unit #${i + 1}`);
     if (!isObj(r)) { warnings.push(L(`${tag}：格式錯誤，略過`, `${tag}: malformed, skipped`)); return; }
-    const kind = r.kind as Unit["kind"];
+    // 舊檔相容：先前重複的 suicide_usv / owa_usv 已整合進 usv / usv_charge
+    const rawKind = r.kind === "suicide_usv" ? "usv" : r.kind;
+    const kind = rawKind as Unit["kind"];
     if (typeof kind !== "string" || !UNIT_CATALOG[kind]) { warnings.push(L(`${tag}：未知類型「${String(r.kind)}」，略過`, `${tag}: unknown type "${String(r.kind)}", skipped`)); return; }
     const sideId = r.sideId as Unit["sideId"];
     if (typeof sideId !== "string" || !sideIds.has(sideId)) { warnings.push(L(`${tag}：未知陣營「${String(r.sideId)}」，略過`, `${tag}: unknown side "${String(r.sideId)}", skipped`)); return; }
@@ -83,6 +85,7 @@ export function parseScenarioJson(text: string, en = false): ScenarioJsonImport 
     const u: Unit = {
       ...base,
       ...(r as Partial<Unit>),
+      kind,
       position: { ...base.position, ...(pos as Partial<Unit["position"]>) },
       core: { ...base.core, ...(isObj(r.core) ? (r.core as Partial<Unit["core"]>) : {}) },
       extensions: { ...base.extensions, ...(isObj(r.extensions) ? (r.extensions as Unit["extensions"]) : {}) },
@@ -96,6 +99,8 @@ export function parseScenarioJson(text: string, en = false): ScenarioJsonImport 
       warnings.push(L(`${tag}：彈艙格式錯誤，改用預設掛載`, `${tag}: malformed weapon load, using the default loadout`));
       delete u.weapons;
       u.ammoMax = base.ammoMax; u.ammoCurrent = base.ammoCurrent;
+    } else if (Array.isArray(u.weapons)) {
+      u.weapons = u.weapons.map((w) => (w.weaponId === "owa_usv" ? { ...w, weaponId: "usv_charge" } : w));
     }
     if (!fin(u.hpCurrent)) u.hpCurrent = u.core.hpMax;
     if (u.hpCurrent <= 0) { skippedDead++; return; }

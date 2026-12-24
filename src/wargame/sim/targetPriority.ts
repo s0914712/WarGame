@@ -50,7 +50,6 @@ export const CATEGORY_OF: Record<UnitKind, TargetCategory> = {
   uav_ruihuo: "uav",
   sowa: "uav",
   mowa: "uav",
-  suicide_usv: "surface_combatant",
   missile_launcher: "missile_launcher",
   aew: "sensor",
   mpa: "aircraft",

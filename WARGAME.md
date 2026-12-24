@@ -594,7 +594,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | S3 | 敵後阻絕 + 破壞補給 | 右鍵「爆破道路」在單位位置放道路阻絕（耗 `demoCharges`，預設 2）；`sof_raid` 命中 AST / FLST → 庫存再砍 50% |
 | S4 | 投送 / 回收 | SOF 右鍵「登上 XX」（3 km 內有 `carryCapacity` 的潛艦 / 快艇 / 偵察無人艇 / 反潛直升機 / 登陸艦）；載具右鍵「放下特戰」→ 5 km 內最近陸地。載具被擊沉，搭載者一起陣亡 |
 | S5 | 戰損評估（BDA） | 敵方 HP 只有在己方 `bdaSensor`（特戰 / 銳鳶 / 銳穫 / 無人機 / 偵察無人艇）看著時才顯示；否則符號不畫血條、主控台顯示「無戰損評估」 |
-| U1 | 自殺無人艇 `usv` | 42 kn、炸藥 `usv_charge`（剖面 `surface_run`，只有近迫武器能在 2 km 內攔，Pk × 0.7、冷卻 8 s） |
+| U1 | 自殺無人艇 `usv` | 42 kn、炸藥 `usv_charge`（剖面 `surface_run`，只有近迫武器能在 2 km 內攔，Pk × 0.7、冷卻 8 s；接近目標 50 m 內引爆固定扣 30 HP） |
 | U2 | 蜂群 | Plan Mode 海上單位面板「蜂群 1 / 4 / 8」一次放 N 艘環形編隊；飽和近迫武器 |
 | U3 | 警戒哨 `usv_recon` | 雷達 40 km + ESM + BDA，可載 1 組特戰 |
 | U4 | 假艦 `usv_decoy` | 冒充水面艦（訊號 150 km）吸引反艦飛彈 |

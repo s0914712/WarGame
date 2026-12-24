@@ -188,7 +188,7 @@ const KIND_ALIASES: Record<string, UnitKind> = {
   火箭: "mlrs", 火箭砲: "mlrs", 多管火箭: "mlrs", 火箭炮: "mlrs",
   ast: "ammo_depot", 彈藥補給點: "ammo_depot", 彈藥點: "ammo_depot", 彈藥庫: "ammo_depot",
   flst: "logistics_depot", 後勤整補點: "logistics_depot", 整補點: "logistics_depot", 後勤點: "logistics_depot",
-  usv: "usv", 無人艇: "usv", 自殺無人艇: "usv", 爆裝無人艇: "usv",
+  usv: "usv", suicide_usv: "usv", 無人艇: "usv", 自殺無人艇: "usv", 爆裝無人艇: "usv",
   usv_recon: "usv_recon", 警戒無人艇: "usv_recon", 偵察無人艇: "usv_recon",
   usv_decoy: "usv_decoy", 誘餌無人艇: "usv_decoy", 假艦: "usv_decoy",
   usv_mine: "usv_mine", 布雷無人艇: "usv_mine",

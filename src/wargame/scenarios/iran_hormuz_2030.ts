@@ -148,9 +148,9 @@ const RED_UNITS: Unit[] = [
   ...Array.from({ length: 12 }, (_, i) => {
     const lng = 56.10 + (i * 0.08);
     const lat = 26.70 - (i % 2) * 0.15;
-    return mkUnit(`RED-FAC-${i + 1}`, "red", "suicide_usv", `IRGCN-${i + 1}`, "自殺無人艇",
+    return mkUnit(`RED-FAC-${i + 1}`, "red", "usv", `IRGCN-${i + 1}`, "自殺無人艇",
       lng, lat, {
-        speedKnots: 45, coreOverride: { hpMax: 60, rangeKm: 60, movementRangeKm: 400, detectionRangeKm: 50 },
+        speedKnots: 42,
         waypoints: [[56.40, 26.45]],
       });
   }),

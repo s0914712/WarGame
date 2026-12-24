@@ -775,41 +775,6 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     },
   },
 
-  // 自殺無人艇：接近敵方單位 50 m 內時引爆，固定扣除目標 30 HP。
-  suicide_usv: {
-    kind: "suicide_usv",
-    displayName: "自殺無人艇",
-    domain: "sea",
-    defaultAltitudeM: 0,
-    iconShape: "diamond",
-    defaultCore: {
-      rangeKm: 60,
-      speedKnots: 45,
-      movementRangeKm: 400,
-      detectionRangeKm: 50,
-      hpMax: 60,
-    },
-    uiRanges: {
-      rangeKm:          { min: 0,   max: 150,  step: 5,  unit: "km" },
-      speedKnots:       { min: 10,  max: 60,   step: 1,  unit: "kn" },
-      movementRangeKm:  { min: 50,  max: 1000, step: 25, unit: "km" },
-      detectionRangeKm: { min: 0,   max: 200,  step: 5,  unit: "km" },
-      hpMax:            { min: 1,   max: 300,  step: 10, unit: "點" },
-    },
-    constraints: {
-      forbidDomains: ["land", "subsurface"],
-      defaultPlanTimeLimitSec: 14400,
-      requireRoundTrip: false,
-    },
-    defaultAmmoMax: 1,
-    defaultLoadout: [{ weaponId: "owa_usv", ammoMax: 1, rangeKm: "core" }],
-    acoustics: {
-      sourceLevelDb: 145,
-      noisePerKnotDb: 1.2,
-      targetStrengthDb: 18,
-    },
-  },
-
   // 多管火箭 / 戰術彈道飛彈車：國軍 M142 HIMARS（29 輛）、雷霆-2000；解放軍 PHL-16 / PCH-191。
   // HIMARS 公開性能：GMLRS 導引火箭 ×6（~70 km）或 ATACMS ×1（~300 km）；道路 85 km/h、航程 480 km。
   // 只打陸上目標；無自有雷達，靠友軍目獲。
@@ -1065,7 +1030,8 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   },
   // ════ 無人艇（USV）════
   // 自殺無人艇：參考烏克蘭 Magura V5、中科院「奮進魟魚」等公開資料 — 長 ~5–6 m、40+ kn、爆裝 ~200–300 kg。
-  // 低矮小目標（stealth 0.6 + 低海拔 → 雷達地平線很近）；進入 core 射程（20 km）即衝刺撞擊（oneWay）。
+  // 低矮小目標（stealth 0.6 + 低海拔 → 雷達地平線很近）；進入 core 射程（20 km）即衝刺撞擊（oneWay），
+  // 接近敵艦 50 m 內引爆固定扣除目標 30 HP。
   // 衝刺剖面 surface_run：只有近迫武器在 2 km 內攔得到，且每 8 秒才能轉火一次 → 蜂群可飽和。
   usv: {
     kind: "usv",
@@ -1081,7 +1047,7 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       detectionRangeKm: { min: 0,   max: 40,   step: 1,  unit: "km" },
       hpMax:            { min: 2,   max: 30,   step: 1,  unit: "點" },
     },
-    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 14400 },
+    constraints: { forbidDomains: ["land"], defaultPlanTimeLimitSec: 14400, requireRoundTrip: false },
     defaultAmmoMax: 1,
     defaultLoadout: [{ weaponId: "usv_charge", ammoMax: 1, rangeKm: "core" }],
     defaultExtensions: { stealth: 0.6 },
@@ -1254,7 +1220,6 @@ export const UNIT_KIND_DISPLAY_EN: Record<UnitKind, string> = {
   uav_ruihuo: "Ruihuo UAV",
   sowa: "SOWA Loitering Munition",
   mowa: "MOWA Loitering Munition",
-  suicide_usv: "Suicide Unmanned Surface Vessel",
   landing_ship: "Landing Ship",
   aew: "AEW Aircraft",
   mpa: "Maritime Patrol Aircraft",
