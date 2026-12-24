@@ -48,6 +48,7 @@ function roleOf(kind: UnitKind): Role {
     // 一次性攻擊無人機：前推撲擊
     case "sowa":             return "striker";
     case "mowa":             return "striker";
+    case "suicide_usv":      return "striker";
     // 登陸艦：跟水面艦一樣隨編隊（依航點前往登陸區）
     case "landing_ship":     return "escort";
     // 預警機：照場景航線盤旋，不前推（無武裝、高價值）

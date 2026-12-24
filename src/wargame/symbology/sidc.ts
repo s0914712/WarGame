@@ -88,6 +88,9 @@ const TEMPLATES: Record<UnitKind, SidcTemplate> = {
   // 飛彈快艇 — Sea Surface, Combatant, Patrol, Anti-surface, Guided Missile
   missile_boat: { dimension: "S", functionId: "CPSUM-" },
 
+  // 自殺無人艇 — Sea Surface, Combatant, Patrol, Anti-surface
+  suicide_usv: { dimension: "S", functionId: "CP----" },
+
   // 多管火箭 — Ground Equipment, Weapon, Rocket Launcher, Multiple (Heavy)
   mlrs: { dimension: "G", functionId: "EWRH--" },
 
@@ -139,7 +142,7 @@ const ALL_KINDS: UnitKind[] = [
   "supply_ship", "airbase", "asw_helo",
   "uav_ruiyuan", "uav_ruihuo",
   "sowa", "mowa", "landing_ship",
-  "aew", "mpa", "bomber", "missile_boat", "mlrs",
+  "aew", "mpa", "bomber", "missile_boat", "suicide_usv", "mlrs",
   "frigate", "ammo_depot", "logistics_depot", "sof",
   "usv", "usv_recon", "usv_decoy", "usv_mine", "minelayer", "minesweeper", "radar_decoy",
   "artillery", "infantry", "medical",

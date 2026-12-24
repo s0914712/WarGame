@@ -102,6 +102,7 @@ export const WEAPONS: Record<string, WeaponSpec> = {
   owa_medium: {
     id: "owa_medium", name: "中型自殺無人機", nameEn: "Medium loitering munition", rangeKm: "core", pKill: 0.65,
     targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.3, oneWay: true, antiPersonnel: true,
+    proximityRadiusKm: 0.05, proximityDamageHp: 30,
   },
   // 特戰近距破襲（標槍 / 紅箭-12 反裝甲飛彈 + 爆裂物）：只打地面、射程 = unit core（~4 km）；
   // direct 剖面 → 不是飛彈航跡，防空攔不到
@@ -146,6 +147,11 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: "arm", name: "反輻射飛彈", nameEn: "Anti-radiation missile", rangeKm: 120, pKill: 0.7,
     targetDomains: ["land", "sea"], profile: "cruise", speedKnots: 1700, damageFrac: 0.5,
     antiRadiation: true,
+  },
+  owa_usv: {
+    id: "owa_usv", name: "自殺無人艇", nameEn: "Suicide unmanned surface vessel", rangeKm: "core", pKill: 0.7,
+    targetDomains: ["sea", "land"], profile: "sea_skim", damageFrac: 0.3, oneWay: true,
+    proximityRadiusKm: 0.05, proximityDamageHp: 30,
   },
   // 近迫武器系統（純點防禦，不攻擊單位）
   ciws: {
