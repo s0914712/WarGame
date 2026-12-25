@@ -29,6 +29,7 @@ import { unitHasTowedArray, SUB_MAX_DEPTH_M } from "../wargame/sim/sonar";
 import { LogisticsSection, logisticsSig } from "./wargame/LogisticsSection";
 import { AmmoEditor, canMountHf } from "./wargame/AmmoEditor";
 import { UnitScheduleActions } from "./wargame/UnitContextMenu";
+import { RouteAlgorithmPills } from "./wargame/AutoRouteToggle";
 
 export const ROE_OPTIONS: { value: RoeMode; label: string; labelEn: string }[] = [
   { value: "weapons_free", label: "自由接戰 (Free)", labelEn: "Weapons free" },
@@ -90,14 +91,16 @@ let cached: Snapshot = buildSnapshot();
 
 function buildSnapshot(): Snapshot {
   const id = scenarioStore.getSelectedUnitId();
+  const ids = scenarioStore.getSelectedUnitIds();
   const u = scenarioStore.getSelectedUnit();
   const pov = viewStore.getActiveSideId();
   const det = u && pov ? (u.detectedBy[pov] ?? "") : "";
   const qual = u && pov ? (u.contactQuality?.[pov] ?? "") : "";
+  const pendingCount = scenarioStore.getState().pendingCommands.length;
   return {
     selectedUnitId: id,
     signature: id && u
-      ? `${id}|${u.core.rangeKm}|${u.core.speedKnots}|${u.core.movementRangeKm}|${u.core.detectionRangeKm}|${u.core.hpMax}|${u.hpCurrent}|${u.waypoints.length}|${u.roe ?? ""}|${u.activeSonar ? 1 : 0}|${Math.round(u.position.altMeters)}|${u.targetDepthM ?? ""}|${u.towedArrayDeployed === false ? 0 : 1}|${det}|${qual}|${logisticsSig(u)}`
+      ? `${ids.join(",")}|${pendingCount}|${u.core.rangeKm}|${u.core.speedKnots}|${u.core.movementRangeKm}|${u.core.detectionRangeKm}|${u.core.hpMax}|${u.hpCurrent}|${u.waypoints.length}|${u.schedule?.length ?? 0}|${u.roe ?? ""}|${u.activeSonar ? 1 : 0}|${Math.round(u.position.altMeters)}|${u.targetDepthM ?? ""}|${u.towedArrayDeployed === false ? 0 : 1}|${det}|${qual}|${logisticsSig(u)}`
       : "",
     editorMode: editorStore.getMode(),
     planningUnitId: editorStore.getPlanningUnitId(),
@@ -604,6 +607,9 @@ export function UnitEditorPanel({ embedded = false }: { embedded?: boolean } = {
         >
           <div style={{ fontWeight: 600, marginBottom: 4 }}>{t("Plan Route Mode")}</div>
           <div>{t("Plan Route Mode hint")}</div>
+          {catalog.domain !== "air" && (
+            <div style={{ marginTop: 6 }}><RouteAlgorithmPills /></div>
+          )}
           <div style={{ marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
             {pending.length} {t("waypoints")} · {validation.totalKm.toFixed(1)} km · ETA {formatEta(validation.totalSec)}
             {" · " + t("remaining fuel") + " "}{validation.remainingFuelKm.toFixed(0)} km

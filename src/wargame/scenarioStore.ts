@@ -19,6 +19,7 @@ import { UNIT_CATALOG } from "./catalog/units";
 import { initUnitWeapons } from "./catalog/weapons";
 import { formatScenarioJson } from "./io/scenarioJson";
 import { rosterFromUnits, rosterOf } from "./sim/strength";
+import { findUsvSwarmIds } from "./editor/swarmCluster";
 
 type Listener = () => void;
 
@@ -38,7 +39,28 @@ let state: SimulationState = {
 };
 
 // 選中的單位 — UI 域，不在 SimulationState 內（engine 不關心）
+// selectedUnitId 永遠等於 selectedUnitIds[0] ?? null（蜂群多選時 [0] 為代表／主選單位）
 let selectedUnitId: UnitId | null = null;
+let selectedUnitIds: UnitId[] = [];
+const EMPTY_IDS: UnitId[] = [];
+
+function sameIds(a: readonly UnitId[], b: readonly UnitId[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** 清掉已從 state.units 移除（或蜂群多選中已陣亡）的單位，回傳是否有變動 */
+function pruneSelected(): boolean {
+  if (selectedUnitIds.length === 0) return false;
+  const next = selectedUnitIds.length > 1
+    ? selectedUnitIds.filter((id) => { const u = state.units[id]; return !!u && u.hpCurrent > 0; })
+    : selectedUnitIds.filter((id) => !!state.units[id]);
+  if (sameIds(next, selectedUnitIds)) return false;
+  selectedUnitIds = next;
+  selectedUnitId = next[0] ?? null;
+  return true;
+}
 
 // FoW 嚴格模式 — 開啟時敵方未偵測 → 完全不渲染（戰爭迷霧）
 //   關閉 → 敵方淡化 15% 顯示（除錯 / 教學模式）
@@ -59,22 +81,75 @@ export const scenarioStore = {
     return selectedUnitId;
   },
 
+  getSelectedUnitIds(): readonly UnitId[] {
+    return selectedUnitIds.length > 0 ? selectedUnitIds : EMPTY_IDS;
+  },
+
   getSelectedUnit(): Unit | null {
     if (!selectedUnitId) return null;
     return state.units[selectedUnitId] ?? null;
+  },
+
+  getSelectedUnits(): Unit[] {
+    const out: Unit[] = [];
+    for (const id of selectedUnitIds) {
+      const u = state.units[id];
+      if (u) out.push(u);
+    }
+    return out;
   },
 
   /** opts.rngSeed：戰鬥擲骰鹽（省略 = 固定種子；headless 蒙地卡羅 / 測試可指定） */
   loadScenario(scenario: Scenario, opts?: { rngSeed?: number }): void {
     state = buildInitialState(scenario, opts);
     selectedUnitId = null;
+    selectedUnitIds = [];
     notify();
   },
 
   setSelectedUnitId(id: UnitId | null): void {
-    if (id === selectedUnitId) return;
+    const next = id ? [id] : [];
+    if (id === selectedUnitId && sameIds(next, selectedUnitIds)) return;
     selectedUnitId = id;
+    selectedUnitIds = next;
     notify();
+  },
+
+  /** 多選單位（如自殺無人艇蜂群）；primaryId 若在清單內置於第 0 位 */
+  setSelectedUnitIds(ids: readonly UnitId[], primaryId?: UnitId): void {
+    const uniq: UnitId[] = [];
+    const seen = new Set<UnitId>();
+    if (primaryId && ids.includes(primaryId) && state.units[primaryId]) {
+      uniq.push(primaryId);
+      seen.add(primaryId);
+    }
+    for (const id of ids) {
+      if (!seen.has(id) && state.units[id]) {
+        uniq.push(id);
+        seen.add(id);
+      }
+    }
+    const nextPrimary = uniq[0] ?? null;
+    if (nextPrimary === selectedUnitId && sameIds(uniq, selectedUnitIds)) return;
+    selectedUnitIds = uniq;
+    selectedUnitId = nextPrimary;
+    notify();
+  },
+
+  /**
+   * 選取單一單位；若 `expandSwarm` 為 true 且點到的是自殺無人艇，
+   * 自動連同鄰近同陣營蜂群整群選取（anchorId 維持為主選）。
+   */
+  selectUnitOrSwarm(id: UnitId | null, expandSwarm = true): void {
+    if (!id) { this.setSelectedUnitId(null); return; }
+    if (expandSwarm) {
+      const cluster = findUsvSwarmIds(state.units, id);
+      if (cluster.length > 1) {
+        this.setSelectedUnitIds(cluster, id);
+        return;
+      }
+    }
+    this.setSelectedUnitId(id);
   },
 
   isFogOfWar(): boolean {
@@ -179,6 +254,7 @@ export const scenarioStore = {
   /** Phase 3 內部 tick 呼叫；其他地方不要直接寫 */
   setState(next: SimulationState): void {
     state = next;
+    pruneSelected();
     notify();
   },
 
@@ -219,7 +295,7 @@ export const scenarioStore = {
     const roster = { ...rosterOf(state) };
     for (const id of unitIds) { delete next[id]; delete roster[id]; }
     state = { ...state, units: next, roster };
-    if (selectedUnitId && !next[selectedUnitId]) selectedUnitId = null;
+    pruneSelected();
     notify();
   },
 
@@ -251,7 +327,7 @@ export const scenarioStore = {
     const roster = { ...rosterOf(state) };
     delete roster[unitId];
     state = { ...state, units: rest, roster };
-    if (selectedUnitId === unitId) selectedUnitId = null;
+    pruneSelected();
     notify();
   },
 

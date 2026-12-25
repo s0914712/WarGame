@@ -4,17 +4,15 @@
 import { useSyncExternalStore } from "react";
 import { Construction, Trash2 } from "lucide-react";
 import { roadblockStore, ROADBLOCK_RADIUS_M } from "../../wargame/editor/roadblockStore";
-import { mapPackStore } from "../../map/mapPack";
 import { autoRouteStore } from "../../map/autoRoute";
 import { useLang } from "../../wargame/i18n/lang";
 
 export function RoadblockControls() {
   useSyncExternalStore(roadblockStore.subscribe, roadblockStore.getVersion);
-  const pack = useSyncExternalStore(mapPackStore.subscribe, mapPackStore.get);
   const autoOn = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.isEnabled);
+  const roadSource = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getRoadSource);
   const placing = roadblockStore.isPlacing();
   const count = roadblockStore.getBlocks().length;
-  const roads = pack.status === "ready" && pack.hasRoads;
   const en = useLang() === "en";
 
   return (
@@ -59,8 +57,9 @@ export function RoadblockControls() {
           : (placing
             ? <>點道路 → 設置阻絕（半徑 {ROADBLOCK_RADIUS_M} m，吸附最近道路）；點既有阻絕 → 移除</>
             : <>目前 {count} 個阻絕。地面單位規劃路線會自動繞道；新設阻絕時，已在途經該路段的單位自動改道，無替代道路則停在阻絕前。</>)}
-        {!roads && <div style={{ color: "#fbbf24", marginTop: 2 }}>{en ? "⚠ Load the map pack (roads) first to detour along roads" : "⚠ 需先載入地圖資料包（道路）才能沿道路繞道"}</div>}
-        {roads && !autoOn && <div style={{ color: "#fbbf24", marginTop: 2 }}>{en ? "⚠ Auto routing is off (☰ → Basemap), no automatic detours" : "⚠「自動路徑規劃」已關閉（☰ → 底圖），不會自動繞道"}</div>}
+        {roadSource === "loading" && autoOn && <div style={{ color: "#94a3b8", marginTop: 2 }}>{en ? "Loading built-in Taiwan road network…" : "本島道路網背景載入中…"}</div>}
+        {roadSource === "none" && autoOn && <div style={{ color: "#94a3b8", marginTop: 2 }}>{en ? "No road network loaded: detours use the land grid (load map pack for road-level routing)" : "未載入道路網：改以陸地格網繞行（載入資料包後可沿實際道路繞道）"}</div>}
+        {!autoOn && <div style={{ color: "#fbbf24", marginTop: 2 }}>{en ? "⚠ Auto routing is off (☰ → Basemap), no automatic detours" : "⚠「自動路徑規劃」已關閉（☰ → 底圖），不會自動繞道"}</div>}
       </div>
     </div>
   );

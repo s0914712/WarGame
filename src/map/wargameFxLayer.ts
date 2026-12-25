@@ -23,7 +23,9 @@ interface Floater { text: string; color: string; size: number; pos: [number, num
 
 function sideOf(state: SimulationState, unitId?: string): SideId | undefined {
   if (!unitId) return undefined;
-  return state.units[unitId]?.sideId ?? state.scenario.units.find((u) => u.id === unitId)?.sideId;
+  return state.units[unitId]?.sideId
+    ?? state.roster?.[unitId]?.sideId
+    ?? state.scenario.units.find((u) => u.id === unitId)?.sideId;
 }
 
 function knowable(state: SimulationState, e: EngagementEvent, pov: SideId | null): boolean {
@@ -38,10 +40,16 @@ function floaterFor(e: EngagementEvent): Omit<Floater, "pos" | "born"> | null {
   // 浮動文字只活 1.6 秒 → 產生當下讀語系即可
   const en = langStore.get() === "en";
   switch (e.kind) {
-    case "hit": return { text: e.damage != null ? `−${e.damage}` : "HIT", color: "#fde047", size: 16 };
+    case "hit":
+      if (e.id.includes("proximity-hit")) {
+        return { text: e.damage != null ? (en ? `💥 −${e.damage}` : `💥 自爆 −${e.damage}`) : (en ? "💥 DETONATE" : "💥 自爆"), color: "#fb923c", size: 18 };
+      }
+      return { text: e.damage != null ? `−${e.damage}` : "HIT", color: "#fde047", size: 16 };
     case "destroyed": return { text: en ? "✖ KILL" : "✖ 擊毀", color: "#f87171", size: 18 };
     case "intercept": return { text: en ? "INTERCEPT" : "攔截", color: "#7dd3fc", size: 14 };
-    case "miss": return { text: "MISS", color: "#94a3b8", size: 12 };
+    case "miss":
+      if (e.id.endsWith("-evade")) return { text: en ? "EVADE" : "閃避", color: "#67e8f9", size: 13 };
+      return { text: "MISS", color: "#94a3b8", size: 12 };
     default: return null;
   }
 }

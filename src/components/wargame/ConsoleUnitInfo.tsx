@@ -32,6 +32,7 @@ import {
 } from "../UnitEditorPanel";
 import { LogisticsChips, LogisticsSection, logisticsSig } from "./LogisticsSection";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
+import { RouteAlgorithmPills } from "./AutoRouteToggle";
 import { AmmoEditor, canMountHf } from "./AmmoEditor";
 import { effectiveSchedule, formatSimClock } from "../../wargame/sim/schedule";
 import { apparentKind } from "../../wargame/sim/deception";
@@ -107,9 +108,12 @@ export function ConsoleUnitInfo() {
   usePlanningHotkeys(mode);
 
   const planningId = editorStore.getPlanningUnitId();
+  const planningIds = editorStore.getPlanningUnitIds();
   const buoy = editorStore.getSonobuoyDraft();
   const followId = mode === "planRoute" ? planningId : mode === "defineSonobuoyArea" ? buoy.unitId : null;
   const unit = followId ? scenarioStore.getState().units[followId] ?? null : scenarioStore.getSelectedUnit();
+  const selectedIds = scenarioStore.getSelectedUnitIds();
+  const swarmIds = !followId && unit && selectedIds.length > 1 && selectedIds.includes(unit.id) ? [...selectedIds] : null;
 
   if (!unit) return <EmptyHint />;
 
@@ -136,6 +140,24 @@ export function ConsoleUnitInfo() {
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <span style={{ width: 12, height: 12, borderRadius: "50%", background: sideColor, flexShrink: 0 }} />
         <span style={{ fontSize: 20, fontWeight: 800, whiteSpace: "nowrap" }}>{unit.callsign}</span>
+        {swarmIds && (
+          <span data-testid="swarm-badge" style={{
+            display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 8px", borderRadius: 999,
+            background: "rgba(251, 146, 60, 0.22)", border: "1px solid rgba(251, 146, 60, 0.65)",
+            color: "#fed7aa", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0,
+          }}>
+            {lang === "en" ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`}
+            <button type="button" className="wg-btn" data-testid="swarm-single-btn"
+              title={lang === "en" ? "Select only this boat (or Alt+click)" : "只選此單艘（或 Alt+點擊）"}
+              onClick={() => scenarioStore.setSelectedUnitId(unit.id)}
+              style={{
+                padding: "0 5px", borderRadius: 4, border: "1px solid rgba(251, 146, 60, 0.5)",
+                background: "rgba(15, 23, 42, 0.5)", color: "#fed7aa", fontSize: 11, cursor: "pointer", fontFamily: "inherit",
+              }}>
+              {lang === "en" ? "Single" : "單艘"}
+            </button>
+          </span>
+        )}
         <span style={{ fontSize: 14, color: muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
           {unit.displayName}
           {" · "}{side ? sideName(side, lang === "en") : unit.sideId}
@@ -153,10 +175,14 @@ export function ConsoleUnitInfo() {
               style={iconBtn(false)} onClick={() => unitMenuStore.openDialog("attributes", unit.id)}>
               <ClipboardList size={14} />
             </button>
-            {unit.core.speedKnots > 0 && <button className="wg-btn" data-testid="unit-schedule-btn" title={lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵"}
-              style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4 }}
-              onClick={() => unitMenuStore.openDialog("schedule", unit.id)}>
-              <CalendarClock size={14} />{(() => { const n = effectiveSchedule(unit, scenarioStore.getState().pendingCommands)?.length; return n ? ` ${n}` : ""; })()}
+            {unit.core.speedKnots > 0 && <button className="wg-btn" data-testid="unit-schedule-btn" title={swarmIds
+                ? (lang === "en" ? `Schedule for all ${swarmIds.length} boats` : `行程表（一次套用至全部 ${swarmIds.length} 艘無人艇）`)
+                : (lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵")}
+              style={{ ...iconBtn(!!swarmIds), width: "auto", padding: "0 8px", gap: 4 }}
+              onClick={() => unitMenuStore.openDialog("schedule", unit.id, swarmIds ?? undefined)}>
+              <CalendarClock size={14} />{swarmIds
+                ? (lang === "en" ? ` ×${swarmIds.length}` : ` 整群×${swarmIds.length}`)
+                : (() => { const n = effectiveSchedule(unit, scenarioStore.getState().pendingCommands)?.length; return n ? ` ${n}` : ""; })()}
             </button>}
             <button className="wg-btn" data-testid="unit-rename-btn" title={lang === "en" ? "Rename" : "重新命名"} style={iconBtn(false)}
               onClick={() => unitMenuStore.openDialog("rename", unit.id)}>
@@ -175,10 +201,15 @@ export function ConsoleUnitInfo() {
           <button className="wg-btn" title={mode === "placeUnit" ? `${t("Delete Unit")} (Delete)` : `${t("Delete Unit")} (Ctrl+Z)`} data-testid="unit-delete"
             style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4, color: "#fca5a5", borderColor: "rgba(239,68,68,0.5)" }}
             onClick={() => {
-              const msg = lang === "en" ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`;
-              if (confirm(msg)) editorStore.deleteUnit(unit.id);
+              const msg = swarmIds
+                ? (lang === "en" ? `Delete all ${swarmIds.length} USVs in this swarm?` : `刪除這群全部 ${swarmIds.length} 艘無人艇？`)
+                : (lang === "en" ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`);
+              if (confirm(msg)) {
+                if (swarmIds) editorStore.deleteUnits(swarmIds);
+                else editorStore.deleteUnit(unit.id);
+              }
             }}>
-            <Trash2 size={14} /> {lang === "en" ? "Delete" : "刪除"}
+            <Trash2 size={14} /> {swarmIds ? (lang === "en" ? `Delete ×${swarmIds.length}` : `刪整群×${swarmIds.length}`) : (lang === "en" ? "Delete" : "刪除")}
           </button>
         )}
         <button className="wg-btn" title={t("Close")} style={iconBtn(false)}
@@ -212,8 +243,13 @@ export function ConsoleUnitInfo() {
       {/* 主體：依模式切換 */}
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", fontSize: 14 }}>
         {isPlanning ? (
-          <Banner color="#fb923c" title={t("Plan Route Mode")}>
+          <Banner color="#fb923c" title={planningIds.length > 1
+            ? `${t("Plan Route Mode")} · ${lang === "en" ? `Swarm ×${planningIds.length}` : `蜂群 ×${planningIds.length}`}`
+            : t("Plan Route Mode")}>
             <div>{t("Plan Route Mode hint")}</div>
+            {cat.domain !== "air" && (
+              <div style={{ marginTop: 4 }}><RouteAlgorithmPills compact /></div>
+            )}
             <div style={mono}>
               {route.length} {t("waypoints")} · {v.totalKm.toFixed(1)} km · ETA {formatEta(v.totalSec)} · {t("remaining fuel")} {v.remainingFuelKm.toFixed(0)} km
             </div>
@@ -238,6 +274,14 @@ export function ConsoleUnitInfo() {
                 <Chip k={lang === "en" ? "Detect" : "偵測"} v={`${unit.core.detectionRangeKm} km`} />
                 <Chip k={t("Current Route")} v={unit.waypoints.length === 0 ? "—"
                   : `${unit.waypoints.length} ${t("waypoints")} · ${v.totalKm.toFixed(0)} km · ETA ${formatEta(v.totalSec)}`} />
+                {unit.core.speedKnots > 0 && cat.domain !== "air" && (
+                  <span style={{
+                    display: "inline-flex", alignItems: "center", padding: "1px 6px", borderRadius: 4,
+                    background: "rgba(30, 41, 59, 0.7)", border: "1px solid rgba(148, 163, 184, 0.22)",
+                  }}>
+                    <RouteAlgorithmPills compact />
+                  </span>
+                )}
                 <EngagingChip unit={unit} />
                 {typeof unit.extensions.endurance === "number" && (
                   <Chip k={t("Endurance")} v={`${unit.extensions.endurance} hr`} />

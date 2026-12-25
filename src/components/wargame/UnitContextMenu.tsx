@@ -57,11 +57,13 @@ export function UnitContextMenu() {
 
   const rawUnit = menu?.unitId ? scenarioStore.getState().units[menu.unitId] : null;
   const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : null;
+  const selectedIds = scenarioStore.getSelectedUnitIds();
+  const swarmIds = unit && selectedIds.length > 1 && selectedIds.includes(unit.id) ? [...selectedIds] : null;
   const flag = menu?.flagId ? flagStore.get(menu.flagId) : undefined;
   const unitFlags = unit ? flagStore.forUnit(unit.id) : [];
   const canDelete = !!unit && !netStore.isMultiplayer();
   const special = unit ? specialActions(unit, en) : [];
-  const rows = unit ? 6 + (rangeRingStore.count() > 0 ? 1 : 0) + unitFlags.length + special.length + (canDelete ? 1 : 0) : 5;
+  const rows = unit ? 6 + (swarmIds ? 1 : 0) + (rangeRingStore.count() > 0 ? 1 : 0) + unitFlags.length + special.length + (canDelete ? 1 : 0) : 5;
   const x = menu ? Math.min(menu.x, window.innerWidth - 290) : 0;
   const y = menu ? Math.min(menu.y, window.innerHeight - 48 - rows * 38) : 0;
   const movable = !!unit && unit.core.speedKnots > 0;
@@ -82,15 +84,30 @@ export function UnitContextMenu() {
         <div data-unit-menu data-testid="unit-menu" role="menu" style={box} onContextMenu={(e) => e.preventDefault()}>
           <div style={head}>
             <span style={{ color: "#e2e8f0", fontWeight: 700 }}>{unit.callsign}</span>
+            {swarmIds && (
+              <span style={{
+                marginLeft: 6, padding: "1px 6px", borderRadius: 999, fontSize: 11, fontWeight: 700,
+                background: "rgba(251, 146, 60, 0.22)", border: "1px solid rgba(251, 146, 60, 0.6)", color: "#fed7aa",
+              }}>
+                {en ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`}
+              </span>
+            )}
             <span> · {en ? UNIT_KIND_DISPLAY_EN[unit.kind] ?? unit.kind : UNIT_CATALOG[unit.kind]?.displayName ?? unit.kind}</span>
           </div>
+          {swarmIds && (
+            <MenuItem testId="menu-select-single" icon={<Crosshair size={15} />}
+              label={en ? "Select only this boat" : "只選此單艘"}
+              onClick={() => { scenarioStore.setSelectedUnitId(unit.id); unitMenuStore.closeMenu(); }} />
+          )}
           <MenuItem testId="menu-attributes" icon={<ClipboardList size={15} />}
             label={en ? "Attributes (schedule / ammo / provisions)…" : "屬性（行程 / 彈藥 / 糧秣）…"}
             onClick={() => unitMenuStore.openDialog("attributes", unit.id)} />
           {movable && (
             <MenuItem testId="menu-schedule" icon={<CalendarClock size={15} />}
-              label={en ? "Schedule (seq / arrival / location)…" : "行程表（項次 / 到達時間 / 地點）…"}
-              onClick={() => unitMenuStore.openDialog("schedule", unit.id)} />
+              label={swarmIds
+                ? (en ? `Schedule for all ${swarmIds.length} boats…` : `行程表（套用至整群 ${swarmIds.length} 艘）…`)
+                : (en ? "Schedule (seq / arrival / location)…" : "行程表（項次 / 到達時間 / 地點）…")}
+              onClick={() => unitMenuStore.openDialog("schedule", unit.id, swarmIds ?? undefined)} />
           )}
           <MenuItem testId="menu-rename" icon={<Pencil size={15} />}
             label={en ? "Rename…" : "重新命名…"}
@@ -126,11 +143,18 @@ export function UnitContextMenu() {
           ))}
           {canDelete && (
             <MenuItem testId="menu-delete-unit" danger icon={<Trash2 size={15} />}
-              label={en ? "Delete unit (Ctrl+Z to undo)" : "刪除單位（Ctrl+Z 可復原）"}
+              label={swarmIds
+                ? (en ? `Delete all ${swarmIds.length} boats (Ctrl+Z to undo)` : `刪除整群 ${swarmIds.length} 艘（Ctrl+Z 可復原）`)
+                : (en ? "Delete unit (Ctrl+Z to undo)" : "刪除單位（Ctrl+Z 可復原）")}
               onClick={() => {
                 unitMenuStore.closeMenu();
-                const msg = en ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`;
-                if (window.confirm(msg)) editorStore.deleteUnit(unit.id);
+                const msg = swarmIds
+                  ? (en ? `Delete all ${swarmIds.length} USVs in this swarm?` : `刪除這群全部 ${swarmIds.length} 艘無人艇？`)
+                  : (en ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`);
+                if (window.confirm(msg)) {
+                  if (swarmIds) editorStore.deleteUnits(swarmIds);
+                  else editorStore.deleteUnit(unit.id);
+                }
               }} />
           )}
         </div>
@@ -173,7 +197,7 @@ export function UnitContextMenu() {
           <Flag size={14} style={{ verticalAlign: -2, marginRight: 6 }} />{picking}
         </div>
       )}
-      {dialog?.kind === "schedule" && <ScheduleDialog unitId={dialog.unitId} />}
+      {dialog?.kind === "schedule" && <ScheduleDialog key={`${dialog.unitId}-${dialog.unitIds?.join(",") ?? ""}`} unitId={dialog.unitId} unitIds={dialog.unitIds} />}
       {dialog?.kind === "rename" && <RenameDialog unitId={dialog.unitId} />}
       {dialog?.kind === "attributes" && <UnitAttributesDialog key={dialog.unitId} unitId={dialog.unitId} />}
       {dialog?.kind === "flag" && <FlagDialog key={dialog.flagId} flagId={dialog.flagId} isNew={dialog.isNew} />}
@@ -200,6 +224,8 @@ function MenuItem({ icon, label, onClick, testId, danger = false, disabled = fal
  */
 export function UnitScheduleActions({ unit }: { unit: import("../../wargame/types").Unit }) {
   const en = useLang() === "en";
+  const selectedIds = scenarioStore.getSelectedUnitIds();
+  const swarmIds = selectedIds.length > 1 && selectedIds.includes(unit.id) ? [...selectedIds] : undefined;
   const sched = effectiveSchedule(unit, scenarioStore.getState().pendingCommands);
   const next = sched?.find((s) => s.reachedSimSec === undefined);
   const btn: React.CSSProperties = {
@@ -214,8 +240,8 @@ export function UnitScheduleActions({ unit }: { unit: import("../../wargame/type
         <ClipboardList size={13} /> {en ? "Attributes" : "屬性"}
       </button>
       {unit.core.speedKnots > 0 && <button type="button" className="wg-btn" data-testid="unit-schedule-btn" style={btn}
-        onClick={() => unitMenuStore.openDialog("schedule", unit.id)}>
-        <CalendarClock size={13} /> {en ? "Schedule" : "行程表"}
+        onClick={() => unitMenuStore.openDialog("schedule", unit.id, swarmIds)}>
+        <CalendarClock size={13} /> {swarmIds ? (en ? `Schedule ×${swarmIds.length}` : `整群行程 ×${swarmIds.length}`) : (en ? "Schedule" : "行程表")}
         {unit.schedule && unit.schedule.length > 0 && <span style={{ color: "#94a3b8" }}>({unit.schedule.length})</span>}
       </button>}
       <button type="button" className="wg-btn" data-testid="unit-rename-btn" style={btn}

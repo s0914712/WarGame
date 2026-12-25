@@ -84,7 +84,7 @@ import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
 import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
 import { mapPackStore } from "./map/mapPack";
-import { preloadLandForRouting } from "./map/autoRoute";
+import { autoRouteStore, preloadLandForRouting } from "./map/autoRoute";
 import { detectWebGL2, mapFailHelp } from "./map/mapSupport";
 import { langStore } from "./wargame/i18n/lang";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -394,6 +394,11 @@ export default function WargameApp() {
           if (!targetId || !editorStore.pickAttackTarget(targetId)) editorStore.cancel();
           return;
         }
+        if (mode === "moveTarget") {
+          // 指令卡「移動」鈕 / M 鍵：點地圖立即移動（Shift 連點排隊航點）
+          editorStore.pickMoveDestination(e.lngLat.lng, e.lngLat.lat, (e.originalEvent as MouseEvent).shiftKey);
+          return;
+        }
         if (mode === "placeUnit" && minefieldStore.isPlacing()) {
           // 海上雷區地形：點既有雷區 → 移除；海上空白處 → 放一片（陸地不放）
           minefieldStore.clickAt(e.lngLat.lng, e.lngLat.lat);
@@ -405,21 +410,32 @@ export default function WargameApp() {
           const hitId = hit[0]?.properties?.id as string | undefined;
           if (hitId) { roadblockStore.remove(hitId); return; }
           let { lng, lat } = e.lngLat;
-          const g = mapPackStore.roadGraph();
+          const g = autoRouteStore.getRoadGraph();
           const near = g ? nearestRoadNode(g, lng, lat) : null;
           if (g && near && near.meters <= 1000) { lng = g.lng[near.node]!; lat = g.lat[near.node]!; }
           roadblockStore.add(lng, lat);
           return;
         }
+        const selectClicked = (id: string | null, altKey: boolean) => {
+          if (!id) { scenarioStore.setSelectedUnitId(null); return; }
+          const u = scenarioStore.getState().units[id];
+          const pov = handoffViewStore.getActiveSideId();
+          const ownUsv = !!u && u.kind === "usv" && u.hpCurrent > 0
+            && netStore.canControlSide(u.sideId) && (!pov || pov === u.sideId);
+          scenarioStore.selectUnitOrSwarm(id, ownUsv && !altKey);
+        };
         if (mode === "placeUnit") {
-          // 點到（或點在旁邊）既有單位 → 選取；空白處 → 放新單位並選取它（可直接 Delete / 刪除）
+          // 點到（或點在旁邊）既有單位 → 選取（自殺無人艇自動全選整群，Alt+點只選單艘）；空白處 → 放新單位
           const unitId = unitAtPoint(map, e.point);
-          if (unitId) { scenarioStore.setSelectedUnitId(unitId); return; }
+          if (unitId) { selectClicked(unitId, (e.originalEvent as MouseEvent).altKey); return; }
           const placed = editorStore.placeUnitAt(e.lngLat.lng, e.lngLat.lat);
-          if (placed) scenarioStore.setSelectedUnitId(placed.id);
+          // 蜂群放置已由 placeUnitAt 全選；單艘放置才選取單一單位
+          if (placed && !(placed.kind === "usv" && editorStore.getSwarmSize() > 1)) {
+            scenarioStore.setSelectedUnitId(placed.id);
+          }
           return;
         }
-        scenarioStore.setSelectedUnitId(unitAtPoint(map, e.point));
+        selectClicked(unitAtPoint(map, e.point), (e.originalEvent as MouseEvent).altKey);
       });
 
       // 右鍵：RTS 式指令（已選單位）。
@@ -430,6 +446,11 @@ export default function WargameApp() {
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
         if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
         if (grgStore.getMapMode()) { e.preventDefault(); grgStore.setMapMode(null); return; }
+        if (editorStore.getMode() === "moveTarget" || editorStore.getMode() === "attackTarget") {
+          e.preventDefault();
+          editorStore.cancel();
+          return;
+        }
         // 右鍵點到己方單位 → 單位選單（屬性 / 行程表 / 重新命名 / 插旗）；點到目的地旗子 → 旗子選單
         if (editorStore.getMode() === "view" || editorStore.getMode() === "placeUnit") {
           const pov = handoffViewStore.getActiveSideId();
@@ -447,22 +468,27 @@ export default function WargameApp() {
               && netStore.canControlSide(hu.sideId) && (!pov || pov === hu.sideId)) {
             e.preventDefault();
             const oe = e.originalEvent as MouseEvent;
-            scenarioStore.setSelectedUnitId(hu.id);
+            const curIds = scenarioStore.getSelectedUnitIds();
+            if (curIds.length > 1 && curIds.includes(hu.id)) {
+              scenarioStore.setSelectedUnitIds(curIds, hu.id);
+            } else {
+              scenarioStore.selectUnitOrSwarm(hu.id, hu.kind === "usv" && !oe.altKey);
+            }
             unitMenuStore.openMenu(hu.id, oe.clientX, oe.clientY);
             return;
           }
         }
         if (editorStore.getMode() !== "view") return;   // 規劃 / 放置模式不攔右鍵
         if (searchPlannerStore.isMapClickMode()) return;
-        const unitId = scenarioStore.getSelectedUnitId();
-        if (!unitId) return;
+        const selectedIds = scenarioStore.getSelectedUnitIds();
+        if (selectedIds.length === 0) return;
         e.preventDefault();
         // 先判斷右鍵是否點在某個單位上
         const feats = map.queryRenderedFeatures(e.point, { layers: [SYMBOL_LAYER_ID] });
         const targetId = feats.length > 0 ? (feats[0]?.properties?.unitId as string | undefined) : undefined;
-        if (targetId && editorStore.quickEngage(unitId, targetId)) return;   // 攻擊敵方單位
+        if (targetId && editorStore.quickEngageMany(selectedIds, targetId)) return;   // 攻擊敵方單位
         const additive = (e.originalEvent as MouseEvent).shiftKey;
-        editorStore.quickMove(unitId, e.lngLat.lng, e.lngLat.lat, additive);
+        editorStore.quickMoveMany(selectedIds, e.lngLat.lng, e.lngLat.lat, additive);
       });
 
       // cursor
@@ -471,7 +497,7 @@ export default function WargameApp() {
         const mode = editorStore.getMode();
         if (hexStore.getBrush()) { canvas.style.cursor = "crosshair"; return; }
         const picking = searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking();
-        canvas.style.cursor = (picking || mode === "planRoute" || mode === "placeUnit" || mode === "defineSonobuoyArea" || mode === "attackTarget") ? "crosshair" : "";
+        canvas.style.cursor = (picking || mode === "planRoute" || mode === "placeUnit" || mode === "defineSonobuoyArea" || mode === "attackTarget" || mode === "moveTarget") ? "crosshair" : "";
       };
       editorStore.subscribe(updateCursor);
       searchPlannerStore.subscribe(updateCursor);

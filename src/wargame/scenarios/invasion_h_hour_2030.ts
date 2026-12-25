@@ -241,7 +241,7 @@ const BLUE_UNITS: Unit[] = [
   mkUnit("BLUE-SOF-PH", "blue", "sof", "FROG-PH", "海龍蛙兵 - 澎湖", 119.58, 23.57),
 
   // ── 無人艇 / 誘餌（電子戰與不對稱作戰）──
-  // 台中港外自殺無人艇蜂群（待命，敵艦進入 20 km 自動衝撞）
+  // 台中港外自殺無人艇蜂群（待命，敵艦進入 1 km 自動衝撞）
   mkUnit("BLUE-USV-01", "blue", "usv", "USV-TC-1", "自殺無人艇 - 台中 1", 120.40, 24.28),
   mkUnit("BLUE-USV-02", "blue", "usv", "USV-TC-2", "自殺無人艇 - 台中 2", 120.42, 24.30),
   mkUnit("BLUE-USV-03", "blue", "usv", "USV-TC-3", "自殺無人艇 - 台中 3", 120.40, 24.32),

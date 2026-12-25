@@ -59,7 +59,19 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
 
   // 3. 移動
   const unitsMoved: Record<UnitId, Unit> = {};
-  for (const u of Object.values(unitsAfterRtb)) {
+  for (const u0 of Object.values(unitsAfterRtb)) {
+    let u = u0;
+    // 自殺無人艇已鎖定目標（如右鍵攻擊）且無行程表 → 最後一段持續追擊移動中目標直到進射程自爆
+    if (u.kind === "usv" && u.engagingTargetId && (!u.schedule || u.schedule.length === 0)) {
+      const chase = unitsAfterRtb[u.engagingTargetId];
+      if (chase && chase.hpCurrent > 0 && u.waypoints.length <= 1) {
+        u = {
+          ...u,
+          waypoints: [[chase.position.lng, chase.position.lat]],
+          position: { ...u.position, speedKnots: u.core.speedKnots },
+        };
+      }
+    }
     // 行程表：依到達時間調速（無行程 → 原樣）
     unitsMoved[u.id] = adjustDepth(advanceUnit(applySchedule(u, state.simTimeSec), dtSec), dtSec);
   }

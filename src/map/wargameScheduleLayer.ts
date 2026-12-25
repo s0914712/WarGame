@@ -30,9 +30,10 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
   const pts: GeoJSON.Feature[] = [];
   const lns: GeoJSON.Feature[] = [];
   const draft = unitMenuStore.getDraft();
+  const draftIdSet = new Set(draft.unitIds.length > 0 ? draft.unitIds : (draft.unitId ? [draft.unitId] : []));
   for (const u of Object.values(state.units)) {
     if (u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
-    if (draft.unitId === u.id) continue;   // 編輯中 → 只畫草稿
+    if (draftIdSet.has(u.id)) continue;   // 編輯中 → 只畫草稿
     const sched = effectiveSchedule(u, state.pendingCommands);
     if (!sched || sched.length === 0) continue;
     const color = colors.get(u.sideId) ?? "#94a3b8";
@@ -52,17 +53,20 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
     if (line.length >= 2) lns.push({ type: "Feature", properties: { color }, geometry: { type: "LineString", coordinates: line } });
   }
   if (draft.unitId) {
-    const u = state.units[draft.unitId];
-    const line: [number, number][] = u ? [[u.position.lng, u.position.lat]] : [];
+    const draftIds = draft.unitIds.length > 0 ? draft.unitIds : [draft.unitId];
     for (const d of draft.stops) {
-      line.push([d.lng, d.lat]);
       pts.push({
         type: "Feature",
         properties: { color: DRAFT, done: 0, num: d.label.split(" ")[0] ?? "", label: d.label },
         geometry: { type: "Point", coordinates: [d.lng, d.lat] },
       });
     }
-    if (line.length >= 2) lns.push({ type: "Feature", properties: { color: DRAFT }, geometry: { type: "LineString", coordinates: line } });
+    for (const id of draftIds) {
+      const u = state.units[id];
+      if (!u) continue;
+      const line: [number, number][] = [[u.position.lng, u.position.lat], ...draft.stops.map((d): [number, number] => [d.lng, d.lat])];
+      if (line.length >= 2) lns.push({ type: "Feature", properties: { color: DRAFT }, geometry: { type: "LineString", coordinates: line } });
+    }
   }
   return { pts: { type: "FeatureCollection", features: pts }, lns: { type: "FeatureCollection", features: lns } };
 }

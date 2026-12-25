@@ -11,6 +11,7 @@
  * 道路阻絕（RoadBlock）：半徑內的路段在 A* 中不可通行 → 自動繞道（blockedEdgeMask）。
  */
 import type { LngLat } from "../types";
+import { nowMs, type RouteAlgorithm, type RouteSearchStats } from "./bfsRoute";
 
 /** 道路等級 → 估計車速（km/h）。links（匝道）用較低速 */
 const CLASS_SPEED_KMH: Record<string, number> = {
@@ -45,6 +46,8 @@ export interface RoadRoute {
   km: number;
   /** 起 / 終點到最近道路的直線距離（km） */
   offRoadKm: number;
+  /** 搜尋統計（演算法、走訪節點數、耗時） */
+  stats?: RouteSearchStats;
 }
 
 const R = 6371008.8;
@@ -246,8 +249,9 @@ class MinHeap {
   }
 }
 
-/** A*：節點 a → b，回傳節點序列（找不到 = null） */
-function astar(g: RoadGraph, a: number, b: number, blocked?: Uint8Array | null): number[] | null {
+/** A*：節點 a → b，回傳節點序列與走訪數（找不到 = null） */
+function astar(g: RoadGraph, a: number, b: number, blocked?: Uint8Array | null): { nodes: number[]; visited: number } | null {
+  if (a === b) return { nodes: [a], visited: 1 };
   const n = g.nodeCount;
   const gScore = new Float64Array(n).fill(Infinity);
   const came = new Int32Array(n).fill(-1);
@@ -257,11 +261,13 @@ function astar(g: RoadGraph, a: number, b: number, blocked?: Uint8Array | null):
   const open = new MinHeap();
   gScore[a] = 0;
   open.push(a, h(a));
+  let visited = 0;
   while (open.size > 0) {
     const cur = open.pop();
-    if (cur === b) break;
     if (closed[cur]) continue;
     closed[cur] = 1;
+    visited++;
+    if (cur === b) break;
     const gc = gScore[cur]!;
     for (let p = g.adjStart[cur]!; p < g.adjStart[cur + 1]!; p++) {
       if (blocked && blocked[p]) continue;
@@ -275,10 +281,47 @@ function astar(g: RoadGraph, a: number, b: number, blocked?: Uint8Array | null):
       }
     }
   }
-  if (a !== b && came[b] === -1) return null;
+  if (came[b] === -1) return null;
   const path: number[] = [b];
   for (let c = b; c !== a; ) { c = came[c]!; path.push(c); }
-  return path.reverse();
+  return { nodes: path.reverse(), visited };
+}
+
+/** BFS：節點 a → b（無權重最少轉折段數，定長 Int32Array FIFO 佇列，避開阻絕邊） */
+function bfsRoad(g: RoadGraph, a: number, b: number, blocked?: Uint8Array | null): { nodes: number[]; visited: number } | null {
+  if (a === b) return { nodes: [a], visited: 1 };
+  const n = g.nodeCount;
+  const came = new Int32Array(n).fill(-1);
+  const seen = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  seen[a] = 1;
+  queue[tail++] = a;
+  let visited = 0;
+  let found = false;
+  while (head < tail) {
+    const cur = queue[head++]!;
+    visited++;
+    for (let p = g.adjStart[cur]!; p < g.adjStart[cur + 1]!; p++) {
+      if (blocked && blocked[p]) continue;
+      const nb = g.adjTo[p]!;
+      if (seen[nb]) continue;
+      seen[nb] = 1;
+      came[nb] = cur;
+      if (nb === b) {
+        visited++;
+        found = true;
+        break;
+      }
+      queue[tail++] = nb;
+    }
+    if (found) break;
+  }
+  if (!found) return null;
+  const path: number[] = [b];
+  for (let c = b; c !== a; ) { c = came[c]!; path.push(c); }
+  return { nodes: path.reverse(), visited };
 }
 
 /** Douglas–Peucker（公尺容差），保留頭尾 */
@@ -310,6 +353,8 @@ export function simplifyPath(pts: LngLat[], tolM: number): LngLat[] {
 }
 
 export interface RoadRouteOptions {
+  /** 搜尋演算法：預設 "astar"（最快時間）；可切換 "bfs"（廣度優先最少節點段數） */
+  algorithm?: RouteAlgorithm;
   /** 起 / 終點離道路超過此距離就不規劃（km），預設 15 */
   maxOffRoadKm?: number;
   /** 簡化容差（公尺），預設 60 */
@@ -318,6 +363,8 @@ export interface RoadRouteOptions {
   maxPoints?: number;
   /** 不可通行的邊（blockedEdgeMask 產生，對應 adjTo 索引） */
   blocked?: Uint8Array | null;
+  /** 目前啟用的道路阻絕點數（僅用於搜尋統計回報） */
+  obstacleCount?: number;
 }
 
 /** 道路阻絕點：半徑內的路段一律不可通行 */
@@ -418,8 +465,10 @@ function simplifyAdaptive(pts: LngLat[], tolM: number, maxPoints: number): LngLa
   return out;
 }
 
-/** from → to 沿道路的最快路徑；離路太遠 / 不連通 → null（呼叫端改走直線） */
+/** from → to 沿道路的路徑（A* 最快時間 / BFS 廣度優先）；離路太遠 / 不連通 → null（呼叫端改走直線） */
 export function routeOnRoads(g: RoadGraph, from: LngLat, to: LngLat, opts: RoadRouteOptions = {}): RoadRoute | null {
+  const t0 = nowMs();
+  const algorithm: RouteAlgorithm = opts.algorithm ?? "astar";
   const maxOff = (opts.maxOffRoadKm ?? 15) * 1000;
   let s = nearestRoadNode(g, from[0], from[1]);
   let t = nearestRoadNode(g, to[0], to[1]);
@@ -434,17 +483,30 @@ export function routeOnRoads(g: RoadGraph, from: LngLat, to: LngLat, opts: RoadR
     if (optA <= optB) t = t2!; else s = s2!;
   }
   if (s.meters > maxOff || t.meters > maxOff) return null;
-  const nodes = astar(g, s.node, t.node, opts.blocked);
-  if (!nodes) return null;
+  const res = algorithm === "bfs"
+    ? bfsRoad(g, s.node, t.node, opts.blocked)
+    : astar(g, s.node, t.node, opts.blocked);
+  if (!res) return null;
+  const nodes = res.nodes;
   let roadM = 0;
   for (let i = 1; i < nodes.length; i++) {
     roadM += approxMeters(g.lng[nodes[i - 1]!]!, g.lat[nodes[i - 1]!]!, g.lng[nodes[i]!]!, g.lat[nodes[i]!]!);
   }
   const raw: LngLat[] = [from, ...nodes.map((i) => [g.lng[i]!, g.lat[i]!] as LngLat), to];
+  const path = simplifyAdaptive(raw, opts.simplifyM ?? 60, opts.maxPoints ?? 200);
   return {
-    path: simplifyAdaptive(raw, opts.simplifyM ?? 60, opts.maxPoints ?? 200),
+    path,
     km: (roadM + s.meters + t.meters) / 1000,
     offRoadKm: (s.meters + t.meters) / 1000,
+    stats: {
+      algorithm,
+      mode: "road-graph",
+      visited: res.visited,
+      elapsedMs: nowMs() - t0,
+      waypoints: Math.max(1, path.length - 1),
+      obstaclesAvoided: opts.blocked ? (opts.obstacleCount ?? 1) : 0,
+      direct: false,
+    },
   };
 }
 

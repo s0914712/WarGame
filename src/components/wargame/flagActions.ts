@@ -40,12 +40,17 @@ export function flagOrderableUnit(flag: DestFlag): Unit | null {
   return u && u.hpCurrent > 0 && u.core.speedKnots > 0 && netStore.canControlSide(u.sideId) ? u : null;
 }
 
-/** 命令旗子的單位前往旗子（地面沿道路 / 艦艇繞陸，同右鍵移動） */
+/** 命令旗子的單位（或包含它的已選蜂群）前往旗子（地面沿道路 / 艦艇繞陸，同右鍵移動） */
 export function orderToFlag(flag: DestFlag): boolean {
   const u = flagOrderableUnit(flag);
   if (!u) return false;
   unitMenuStore.closeMenu();
-  scenarioStore.setSelectedUnitId(u.id);
-  editorStore.quickMove(u.id, flag.lng, flag.lat, false);
+  const selectedIds = scenarioStore.getSelectedUnitIds();
+  if (selectedIds.length > 1 && selectedIds.includes(u.id)) {
+    editorStore.quickMoveMany(selectedIds, flag.lng, flag.lat, false);
+  } else {
+    scenarioStore.setSelectedUnitId(u.id);
+    editorStore.quickMove(u.id, flag.lng, flag.lat, false);
+  }
   return true;
 }

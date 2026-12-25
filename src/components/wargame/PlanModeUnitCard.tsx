@@ -22,7 +22,7 @@ export function PlanModeUnitCard() {
       border: "1px solid rgba(251, 146, 60, 0.5)",
       boxShadow: "0 10px 30px rgba(0, 0, 0, 0.45)",
       color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-      display: "flex", flexDirection: "column", overflow: "auto",
+      display: "flex", flexDirection: "column", overflow: "visible",
     }}>
       <ConsoleUnitInfo />
     </div>

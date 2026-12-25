@@ -398,8 +398,8 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 檔案格式 | magic `WGMAP\0\1\0` + uint32 表頭長度 + 表頭 JSON + 資料區（衛星 / 正射 JPEG 逐張 offset/len、道路 gzip GeoJSON、細部道路 `detailRoads.chunks` 逐塊 offset/len）。表頭版本仍為 1（新欄位皆選填，舊版 app 讀新資料包只是看不到細部道路）。app 用 `Blob.slice` 按需讀（`file://` 不能 fetch 同資料夾檔案，只能 `<input type=file>`） |
 | 衛星底圖 | Mapbox `CustomSourceInterface` raster source（`loadTile` → `createImageBitmap`），style JSON 放不進去 → `applyStyleExtras()` 在 style.load 後加 |
 | 出處標示 | 地圖右下角 attribution 自動顯示 OSM / EOX / NLSC，**不可移除**（授權條件） |
-| 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）。右鍵移動 / 規劃航線時：**地面單位**沿道路走最快路徑（需資料包；A* 依道路等級時速加權）；**水面艦 / 潛艦**直線碰到陸地就繞行（用內建海岸線，不需資料包）；空中維持直線。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
-| 程式位置 | 純函式 `src/wargame/routing/{roadGraph,seaRoute}.ts`（MCP server 也能用）；資料包 `src/map/mapPack.ts`；接線 `src/map/autoRoute.ts` 注入 `editorStore.setRouteAssist()`（`src/wargame` 不依賴 `src/map`） |
+| 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）與底部控制台演算法切換（**A\*** / **BFS** / 直線）。右鍵移動 / 規劃航線 / 移動指令時：**地面單位**開機自動背景載入內建本島主要道路網（`public/geo/taiwan_roads.geojson.gz`，~3.9 MB，免載入 1 GB 衛星資料包即可沿道路走 A\* 最快路徑／BFS 最少節點段數並自動避開道路阻絕；`file://` 離線單檔未載資料包時自動退回陸地格網繞水域與阻絕）；**水面艦 / 潛艦**繞過內建海岸線，非掃雷水面艦同時避開可見敵方雷區；空中維持直線。選用 BFS 時上方提示列回報走訪格數／節點數與耗時。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
+| 程式位置 | 純函式 `src/wargame/routing/{bfsRoute,seaRoute,landGridRoute,roadGraph}.ts`（MCP server 也能用）；資料包 `src/map/mapPack.ts`；接線 `src/map/autoRoute.ts` 注入 `editorStore.setRouteAssist()`（`src/wargame` 不依賴 `src/map`） |
 
 坑：
 - 路網 junction 頂點相距 12–15 m，snap 太小 → 路網碎成數百個連通元件（台南→台東找不到路）。現用 snap 20 m + 斷頭路 60 m 內接起來 + 起終點落在不同元件時改吸附到對方元件。
@@ -594,8 +594,8 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | S3 | 敵後阻絕 + 破壞補給 | 右鍵「爆破道路」在單位位置放道路阻絕（耗 `demoCharges`，預設 2）；`sof_raid` 命中 AST / FLST → 庫存再砍 50% |
 | S4 | 投送 / 回收 | SOF 右鍵「登上 XX」（3 km 內有 `carryCapacity` 的潛艦 / 快艇 / 偵察無人艇 / 反潛直升機 / 登陸艦）；載具右鍵「放下特戰」→ 5 km 內最近陸地。載具被擊沉，搭載者一起陣亡 |
 | S5 | 戰損評估（BDA） | 敵方 HP 只有在己方 `bdaSensor`（特戰 / 銳鳶 / 銳穫 / 無人機 / 偵察無人艇）看著時才顯示；否則符號不畫血條、主控台顯示「無戰損評估」 |
-| U1 | 自殺無人艇 `usv` | 42 kn、炸藥 `usv_charge`（剖面 `surface_run`，只有近迫武器能在 2 km 內攔，Pk × 0.7、冷卻 8 s；接近目標 50 m 內引爆固定扣 30 HP） |
-| U2 | 蜂群 | Plan Mode 海上單位面板「蜂群 1 / 4 / 8」一次放 N 艘環形編隊；飽和近迫武器 |
+| U1 | 自殺無人艇 `usv` | 42 kn、10 km 內自動加速衝撞（脫離行程全速追擊移動目標）、射程 1 km 進入 `surface_run`（近迫武器 2 km 內可攔，Pk × 0.7、冷卻 8 s）、接近 50 m 自爆固定扣 30 HP；面對遠距火砲 / 飛彈具 70% 閃避機率 |
+| U2 | 蜂群 | Plan Mode 海上單位面板「蜂群 1 / 4 / 8」一次放 N 艘環形編隊；點選蜂群內任一艘自動全選整群（相鄰 ≤ 5 km 同陣營 USV），可一次套用相同行程表 / 航線 / 移動 / 攻擊（Alt+點擊或按「只選單艘」切回單艇） |
 | U3 | 警戒哨 `usv_recon` | 雷達 40 km + ESM + BDA，可載 1 組特戰 |
 | U4 | 假艦 `usv_decoy` | 冒充水面艦（訊號 150 km）吸引反艦飛彈 |
 | U5 | 布雷 `usv_mine` | 右鍵「布雷」在當前位置布 1.5 km 雷區（`minesLoaded` 12）；敵方水面艦（不含無人艇 / 潛艦）> 0.5 kn 通過，每 km 觸雷機率 min(0.5, 枚數 × 3%)，傷害 40% hpMax（`sim/mines.ts`，圖層 `map/wargameMineLayer.ts` 畫己方雷區 + 已偵知的敵方雷區）。雷區半徑隨枚數放大 `mineFieldRadiusKm(n)` = 1.5 km × √(n/12)，夾 1–3 km |

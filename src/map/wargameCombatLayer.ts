@@ -18,20 +18,21 @@ const LAYER_MISSILE = "wg-missile";
 const LAYER_EXPLOSION = "wg-explosion";
 const LAYER_EXPLOSION_FLASH = "wg-explosion-flash";
 
-const KIND_COLOR = ["match", ["get", "kind"], "interceptor", "#38bdf8", "torpedo", "#2dd4bf", "shell", "#fde047", "#fb923c"] as unknown as mapboxgl.Expression;
+const KIND_COLOR = ["match", ["get", "kind"], "interceptor", "#38bdf8", "torpedo", "#2dd4bf", "shell", "#fde047", "usv", "#f97316", "#fb923c"] as unknown as mapboxgl.Expression;
 
 /** 彈種：決定光點顏色 / 大小與拖尾長度 */
-type ProjectileKind = "interceptor" | "torpedo" | "shell" | "missile";
+type ProjectileKind = "interceptor" | "torpedo" | "shell" | "usv" | "missile";
 
 function projectileKind(m: Missile): ProjectileKind {
   if (m.role === "interceptor") return "interceptor";
   if (m.weaponId === "torpedo") return "torpedo";
   if (m.weaponId === "gun") return "shell";
+  if (m.profile === "surface_run" || m.weaponId === "usv_charge") return "usv";
   return "missile";
 }
 
 /** 拖尾最大長度（km）— 砲彈短促、飛彈長 */
-const TAIL_KM: Record<ProjectileKind, number> = { interceptor: 4, torpedo: 2.5, shell: 1.5, missile: 6 };
+const TAIL_KM: Record<ProjectileKind, number> = { interceptor: 4, torpedo: 2.5, shell: 1.5, usv: 0.6, missile: 6 };
 const TAIL_SEGMENTS = 4;
 
 function buildMissilesFC(missiles: Missile[]): GeoJSON.FeatureCollection {
@@ -139,7 +140,7 @@ export function attachWargameCombatLayer(map: MapboxMap): () => void {
     source: SRC_MISSILES,
     paint: {
       "circle-color": KIND_COLOR,
-      "circle-radius": ["match", ["get", "kind"], "shell", 2.5, "torpedo", 3, 4],
+      "circle-radius": ["match", ["get", "kind"], "shell", 2.5, "torpedo", 3, "usv", 5.5, 4],
       "circle-stroke-color": "#fff7ed",
       "circle-stroke-width": 1.5,
       "circle-blur": 0.3,

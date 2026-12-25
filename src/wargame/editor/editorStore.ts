@@ -34,15 +34,20 @@ function pauseForPlanning(): boolean {
 
 type Listener = () => void;
 
-export type EditorMode = "view" | "planRoute" | "placeUnit" | "defineSonobuoyArea" | "attackTarget";
+export type EditorMode = "view" | "planRoute" | "placeUnit" | "defineSonobuoyArea" | "attackTarget" | "moveTarget";
 
 let mode: EditorMode = "view";
 let planningUnitId: UnitId | null = null;
+let planningUnitIds: UnitId[] = [];
 let pendingWaypoints: LngLat[] = [];
 let wasRunningBeforePlan = false;
 
-// 攻擊選標（attackTarget 模式，A 鍵）：哪個己方單位要攻擊 — 不暫停時鐘（RTS 式）
+// 攻擊選標（attackTarget 模式，A 鍵）：哪個己方單位（或蜂群）要攻擊 — 不暫停時鐘（RTS 式）
 let attackUnitId: UnitId | null = null;
+let attackUnitIds: UnitId[] = [];
+// 移動選點（moveTarget 模式，點右下角「移動」鈕或 M 鍵）：點地圖即下達移動 — 不暫停時鐘（RTS 式）
+let moveUnitId: UnitId | null = null;
+let moveUnitIds: UnitId[] = [];
 
 // 聲標反潛屏幕 draft（defineSonobuoyArea 模式）
 let sonobuoyUnitId: UnitId | null = null;
@@ -102,6 +107,10 @@ export const editorStore = {
     return planningUnitId;
   },
 
+  getPlanningUnitIds(): readonly UnitId[] {
+    return planningUnitIds;
+  },
+
   getPendingWaypoints(): LngLat[] {
     return pendingWaypoints;
   },
@@ -158,6 +167,7 @@ export const editorStore = {
       }
       scenarioStore.addUnits(units);
       const ids = units.map((u) => u.id);
+      scenarioStore.setSelectedUnitIds(ids, ids[0]);
       undoStore.recordCustom(langStore.get() === "en" ? "Place swarm" : "放置蜂群", () => scenarioStore.removeUnits(ids));
       return units[0]!;
     }
@@ -198,32 +208,89 @@ export const editorStore = {
     return true;
   },
 
+  /** 批次刪除多個單位（如整群無人艇，Ctrl+Z 一次復原整批） */
+  deleteUnits(unitIds: readonly UnitId[]): boolean {
+    if (netStore.isMultiplayer()) return false;
+    const st = scenarioStore.getState().units;
+    const targets = unitIds.map((id) => st[id]).filter((u): u is Unit => !!u);
+    if (targets.length === 0) return false;
+    if (targets.length === 1) return this.deleteUnit(targets[0]!.id);
+    const ids = targets.map((u) => u.id);
+    scenarioStore.removeUnits(ids);
+    undoStore.recordCustom(
+      langStore.get() === "en" ? `Delete ${targets.length} units` : `刪除 ${targets.length} 個單位`,
+      () => scenarioStore.addUnits(targets),
+    );
+    return true;
+  },
+
   // ── 攻擊選標（A 鍵 → 左鍵點敵方單位）──────────────────────
   getAttackUnitId(): UnitId | null { return attackUnitId; },
 
-  startAttackTarget(unitId: UnitId): void {
+  startAttackTarget(unitId: UnitId, unitIds?: readonly UnitId[]): void {
     if (mode !== "view") return;
-    const u = scenarioStore.getState().units[unitId];
+    const st = scenarioStore.getState().units;
+    const u = st[unitId];
     if (!u || u.hpCurrent <= 0 || !netStore.canControlSide(u.sideId)) return;
+    const valid = (unitIds && unitIds.length > 0 ? unitIds : [unitId]).filter((id) => {
+      const m = st[id];
+      return !!m && m.hpCurrent > 0 && netStore.canControlSide(m.sideId);
+    });
     mode = "attackTarget";
-    attackUnitId = unitId;
+    attackUnitId = valid[0] ?? unitId;
+    attackUnitIds = valid.length > 0 ? valid : [unitId];
     notify();
   },
 
   /** attackTarget 模式下點到單位：有效敵方 → 下達接戰並回到 view；回傳是否成功 */
   pickAttackTarget(targetId: UnitId): boolean {
     if (mode !== "attackTarget" || !attackUnitId) return false;
-    const ok = this.quickEngage(attackUnitId, targetId);
+    const ids = attackUnitIds.length > 0 ? attackUnitIds : [attackUnitId];
+    const ok = this.quickEngageMany(ids, targetId);
     if (ok) this.exitPlanMode();
     return ok;
   },
 
-  startPlanRoute(unitId: UnitId): void {
-    if (mode === "planRoute" && planningUnitId === unitId) return;
-    const u = scenarioStore.getState().units[unitId];
+  // ── 移動選點（指令卡「移動」鈕 / M 鍵 → 左鍵點地圖移動，Shift 連續加點）──
+  getMoveUnitId(): UnitId | null { return moveUnitId; },
+
+  startMoveTarget(unitId: UnitId, unitIds?: readonly UnitId[]): void {
+    if (mode !== "view") return;
+    const st = scenarioStore.getState().units;
+    const u = st[unitId];
+    if (!u || u.hpCurrent <= 0 || u.core.speedKnots <= 0 || !netStore.canControlSide(u.sideId)) return;
+    const valid = (unitIds && unitIds.length > 0 ? unitIds : [unitId]).filter((id) => {
+      const m = st[id];
+      return !!m && m.hpCurrent > 0 && m.core.speedKnots > 0 && netStore.canControlSide(m.sideId);
+    });
+    mode = "moveTarget";
+    moveUnitId = valid[0] ?? unitId;
+    moveUnitIds = valid.length > 0 ? valid : [unitId];
+    notify();
+  },
+
+  /** moveTarget 模式下點地圖 → 移動選中單位（或整群）；未按 Shift 則回到 view */
+  pickMoveDestination(lng: number, lat: number, additive: boolean): boolean {
+    if (mode !== "moveTarget" || !moveUnitId) return false;
+    const ids = moveUnitIds.length > 0 ? moveUnitIds : [moveUnitId];
+    this.quickMoveMany(ids, lng, lat, additive);
+    if (!additive) this.exitPlanMode();
+    return true;
+  },
+
+  startPlanRoute(unitId: UnitId, unitIds?: readonly UnitId[]): void {
+    const st = scenarioStore.getState().units;
+    const u = st[unitId];
     if (u && !netStore.canControlSide(u.sideId)) return;
+    const valid = (unitIds && unitIds.length > 0 ? unitIds : [unitId]).filter((id) => {
+      const m = st[id];
+      return !!m && m.hpCurrent > 0 && netStore.canControlSide(m.sideId);
+    });
+    const nextIds = valid.length > 0 ? valid : [unitId];
+    if (mode === "planRoute" && planningUnitId === unitId && planningUnitIds.length === nextIds.length) return;
     mode = "planRoute";
     planningUnitId = unitId;
+    planningUnitIds = nextIds;
     pendingWaypoints = [];
     wasRunningBeforePlan = pauseForPlanning();
     notify();
@@ -256,14 +323,32 @@ export const editorStore = {
   commit(): void {
     if (mode !== "planRoute" || !planningUnitId) return;
     if (pendingWaypoints.length > 0) {
-      // 寫入指令佇列（engine 下一個 tick 就會套用）
-      submitCommand({
-        id: makeCmdId(),
-        unitId: planningUnitId,
-        simAtSec: wargameClock.getSimTime(),
-        kind: "set_waypoints",
-        waypoints: pendingWaypoints,
-      });
+      const ids = planningUnitIds.length > 0 ? planningUnitIds : [planningUnitId];
+      const simAtSec = wargameClock.getSimTime();
+      const st = scenarioStore.getState().units;
+      for (const uid of ids) {
+        const u = st[uid];
+        if (!u || u.hpCurrent <= 0 || !netStore.canControlSide(u.sideId)) continue;
+        // 主單位直接用 pendingWaypoints；其餘蜂群成員從各自位置接上同一條航線（繞陸自動展開首段）
+        const wps = uid === planningUnitId
+          ? pendingWaypoints
+          : [...expandLeg(u, [u.position.lng, u.position.lat], pendingWaypoints[0]!), ...pendingWaypoints.slice(1)];
+        submitCommand({
+          id: makeCmdId(),
+          unitId: uid,
+          simAtSec,
+          kind: "set_waypoints",
+          waypoints: wps,
+          schedule: null,
+        });
+        if (u.kind === "usv" && u.engagingTargetId) {
+          submitCommand({ id: makeCmdId(), unitId: uid, simAtSec, kind: "engage", targetUnitId: "" });
+        }
+        if (u.position.speedKnots <= 0) {
+          const cruise = Math.max(1, Math.round(u.core.speedKnots * 0.6));
+          submitCommand({ id: makeCmdId(), unitId: uid, simAtSec, kind: "set_speed", speedKnots: cruise });
+        }
+      }
     }
     this.exitPlanMode();
   },
@@ -334,11 +419,15 @@ export const editorStore = {
   exitPlanMode(): void {
     mode = "view";
     planningUnitId = null;
+    planningUnitIds = [];
     pendingWaypoints = [];
     sonobuoyUnitId = null;
     sonobuoyCornerA = null;
     sonobuoyCornerB = null;
     attackUnitId = null;
+    attackUnitIds = [];
+    moveUnitId = null;
+    moveUnitIds = [];
     if (wasRunningBeforePlan) {
       wargameClock.resume();
       wasRunningBeforePlan = false;
@@ -368,7 +457,10 @@ export const editorStore = {
     const from: LngLat = base[base.length - 1] ?? [unit.position.lng, unit.position.lat];
     const waypoints: LngLat[] = [...base, ...expandLeg(unit, from, [lng, lat])];
     const simAtSec = wargameClock.getSimTime();
-    submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints });
+    submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints, schedule: null });
+    if (unit.kind === "usv" && unit.engagingTargetId) {
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "engage", targetUnitId: "" });
+    }
     if (unit.position.speedKnots <= 0) {
       const cruise = Math.max(1, Math.round(unit.core.speedKnots * 0.6));
       submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_speed", speedKnots: cruise });
@@ -440,25 +532,68 @@ export const editorStore = {
     const hostile = (atkSide?.isHostileTo.includes(target.sideId) ?? false)
       || (tgtSide?.isHostileTo.includes(attacker.sideId) ?? false);
     if (!hostile) return false;
+    const simAtSec = wargameClock.getSimTime();
     submitCommand({
       id: makeCmdId(),
       unitId: attackerId,
-      simAtSec: wargameClock.getSimTime(),
+      simAtSec,
       kind: "engage",
       targetUnitId: targetId,
     });
+    // 自殺無人艇（短射程 1 km）：右鍵攻擊 / A 攻擊時同步全速朝目標衝鋒（繞過陸地）
+    if (attacker.kind === "usv") {
+      const from: LngLat = [attacker.position.lng, attacker.position.lat];
+      const to: LngLat = [target.position.lng, target.position.lat];
+      const waypoints = expandLeg(attacker, from, to);
+      submitCommand({ id: makeCmdId(), unitId: attackerId, simAtSec, kind: "set_waypoints", waypoints, schedule: null });
+      submitCommand({ id: makeCmdId(), unitId: attackerId, simAtSec, kind: "set_speed", speedKnots: attacker.core.speedKnots });
+    }
     return true;
   },
 
-  /** 清掉某個單位「目前已套用」的 waypoint（不是 pending）。 */
+  quickMoveMany(unitIds: readonly UnitId[], lng: number, lat: number, additive: boolean): void {
+    for (const id of unitIds) this.quickMove(id, lng, lat, additive);
+  },
+
+  /** 批次套用相同行程表至多個單位（如整群無人艇）；各單位從自身位置各自展開水路 / 道路 */
+  applyScheduleMany(unitIds: readonly UnitId[], stops: ScheduleStop[]): { unreachable: number[] } {
+    const unreachableSet = new Set<number>();
+    for (const id of unitIds) {
+      const r = this.applySchedule(id, stops);
+      for (const s of r.unreachable) unreachableSet.add(s);
+    }
+    return { unreachable: [...unreachableSet].sort((a, b) => a - b) };
+  },
+
+  /** 批次右鍵攻擊：任一單位成功下令即回傳 true */
+  quickEngageMany(attackerIds: readonly UnitId[], targetId: UnitId): boolean {
+    let any = false;
+    for (const id of attackerIds) {
+      if (this.quickEngage(id, targetId)) any = true;
+    }
+    return any;
+  },
+
+  /** 清掉多個單位目前已套用的 waypoint */
+  clearUnitWaypointsMany(unitIds: readonly UnitId[]): void {
+    for (const id of unitIds) this.clearUnitWaypoints(id);
+  },
+
+  /** 清掉某個單位「目前已套用」的 waypoint（含行程表與無人艇自動追擊鎖定）。 */
   clearUnitWaypoints(unitId: UnitId): void {
+    const simAtSec = wargameClock.getSimTime();
+    const u = scenarioStore.getState().units[unitId];
     submitCommand({
       id: makeCmdId(),
       unitId,
-      simAtSec: wargameClock.getSimTime(),
+      simAtSec,
       kind: "set_waypoints",
       waypoints: [],
+      schedule: null,
     });
+    if (u?.kind === "usv" && u.engagingTargetId) {
+      submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "engage", targetUnitId: "" });
+    }
   },
 
   subscribe(cb: Listener): () => void {

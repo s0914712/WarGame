@@ -194,9 +194,9 @@ export function applyOne(unit: Unit, cmd: Command): Unit {
       // 空字串 = 解除接戰（Ctrl+Z 復原用）
       return { ...unit, engagingTargetId: cmd.targetUnitId || undefined };
     case "hold":
-      return { ...unit, waypoints: [], position: { ...unit.position, speedKnots: 0 } };
+      return { ...unit, waypoints: [], schedule: undefined, engagingTargetId: undefined, position: { ...unit.position, speedKnots: 0 } };
     case "set_roe":
-      return { ...unit, roe: cmd.roe };
+      return { ...unit, roe: cmd.roe, ...(cmd.roe === "weapons_hold" ? { engagingTargetId: undefined } : {}) };
     case "set_active_sonar":
       return { ...unit, activeSonar: cmd.on };
     case "set_depth":

@@ -12,15 +12,15 @@ const RING_OUTER = "wg-selection-outer";
 const RING_INNER = "wg-selection-inner";
 
 function buildFC(): GeoJSON.FeatureCollection<GeoJSON.Point> {
-  const u = scenarioStore.getSelectedUnit();
-  if (!u) return { type: "FeatureCollection", features: [] };
+  const selected = scenarioStore.getSelectedUnits();
+  if (selected.length === 0) return { type: "FeatureCollection", features: [] };
   return {
     type: "FeatureCollection",
-    features: [{
-      type: "Feature",
+    features: selected.map((u) => ({
+      type: "Feature" as const,
       properties: { id: u.id },
-      geometry: { type: "Point", coordinates: [u.position.lng, u.position.lat] },
-    }],
+      geometry: { type: "Point" as const, coordinates: [u.position.lng, u.position.lat] },
+    })),
   };
 }
 

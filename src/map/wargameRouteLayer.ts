@@ -159,25 +159,34 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
   });
 
   const refresh = () => {
-    // current route：選中單位的 unit.waypoints
-    const selectedUnit = scenarioStore.getSelectedUnit();
-    // 規劃模式時，current 線改畫「規劃中那個 unit」的 current waypoints
+    const state = scenarioStore.getState();
+    // 規劃模式時，current 線改畫「規劃中那個 unit」的 current waypoints；否則畫全部已選中單位（含蜂群）
     const planningId = editorStore.getPlanningUnitId();
-    const planningUnit = planningId ? scenarioStore.getState().units[planningId] ?? null : null;
-    const targetUnit = planningUnit ?? selectedUnit;
+    const planningUnit = planningId ? state.units[planningId] ?? null : null;
+    const currentUnits = planningUnit ? [planningUnit] : scenarioStore.getSelectedUnits();
 
     const currentSrc = map.getSource(SRC_CURRENT_LINE) as mapboxgl.GeoJSONSource | undefined;
     const currentPtsSrc = map.getSource(SRC_CURRENT_PTS) as mapboxgl.GeoJSONSource | undefined;
     if (currentSrc && currentPtsSrc) {
-      // 已下令但尚未套用（暫停中右鍵移動 / 道路阻絕自動改道）→ 先畫新航線，免得看起來沒反應
-      let wps = targetUnit?.waypoints ?? [];
-      if (targetUnit) {
-        for (const c of scenarioStore.getState().pendingCommands) {
-          if (c.unitId === targetUnit.id && c.kind === "set_waypoints") wps = c.waypoints;
+      const lineFeatures: GeoJSON.Feature[] = [];
+      let primaryWps: LngLat[] = [];
+      for (let idx = 0; idx < currentUnits.length; idx++) {
+        const u = currentUnits[idx]!;
+        let wps = u.waypoints;
+        for (const c of state.pendingCommands) {
+          if (c.unitId === u.id && c.kind === "set_waypoints") wps = c.waypoints;
+        }
+        if (idx === 0) primaryWps = wps;
+        if (wps.length > 0) {
+          lineFeatures.push({
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: [[u.position.lng, u.position.lat], ...wps] },
+          });
         }
       }
-      currentSrc.setData(lineFC(targetUnit, wps));
-      currentPtsSrc.setData(ptFC(wps));
+      currentSrc.setData({ type: "FeatureCollection", features: lineFeatures });
+      currentPtsSrc.setData(ptFC(primaryWps));
     }
 
     // pending route：editorStore.pendingWaypoints（+ 驗證標紅）

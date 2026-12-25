@@ -111,7 +111,8 @@ function computeUtility(
   priority?: TargetPriorityProfile,
 ): number {
   const inRange = distKm <= i.core.rangeKm;
-  const distNorm = distKm / Math.max(1, i.core.rangeKm);
+  const aiScaleKm = i.kind === "usv" ? Math.max(20, i.core.rangeKm) : Math.max(1, i.core.rangeKm);
+  const distNorm = distKm / aiScaleKm;
   const hpFrac = e.hpCurrent / e.core.hpMax;
   // 陣營有攻擊優序 → 以使用者的類別分數取代寫死的 HVU 名單：
   //   5 分 = +hvuPriority、3 分（預設）= 0、1 分 = −hvuPriority（0 分在配對階段就排除）
@@ -185,8 +186,9 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
       // 攻擊優序 0 分 = 此陣營不主動攻擊這類目標 → 不派人接近
       if (side.targetPriority && weightOf(side.targetPriority, e.kind, u.kind) <= 0) continue;
       const d = haversineKm([u.position.lng, u.position.lat], [e.position.lng, e.position.lat]);
-      // 連 2x range 都搆不到的 → 不考慮（行進耗油不划算）
-      if (d > u.core.rangeKm * 2.5) continue;
+      // 連 2.5x 射程都搆不到的 → 不考慮（行進耗油不划算）；短射程自殺無人艇（1 km）仍由 50 km 內前推接敵
+      const maxChaseKm = Math.max(u.core.rangeKm * 2.5, u.kind === "usv" ? 50 : 0);
+      if (d > maxChaseKm) continue;
       pairs.push({ unit: u, target: e, dist: d, utility: 0 });
     }
   }

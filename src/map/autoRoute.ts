@@ -1,9 +1,12 @@
 /**
- * 自動路徑規劃（規劃航線 / 右鍵移動時）：
- *   - 地面單位：沿道路走最快路徑（需載入離線地圖資料包的道路，見 mapPack.ts）
- *   - 水面艦 / 潛艦：直線穿過陸地時自動繞行（用離線底圖的海岸線，永遠可用）
+ * 自動路徑規劃（規劃航線 / 右鍵移動 / 移動指令時）：
+ *   - 支援 A*（預設）與 BFS（廣度優先搜尋）兩種演算法即時切換
+ *   - 地面單位：有離線道路資料包時沿道路行駛（A* 最快時間 / BFS 最少節點段數）；
+ *     未載入道路資料包時自動改用陸地格網繞過水域與道路阻絕
+ *   - 水面艦 / 潛艦：自動繞過陸地海岸線；非掃雷水面艦同時避開可見的敵方水雷區
  *   - 空中單位：維持直線
- * 演算法在 src/wargame/routing/*（純函式）；這裡負責資料來源、開關與「哪些航點是自動產生的」。
+ * 演算法在 src/wargame/routing/*（純函式，零 browser 依賴）；這裡負責資料來源、
+ * 開關、演算法切換、統計提示與「哪些航點是自動產生的」。
  *
  * 自動產生的中途航點以座標字串記在 autoKeys，航線圖層據此畫成小點、不編號，
  * 移除最後航點時連同它前面的自動點一起退掉（= 退回上一次點擊）。
@@ -14,59 +17,159 @@
 import type { LngLat, Unit } from "../wargame/types";
 import { UNIT_CATALOG } from "../wargame/catalog/units";
 import { getTerrainProbe } from "../wargame/sim/terrain";
-import { blockedEdgeMask, pathHitsBlock, routeOnRoads, truncateBeforeBlock, type RoadGraph } from "../wargame/routing/roadGraph";
+import { blockedEdgeMask, buildRoadGraph, pathHitsBlock, routeOnRoads, truncateBeforeBlock, type RoadGraph } from "../wargame/routing/roadGraph";
+import { parseGeoBytes } from "../wargame/civil/civilLayerStore";
 import { roadblockStore, type Roadblock } from "../wargame/editor/roadblockStore";
 import { scenarioStore } from "../wargame/scenarioStore";
+import { viewStore } from "../wargame/viewStore";
 import { wargameClock } from "../wargame/clock";
 import { submitCommand } from "../wargame/net/commandBus";
 import { netStore } from "../wargame/net/netStore";
-import { buildLandIndex, routeAtSea, type LandIndex } from "../wargame/routing/seaRoute";
+import { mineFieldVisibleTo } from "../wargame/sim/mines";
+import { buildLandIndex, routeAtSeaDetailed, type LandIndex } from "../wargame/routing/seaRoute";
+import { routeOnLandGrid } from "../wargame/routing/landGridRoute";
+import type { AvoidCircle, RouteAlgorithm, RouteSearchStats } from "../wargame/routing/bfsRoute";
 import { editorStore } from "../wargame/editor/editorStore";
 import { mapPackStore } from "./mapPack";
 import { loadLandPolygons } from "./offlineBasemap";
 import { setConvoyRouter } from "../wargame/sim/depotLogistics";
+import { noticeStore as routeNoticeStore } from "../wargame/noticeStore";
+
+export { routeNoticeStore };
+export type { RouteAlgorithm, RouteSearchStats };
+export type RoadSource = "pack" | "builtin" | "loading" | "none";
 
 const STORAGE_KEY = "wargame.autoRoute.v1";
+const ALGO_STORAGE_KEY = "wargame.autoRoute.algo.v1";
+const BUILTIN_ROADS_URL = `${import.meta.env.BASE_URL}geo/taiwan_roads.geojson.gz`;
+const USV_KINDS = new Set(["usv", "usv_recon", "usv_decoy", "usv_mine"]);
 
 let enabled = true;
 try { enabled = localStorage.getItem(STORAGE_KEY) !== "off"; } catch { /* ignore */ }
+
+let algorithm: RouteAlgorithm = "astar";
+try {
+  const saved = localStorage.getItem(ALGO_STORAGE_KEY);
+  if (saved === "bfs" || saved === "astar") algorithm = saved;
+} catch { /* ignore */ }
+
+let lastStats: RouteSearchStats | null = null;
 const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const cb of listeners) cb();
+}
 
 let landIdx: LandIndex | null = null;
 let landLoading = false;
+let builtinRoadGraph: RoadGraph | null = null;
+let builtinRoadsStatus: "idle" | "loading" | "ready" | "error" = "idle";
 const autoKeys = new Set<string>();
 const keyOf = (p: LngLat) => `${p[0]},${p[1]}`;
 
-/** 背景載入海岸線（海上繞陸用），開機後呼叫一次 */
-export function preloadLandForRouting(): void {
-  if (landIdx || landLoading) return;
-  landLoading = true;
-  loadLandPolygons()
-    .then((fc) => {
-      landIdx = buildLandIndex(fc, (f) => (f.properties as { k?: string } | null)?.k === "land");
+function activeRoadGraph(): RoadGraph | null {
+  return mapPackStore.roadGraph() ?? builtinRoadGraph;
+}
+
+/**
+ * 背景自動載入內建本島道路網（public/geo/taiwan_roads.geojson.gz，~3.9 MB）。
+ * 不必載入 1 GB 衛星資料包即可沿台灣主要道路做 A* / BFS 路徑規劃與阻絕改道。
+ * file:// 離線單檔版略過（仍走資料包或陸地格網）；若使用者之後載入 .wgmap 資料包則釋放內建複本。
+ */
+export function preloadBuiltinRoads(): void {
+  if (builtinRoadsStatus === "loading" || builtinRoadsStatus === "ready") return;
+  if (mapPackStore.roadGraph() || mapPackStore.get().status === "loading") return;
+  if (typeof location !== "undefined" && location.protocol === "file:") return;
+  builtinRoadsStatus = "loading";
+  notify();
+  fetch(BUILTIN_ROADS_URL)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
     })
-    .catch(() => { landLoading = false; });
+    .then((buf) => parseGeoBytes(buf))
+    .then((fc) => new Promise<RoadGraph>((resolve) => {
+      // 讓瀏覽器先完成畫面繪製再建圖，避免首幀卡頓
+      setTimeout(() => resolve(buildRoadGraph(fc)), 0);
+    }))
+    .then((g) => {
+      if (mapPackStore.roadGraph()) {
+        // 載入期間使用者已載入 .wgmap，直接以資料包為主、不留重複記憶體
+        builtinRoadsStatus = "idle";
+      } else {
+        builtinRoadGraph = g;
+        builtinRoadsStatus = "ready";
+      }
+      notify();
+    })
+    .catch(() => {
+      builtinRoadsStatus = "error";
+      notify();
+    });
+}
+
+// 資料包若已載入道路 → 釋放內建路網複本並通知 UI；若資料包無道路 / 失敗 → 補載內建本島道路網
+mapPackStore.subscribe(() => {
+  const st = mapPackStore.get();
+  if (mapPackStore.roadGraph()) {
+    if (builtinRoadGraph) builtinRoadGraph = null;
+    notify();
+  } else if (st.status !== "loading" && builtinRoadsStatus === "idle") {
+    preloadBuiltinRoads();
+  }
+});
+
+/** 背景載入海岸線（海上繞陸 & 無道路時地面繞水）與內建本島道路網，開機後呼叫一次 */
+export function preloadLandForRouting(): void {
+  if (!landIdx && !landLoading) {
+    landLoading = true;
+    loadLandPolygons()
+      .then((fc) => {
+        landIdx = buildLandIndex(fc, (f) => (f.properties as { k?: string } | null)?.k === "land");
+      })
+      .catch(() => { landLoading = false; });
+  }
+  // 延遲 400 ms 等首幀繪製與 mapPackStore.restore() 啟動後，再背景載入內建本島道路網
+  if (builtinRoadsStatus === "idle") {
+    setTimeout(() => { preloadBuiltinRoads(); }, 400);
+  }
 }
 
 export const autoRouteStore = {
   isEnabled(): boolean { return enabled; },
   setEnabled(on: boolean): void {
+    if (enabled === on) return;
     enabled = on;
     try { localStorage.setItem(STORAGE_KEY, on ? "on" : "off"); } catch { /* ignore */ }
-    for (const cb of listeners) cb();
+    notify();
   },
+  getAlgorithm(): RouteAlgorithm { return algorithm; },
+  setAlgorithm(algo: RouteAlgorithm): void {
+    if (algorithm === algo) return;
+    algorithm = algo;
+    try { localStorage.setItem(ALGO_STORAGE_KEY, algo); } catch { /* ignore */ }
+    notify();
+  },
+  /** 最近一次自動路徑規劃的搜尋統計（演算法 / 走訪格數或節點數 / 耗時） */
+  getLastStats(): RouteSearchStats | null { return lastStats; },
   subscribe(cb: () => void): () => void {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
   /** 此航點是否為自動產生的中途點 */
   isAuto(p: LngLat): boolean { return autoKeys.has(keyOf(p)); },
-  /** 地面單位能否沿道路（= 資料包已載入道路） */
-  hasRoads(): boolean { return mapPackStore.roadGraph() !== null; },
+  /** 地面單位能否沿道路（.wgmap 資料包或內建本島道路網任一就緒） */
+  hasRoads(): boolean { return activeRoadGraph() !== null; },
+  /** 目前作用中的路網（供阻絕點吸附等呼叫） */
+  getRoadGraph(): RoadGraph | null { return activeRoadGraph(); },
+  /** 道路網來源狀態 */
+  getRoadSource(): RoadSource {
+    if (mapPackStore.roadGraph()) return "pack";
+    if (builtinRoadGraph) return "builtin";
+    if (builtinRoadsStatus === "loading") return "loading";
+    return "none";
+  },
 };
-
-import { noticeStore as routeNoticeStore } from "../wargame/noticeStore";
-export { routeNoticeStore };
 
 // 阻絕遮罩快取（路網或阻絕變動才重算）
 let maskKey = "";
@@ -84,19 +187,90 @@ function currentMask(g: RoadGraph): Uint8Array | null {
   return mask;
 }
 
-type LandLeg = { pts: LngLat[]; blockedStop: boolean };
+/** 收集此海上單位應避開的可見敵方雷區（遵守戰爭迷霧；掃雷艦與吃水淺 USV 不避雷） */
+function visibleHostileMineZones(unit: Unit): AvoidCircle[] {
+  const cat = UNIT_CATALOG[unit.kind];
+  if (cat.domain !== "sea" || cat.mcm || USV_KINDS.has(unit.kind)) return [];
+  const st = scenarioStore.getState();
+  const fields = st.mines;
+  if (!fields || fields.length === 0) return [];
+  const sides = st.scenario.sides;
+  const unitSide = sides.find((s) => s.id === unit.sideId);
+  const active = viewStore.getActiveSideId();
+  const showAll = !active || !scenarioStore.isFogOfWar();
+  const out: AvoidCircle[] = [];
+  for (const f of fields) {
+    if (f.count <= 0) continue;
+    const fieldSide = sides.find((s) => s.id === f.sideId);
+    const hostile = f.sideId !== unit.sideId && (
+      !!unitSide?.isHostileTo.includes(f.sideId) ||
+      !!fieldSide?.isHostileTo.includes(unit.sideId)
+    );
+    if (!hostile) continue;
+    if (!showAll && !mineFieldVisibleTo(f, unit.sideId, sides)) continue;
+    out.push({ lng: f.position[0], lat: f.position[1], radiusKm: f.radiusKm });
+  }
+  return out;
+}
 
-/** 地面一段：避開阻絕走道路；無替代道路 → 停在阻絕前（blockedStop）。pts 不含 from */
-function landLeg(g: RoadGraph, from: LngLat, to: LngLat): LandLeg | null {
-  const blocked = currentMask(g);
-  const r = routeOnRoads(g, from, to, { blocked });
-  if (r) return { pts: r.path.slice(1), blockedStop: false };
-  if (!blocked) return null;
-  // 有阻絕才找不到 → 原路線走到阻絕前停下
-  const free = routeOnRoads(g, from, to, { simplifyM: 30, maxPoints: 2000 });
-  if (!free) return null;
-  const cut = truncateBeforeBlock(free.path, roadblockStore.getBlocks());
-  return { pts: cut.slice(1), blockedStop: true };
+function recordStats(stats: RouteSearchStats, emitNotice: boolean): void {
+  lastStats = stats;
+  notify();
+  if (!emitNotice || stats.algorithm !== "bfs") return;
+  const modeZh = stats.mode === "sea-grid" ? "海上格網" : stats.mode === "land-grid" ? "陸地格網" : "道路路網";
+  const modeEn = stats.mode === "sea-grid" ? "sea grid" : stats.mode === "land-grid" ? "land grid" : "road graph";
+  const unitZh = stats.mode === "road-graph" ? "節點" : "格";
+  const unitEn = stats.mode === "road-graph" ? "nodes" : "cells";
+  const ms = stats.elapsedMs < 0.1 ? "<0.1" : stats.elapsedMs.toFixed(1);
+  const obsN = stats.obstaclesAvoided ?? 0;
+  let obsZh = "";
+  let obsEn = "";
+  if (obsN > 0) {
+    if (stats.mode === "sea-grid") {
+      obsZh = `（避開 ${obsN} 處雷區）`;
+      obsEn = ` (avoided ${obsN} minefield${obsN > 1 ? "s" : ""})`;
+    } else {
+      obsZh = `（避開 ${obsN} 處阻絕）`;
+      obsEn = ` (avoided ${obsN} roadblock${obsN > 1 ? "s" : ""})`;
+    }
+  }
+  routeNoticeStore.set(
+    `BFS 路徑規劃（${modeZh}）：走訪 ${stats.visited.toLocaleString()} ${unitZh} · ${stats.waypoints} 航點 · ${ms} ms${obsZh}`,
+    `BFS routing (${modeEn}): ${stats.visited.toLocaleString()} ${unitEn} visited · ${stats.waypoints} wp · ${ms} ms${obsEn}`,
+    false,
+  );
+}
+
+type LandLeg = { pts: LngLat[]; blockedStop: boolean; stats?: RouteSearchStats };
+
+/** 地面一段：有道路網（資料包或內建本島道路）走道路（A* 或 BFS），否則走陸地格網；無替代道路 → 停在阻絕前 */
+function landLeg(from: LngLat, to: LngLat): LandLeg | null {
+  const g = activeRoadGraph();
+  const blocks = roadblockStore.getBlocks();
+  if (g) {
+    const blocked = currentMask(g);
+    const r = routeOnRoads(g, from, to, { algorithm, blocked, obstacleCount: blocks.length });
+    if (r) return { pts: r.path.slice(1), blockedStop: false, stats: r.stats };
+    if (!blocked) return null;
+    // 有阻絕才找不到 → 原路線走到阻絕前停下
+    const free = routeOnRoads(g, from, to, { algorithm, simplifyM: 30, maxPoints: 2000 });
+    if (!free) return null;
+    const cut = truncateBeforeBlock(free.path, blocks);
+    return { pts: cut.slice(1), blockedStop: true, stats: free.stats };
+  }
+
+  // 無道路資料包 → 陸地格網避水 + 避道路阻絕
+  const probe = getTerrainProbe();
+  const bothInProbe = probe.isLand(from[0], from[1]) && probe.isLand(to[0], to[1]);
+  const res = routeOnLandGrid(landIdx, from, to, {
+    algorithm,
+    isLandFallback: (lng, lat) => probe.isLand(lng, lat),
+    restrictLand: bothInProbe ? (lng, lat) => probe.isLand(lng, lat) : undefined,
+    roadblocks: blocks,
+    forceSearch: algorithm === "bfs",
+  });
+  if (!res) return null;
+  return { pts: res.path, blockedStop: res.blockedStop, stats: res.stats };
 }
 
 /**
@@ -108,10 +282,12 @@ export function routeLeg(unit: Unit, from: LngLat, to: LngLat): LngLat[] {
   if (!enabled) return [to];
   const domain = UNIT_CATALOG[unit.kind].domain;
   let pts: LngLat[] | null = null;
+  let stats: RouteSearchStats | undefined;
+
   if (domain === "land") {
-    const g = mapPackStore.roadGraph();
-    const leg = g ? landLeg(g, from, to) : null;
+    const leg = landLeg(from, to);
     if (leg?.blockedStop) {
+      if (leg.stats) recordStats(leg.stats, false);
       routeNoticeStore.set(
         `${unit.callsign}：道路被阻絕且無替代道路，停在阻絕點前`,
         `${unit.callsign}: road blocked with no detour — stopping short of the roadblock`, true);
@@ -120,13 +296,24 @@ export function routeLeg(unit: Unit, from: LngLat, to: LngLat): LngLat[] {
       return leg.pts;
     }
     pts = leg ? leg.pts : null;
+    stats = leg?.stats;
   } else if (domain === "sea" || domain === "subsurface") {
-    if (landIdx) {
-      const probe = getTerrainProbe();
-      // 連 sim 的粗略地形一起避開 → 產生的航點一定通過既有的 domain 驗證
-      pts = routeAtSea(landIdx, from, to, { extraLand: (lng, lat) => probe.isLand(lng, lat) });
+    const probe = getTerrainProbe();
+    const avoidZones = visibleHostileMineZones(unit);
+    // 連 sim 的粗略地形與可見敵雷區一起避開 → 產生的航點通過既有的 domain 驗證並避開雷區
+    const res = routeAtSeaDetailed(landIdx, from, to, {
+      algorithm,
+      extraLand: (lng, lat) => probe.isLand(lng, lat),
+      avoidZones,
+      forceSearch: algorithm === "bfs",
+    });
+    if (res) {
+      pts = res.path;
+      stats = res.stats;
     }
   }
+
+  if (stats) recordStats(stats, true);
   if (!pts || pts.length === 0) return [to];
   pts[pts.length - 1] = to;
   for (let i = 0; i < pts.length - 1; i++) autoKeys.add(keyOf(pts[i]!));
@@ -143,8 +330,7 @@ function effectiveWaypoints(unit: Unit): LngLat[] {
 }
 
 function rerouteAround(added: Roadblock[]): void {
-  const g = mapPackStore.roadGraph();
-  if (!enabled || !g) return;
+  if (!enabled) return;
   const st = scenarioStore.getState();
   let rerouted = 0;
   const halted: string[] = [];
@@ -161,8 +347,8 @@ function rerouteAround(added: Roadblock[]): void {
     let from = pos;
     let stopped = false;
     for (const t of targets) {
-      const leg = landLeg(g, from, t);
-      if (!leg) { out.push(t); from = t; continue; }        // 離路太遠：維持原直線段
+      const leg = landLeg(from, t);
+      if (!leg) { out.push(t); from = t; continue; }        // 無法繞行（跨海 / 離路太遠）：維持原直線段
       for (let i = 0; i < leg.pts.length - 1; i++) autoKeys.add(keyOf(leg.pts[i]!));
       out.push(...leg.pts);
       if (leg.blockedStop) { stopped = true; break; }
@@ -176,8 +362,12 @@ function rerouteAround(added: Roadblock[]): void {
     });
   }
   if (rerouted || halted.length) {
+    const algoTag = algorithm === "bfs" ? "BFS" : "A*";
     const parts: string[] = [], partsEn: string[] = [];
-    if (rerouted) { parts.push(`${rerouted} 個地面單位已自動改道避開阻絕`); partsEn.push(`${rerouted} ground unit(s) rerouted around the roadblock`); }
+    if (rerouted) {
+      parts.push(`${rerouted} 個地面單位已以 ${algoTag} 自動改道避開阻絕`);
+      partsEn.push(`${rerouted} ground unit(s) rerouted around the roadblock (${algoTag})`);
+    }
     if (halted.length) {
       parts.push(`${halted.join("、")} 無替代道路，停在阻絕點前`);
       partsEn.push(`${halted.join(", ")}: no detour, stopping short`);
@@ -196,8 +386,8 @@ editorStore.setRouteAssist({
 // ── FLST 補給車沿道路（engine 的 setConvoyRouter 注入點） ──
 setConvoyRouter((from, to) => {
   if (!enabled) return null;
-  const g = mapPackStore.roadGraph();
+  const g = activeRoadGraph();
   if (!g) return null;
-  const r = routeOnRoads(g, from, to, { blocked: currentMask(g) });
+  const r = routeOnRoads(g, from, to, { algorithm, blocked: currentMask(g) });
   return r ? r.path.slice(1) : null;
 });

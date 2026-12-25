@@ -1030,7 +1030,7 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   },
   // ════ 無人艇（USV）════
   // 自殺無人艇：參考烏克蘭 Magura V5、中科院「奮進魟魚」等公開資料 — 長 ~5–6 m、40+ kn、爆裝 ~200–300 kg。
-  // 低矮小目標（stealth 0.6 + 低海拔 → 雷達地平線很近）；進入 core 射程（20 km）即衝刺撞擊（oneWay），
+  // 低矮小目標（stealth 0.6 + 低海拔 → 雷達地平線很近）；進入 core 射程（1 km）即衝刺撞擊（oneWay），
   // 接近敵艦 50 m 內引爆固定扣除目標 30 HP。
   // 衝刺剖面 surface_run：只有近迫武器在 2 km 內攔得到，且每 8 秒才能轉火一次 → 蜂群可飽和。
   usv: {
@@ -1039,9 +1039,9 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     domain: "sea",
     defaultAltitudeM: 0,
     iconShape: "diamond",
-    defaultCore: { rangeKm: 20, speedKnots: 42, movementRangeKm: 800, detectionRangeKm: 15, hpMax: 6 },
+    defaultCore: { rangeKm: 1, speedKnots: 42, movementRangeKm: 800, detectionRangeKm: 15, hpMax: 6 },
     uiRanges: {
-      rangeKm:          { min: 2,   max: 60,   step: 1,  unit: "km" },
+      rangeKm:          { min: 1,   max: 60,   step: 1,  unit: "km" },
       speedKnots:       { min: 0,   max: 60,   step: 1,  unit: "kn" },
       movementRangeKm:  { min: 100, max: 2000, step: 50, unit: "km" },
       detectionRangeKm: { min: 0,   max: 40,   step: 1,  unit: "km" },

@@ -13,6 +13,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { wargameClock } from "../wargame/clock";
 import { timeStore } from "../state/timeStore";
 import { netStore } from "../wargame/net/netStore";
+import { editorStore } from "../wargame/editor/editorStore";
 
 const UI_THROTTLE_MS = 250;
 
@@ -84,12 +85,18 @@ export function useWargameClock() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   // 多人模式：只有 host 能控時鐘；client 的按鈕 / 快捷鍵一律 no-op（HUD 另外顯示鎖定）
+  // 在 Plan Mode 按 Start（播放）時自動退出 Plan Mode，立即切回底部完整控制台（含右下指令面板）與 RTS 操控
   const can = () => netStore.canControlClock();
+  const resumeLive = () => {
+    if (!can() || wargameClock.isLocked()) return;
+    if (editorStore.getMode() === "placeUnit") editorStore.exitPlaceMode();
+    wargameClock.resume();
+  };
   return {
     ...snapshot,
     pause: () => { if (can()) wargameClock.pause(); },
-    resume: () => { if (can()) wargameClock.resume(); },
-    toggle: () => { if (can()) wargameClock.toggle(); },
+    resume: resumeLive,
+    toggle: () => { if (!can()) return; if (wargameClock.isPaused()) resumeLive(); else wargameClock.pause(); },
     setRate: (r: number) => { if (can()) wargameClock.setRate(r); },
     seek: (sec: number) => { if (can()) wargameClock.seek(sec); },
     reset: () => { if (can()) wargameClock.reset(); },

@@ -5,7 +5,11 @@
 import type { UnitId } from "../types";
 
 export type UnitDialogKind = "schedule" | "rename" | "attributes";
-export type UnitDialog = { kind: UnitDialogKind; unitId: UnitId } | { kind: "flag"; flagId: string; isNew?: boolean } | null;
+export type UnitDialog =
+  | { kind: "schedule"; unitId: UnitId; unitIds?: UnitId[] }
+  | { kind: "rename" | "attributes"; unitId: UnitId }
+  | { kind: "flag"; flagId: string; isNew?: boolean }
+  | null;
 /** 右鍵選單：單位（unitId）或目的地旗子（flagId） */
 type Menu = { unitId: UnitId; x: number; y: number; flagId?: undefined } | { flagId: string; x: number; y: number; unitId?: undefined } | null;
 type PickCb = (lng: number, lat: number) => void;
@@ -14,7 +18,7 @@ let menu: Menu = null;
 let dialog: UnitDialog = null;
 let pick: { cb: PickCb; label: string } | null = null;
 export interface DraftStop { lng: number; lat: number; label: string }
-let draft: { unitId: UnitId | null; stops: DraftStop[] } = { unitId: null, stops: [] };
+let draft: { unitId: UnitId | null; unitIds: UnitId[]; stops: DraftStop[] } = { unitId: null, unitIds: [], stops: [] };
 const listeners = new Set<() => void>();
 const notify = () => { for (const cb of listeners) cb(); };
 
@@ -25,7 +29,14 @@ export const unitMenuStore = {
   closeMenu(): void { if (menu) { menu = null; notify(); } },
 
   getDialog(): UnitDialog { return dialog; },
-  openDialog(kind: UnitDialogKind, unitId: UnitId): void { menu = null; dialog = { kind, unitId }; pick = null; notify(); },
+  openDialog(kind: UnitDialogKind, unitId: UnitId, unitIds?: readonly UnitId[]): void {
+    menu = null;
+    dialog = kind === "schedule"
+      ? { kind, unitId, ...(unitIds && unitIds.length > 1 ? { unitIds: [...unitIds] } : {}) }
+      : { kind, unitId };
+    pick = null;
+    notify();
+  },
   /** 旗子編輯（名稱 / 為哪個單位）；isNew = 剛插下（取消 → 刪除該旗） */
   openFlagDialog(flagId: string, isNew = false): void { menu = null; dialog = { kind: "flag", flagId, isNew }; pick = null; notify(); },
   closeDialog(): void { dialog = null; pick = null; notify(); },
@@ -44,9 +55,13 @@ export const unitMenuStore = {
     return true;
   },
 
-  /** 行程表對話框編輯中的草稿站點（地圖預覽用） */
-  getDraft(): { unitId: UnitId | null; stops: DraftStop[] } { return draft; },
-  setDraft(unitId: UnitId | null, stops: DraftStop[]): void { draft = { unitId, stops }; notify(); },
+  /** 行程表對話框編輯中的草稿站點（地圖預覽用；多選蜂群時 unitIds 含整群） */
+  getDraft(): { unitId: UnitId | null; unitIds: UnitId[]; stops: DraftStop[] } { return draft; },
+  setDraft(unitId: UnitId | null, stops: DraftStop[], unitIds?: readonly UnitId[]): void {
+    const ids = unitIds && unitIds.length > 0 ? [...unitIds] : (unitId ? [unitId] : []);
+    draft = { unitId, unitIds: ids, stops };
+    notify();
+  },
 
   subscribe(cb: () => void): () => void { listeners.add(cb); return () => listeners.delete(cb); },
 };

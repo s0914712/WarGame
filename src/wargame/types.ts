@@ -671,6 +671,8 @@ export type MissileRole = "attack" | "interceptor";
 export interface Missile {
   id: string;
   attackerId: UnitId;
+  /** 發射單位呼號（一次性自殺載具移除後仍可在命中戰報顯示呼號） */
+  attackerCallsign?: string;
   targetId: UnitId;
   position: { lng: number; lat: number };
   /** 開火時記下的目標位置（飛彈飛這個固定座標，不追蹤後續移動 — 簡化版） */

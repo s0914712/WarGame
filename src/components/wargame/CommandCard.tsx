@@ -45,20 +45,22 @@ type Cmd = Command extends infer C ? C extends Command ? Omit<C, "id" | "unitId"
 function issue(unit: Unit, cmd: Cmd) {
   submitCommand({
     ...cmd,
-    id: `card-${cmd.kind}-${Date.now()}`,
+    id: `card-${cmd.kind}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     unitId: unit.id,
     simAtSec: wargameClock.getSimTime(),
   } as Command);
 }
 
-/** 目前可指揮的選中單位（非己方 / 多人非本陣營 / 已毀 → null） */
-function controllableUnit(): Unit | null {
-  const u = scenarioStore.getSelectedUnit();
-  if (!u || u.hpCurrent <= 0) return null;
+function issueMany(units: readonly Unit[], cmd: Cmd) {
+  for (const u of units) issue(u, cmd);
+}
+
+/** 目前可指揮的全部選中單位（含蜂群多選；非己方 / 多人非本陣營 / 已毀會濾掉） */
+function controllableUnits(): Unit[] {
   const pov = viewStore.getActiveSideId();
-  if (pov && u.sideId !== pov) return null;
-  if (!netStore.canControlSide(u.sideId)) return null;
-  return u;
+  return scenarioStore.getSelectedUnits().filter(
+    (u) => u.hpCurrent > 0 && (!pov || u.sideId === pov) && netStore.canControlSide(u.sideId),
+  );
 }
 
 function buildCells(): Cell[] {
@@ -91,12 +93,40 @@ function buildCells(): Cell[] {
       { key: "Esc", label: L("取消攻擊", "Cancel attack"), Icon: X, enabled: true, title: L("左鍵點敵方單位＝接戰；Esc 或點空白＝取消", "Left-click an enemy unit to engage; Esc or click empty map to cancel"), run: () => editorStore.cancel() },
     ]);
   }
+  if (mode === "moveTarget") {
+    return modeCells([
+      { key: "Esc", label: L("取消移動", "Cancel move"), Icon: X, enabled: true, accent: "#60a5fa", title: L("左鍵點地圖＝立即移動（Shift 連點排隊航點）；Esc 或右鍵＝取消", "Left-click the map to move (Shift+click to queue waypoints); Esc or right-click to cancel"), run: () => editorStore.cancel() },
+    ]);
+  }
 
-  const u = controllableUnit();
+  const units = controllableUnits();
+  const u = units[0] ?? null;
+  const ids = units.map((x) => x.id);
+  const pending = scenarioStore.getState().pendingCommands;
   const cat = u ? UNIT_CATALOG[u.kind] : null;
   const side = u ? scenarioStore.getState().scenario.sides.find((s) => s.id === u.sideId) : null;
-  const roe: RoeMode = u?.roe ?? side?.roe ?? "weapons_free";
+  // 暫停中按了 ROE / 聲納 / 拖曳 → 即時反映 pendingCommands 的最新值，不須等到時鐘推一格才亮起
+  let effRoe: RoeMode = u?.roe ?? side?.roe ?? "weapons_free";
+  let effSonar = !!u?.activeSonar;
+  let effTowed = u?.towedArrayDeployed !== false;
+  if (u) {
+    for (const c of pending) {
+      if (c.unitId !== u.id) continue;
+      if (c.kind === "set_roe") effRoe = c.roe;
+      else if (c.kind === "set_active_sonar") effSonar = c.on;
+      else if (c.kind === "set_towed_array") effTowed = c.on;
+    }
+  }
+  const roe: RoeMode = effRoe;
   const mobile = !!u && u.core.speedKnots > 0;
+  const anyWaypoints = units.some((x) => {
+    let hasWps = x.waypoints.length > 0 || (x.schedule?.length ?? 0) > 0;
+    for (const c of pending) {
+      if (c.unitId === x.id && c.kind === "set_waypoints") hasWps = c.waypoints.length > 0;
+      if (c.unitId === x.id && c.kind === "hold") hasWps = false;
+    }
+    return hasWps;
+  });
   const canPing = cat?.acoustics?.active != null;
   const towed = !!u && unitHasTowedArray(u);
   const canBuoy = cat?.domain === "air" && cat?.acoustics?.passive != null;
@@ -114,16 +144,16 @@ function buildCells(): Cell[] {
   const roeCell = (key: string, code: string, value: RoeMode, label: string, Icon: LucideIcon, accent: string): Cell => ({
     key, code, label, Icon, accent, title: ROE_TITLE[value],
     enabled: !!u, active: !!u && roe === value,
-    run: () => u && issue(u, { kind: "set_roe", roe: value }),
+    run: () => units.length > 0 && issueMany(units, { kind: "set_roe", roe: value }),
   });
 
   return [
     { key: "R", code: "KeyR", label: L("航線", "Route"), Icon: Route, enabled: mobile, accent: "#60a5fa",
-      title: L("規劃航線：連點地圖放航點，Enter 套用", "Plan route: click the map to add waypoints, Enter applies"), run: () => u && editorStore.startPlanRoute(u.id) },
-    { key: "C", code: "KeyC", label: L("清線", "Clear"), Icon: Eraser, title: L("清除目前航線", "Clear the current route"), enabled: !!u && u.waypoints.length > 0,
-      run: () => u && editorStore.clearUnitWaypoints(u.id) },
+      title: L("規劃航線：連點地圖放航點，Enter 套用", "Plan route: click the map to add waypoints, Enter applies"), run: () => u && editorStore.startPlanRoute(u.id, ids) },
+    { key: "C", code: "KeyC", label: L("清線", "Clear"), Icon: Eraser, title: L("清除目前航線", "Clear the current route"), enabled: anyWaypoints,
+      run: () => ids.length > 0 && editorStore.clearUnitWaypointsMany(ids) },
     { key: "H", code: "KeyH", label: L("停止", "Stop"), Icon: Square, enabled: mobile,
-      title: L("原地停止並清除航線", "Stop in place and clear the route"), run: () => u && issue(u, { kind: "hold" }) },
+      title: L("原地停止並清除航線", "Stop in place and clear the route"), run: () => units.length > 0 && issueMany(units, { kind: "hold" }) },
 
     roeCell("F", "KeyF", "weapons_free", L("自由", "Free"), Crosshair, "#ef4444"),
     roeCell("T", "KeyT", "weapons_tight", L("限制", "Tight"), ShieldHalf, "#f59e0b"),
@@ -131,18 +161,20 @@ function buildCells(): Cell[] {
 
     roeCell("G", "KeyG", "weapons_hold", L("停火", "Hold"), Ban, "#94a3b8"),
     { key: "S", code: "KeyS", label: L("聲納", "Sonar"), Icon: Radio, enabled: canPing,
-      active: !!u?.activeSonar, accent: "#38bdf8",
+      active: effSonar, accent: "#38bdf8",
       title: L("主動聲納：偵潛距離大增，但曝露自身位置", "Active sonar: much longer sub detection, but reveals your position"),
-      run: () => u && issue(u, { kind: "set_active_sonar", on: !u.activeSonar }) },
+      run: () => u && issue(u, { kind: "set_active_sonar", on: !effSonar }) },
     { key: "Y", code: "KeyY", label: L("拖曳", "Towed"), Icon: Waves, title: L("拖曳陣列（被動高增益偵潛）", "Towed array (passive high-gain sub detection)"), enabled: towed,
-      active: towed && u?.towedArrayDeployed !== false, accent: "#34d399",
-      run: () => u && issue(u, { kind: "set_towed_array", on: u.towedArrayDeployed === false }) },
+      active: towed && effTowed, accent: "#34d399",
+      run: () => u && issue(u, { kind: "set_towed_array", on: !effTowed }) },
 
     { key: "B", code: "KeyB", label: L("聲標", "Buoys"), Icon: Grid3x3, enabled: canBuoy, accent: "#38bdf8",
       title: L("點地圖兩角定義反潛搜索框", "Click two map corners to define an ASW search box"), run: () => u && editorStore.startSonobuoyArea(u.id) },
-    { key: L("右鍵", "RMB"), label: L("移動", "Go"), Icon: Move, enabled: mobile, title: L("右鍵點地圖＝立即前往；Shift＋右鍵＝排隊航點", "Right-click the map = go now; Shift+right-click = queue waypoint") },
+    { key: "M", code: "KeyM", label: L("移動", "Go"), Icon: Move, enabled: mobile, accent: "#60a5fa",
+      title: L("點擊（或按 M）後左鍵點地圖＝立即移動，Shift 連點排隊航點（也可直接右鍵點地圖）", "Click (or press M), then left-click map to move; Shift+click queues waypoints (or right-click map directly)"),
+      run: () => u && editorStore.startMoveTarget(u.id, ids) },
     { key: "A", code: "KeyA", label: L("攻擊", "Attack"), Icon: Target, enabled: !!u, accent: "#ef4444",
-      title: L("按 A 後左鍵點敵方單位＝下達接戰（也可直接右鍵點敵方）", "Press A, then left-click an enemy unit to engage (or right-click the enemy directly)"), run: () => u && editorStore.startAttackTarget(u.id) },
+      title: L("按 A 後左鍵點敵方單位＝下達接戰（也可直接右鍵點敵方）", "Press A, then left-click an enemy unit to engage (or right-click the enemy directly)"), run: () => u && editorStore.startAttackTarget(u.id, ids) },
   ];
 }
 

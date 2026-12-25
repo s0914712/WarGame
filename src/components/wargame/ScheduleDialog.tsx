@@ -71,13 +71,34 @@ function liveSig(unitId: string) {
   };
 }
 
-export function ScheduleDialog({ unitId }: { unitId: string }) {
+export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: string[] }) {
   const en = useLang() === "en";
   const sig = useMemo(() => liveSig(unitId), [unitId]);
   useSyncExternalStore(scenarioStore.subscribe, sig);
   const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel);
-  const rawUnit = scenarioStore.getState().units[unitId];
-  const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : rawUnit;
+  const state = scenarioStore.getState();
+  const rawUnit = state.units[unitId];
+  const unit = rawUnit ? withPendingSchedule(rawUnit, state.pendingCommands) : rawUnit;
+  const swarmIds = useMemo(() => {
+    const raw = unitIds && unitIds.length > 1 ? unitIds : [unitId];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const id of [unitId, ...raw]) {
+      if (seen.has(id)) continue;
+      const m = state.units[id];
+      if (m && m.hpCurrent > 0 && m.core.speedKnots > 0) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }, [unitId, unitIds, state.units]);
+  const [applyAll, setApplyAll] = useState(true);
+  const targetIds = useMemo(
+    () => (swarmIds.length > 1 && applyAll ? swarmIds : [unitId]),
+    [swarmIds, applyAll, unitId],
+  );
+  const isBatch = targetIds.length > 1;
   const [rows, setRows] = useState<Row[]>(() => rowsFrom(unit?.schedule));
   const [msg, setMsg] = useState<{ text: string; warn: boolean; whilePaused?: boolean } | null>(null);
   /**
@@ -102,15 +123,15 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // 草稿站點畫在地圖上（wargameScheduleLayer 讀 draft）
+  // 草稿站點畫在地圖上（wargameScheduleLayer 讀 draft；蜂群模式時所有目標船隻一起預覽）
   useEffect(() => {
     const pts = rows.map((r, i) => {
       const c = parseLngLatLine(r.coord, "latlng");
       return c ? { lng: c[0], lat: c[1], label: `${r.seq || i + 1}${r.name ? " " + r.name : ""}` } : null;
     }).filter((p): p is { lng: number; lat: number; label: string } => p !== null);
-    unitMenuStore.setDraft(unitId, pts);
+    unitMenuStore.setDraft(unitId, pts, targetIds);
     return () => unitMenuStore.setDraft(null, []);
-  }, [rows, unitId]);
+  }, [rows, unitId, targetIds]);
 
   if (!unit) return null;
   const now = wargameClock.getSimTime();
@@ -199,23 +220,48 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
   }
   const allOk = rows.length > 0 && checks.every((c) => c.ok);
   const live = requiredKnots(unit, now);
+  const titleLabel = isBatch
+    ? (en ? `Swarm ×${targetIds.length} (${unit.callsign}…)` : `蜂群 ×${targetIds.length}（${unit.callsign} 等）`)
+    : unit.callsign;
+  const anySchedule = targetIds.some((id) => {
+    const m = state.units[id];
+    return !!m && !!(effectiveSchedule(m, state.pendingCommands)?.length);
+  });
 
   const apply = () => {
     const stops = checks.map((c) => c.stop!).sort((a, b) => a.seq - b.seq);
-    const { unreachable } = editorStore.applySchedule(unit.id, stops);
+    const { unreachable } = isBatch
+      ? editorStore.applyScheduleMany(targetIds, stops)
+      : editorStore.applySchedule(unit.id, stops);
     if (wargameClock.isPaused()) {
-      setMsg({ text: en ? "Schedule set — unpause the clock to start moving." : "已套用行程 — 時鐘暫停中，開始後依時間出發。", warn: false, whilePaused: true });
+      setMsg({
+        text: isBatch
+          ? (en ? `Schedule set for all ${targetIds.length} boats — unpause the clock to start moving.` : `已套用相同行程至全部 ${targetIds.length} 艘 — 時鐘暫停中，開始後依時間出發。`)
+          : (en ? "Schedule set — unpause the clock to start moving." : "已套用行程 — 時鐘暫停中，開始後依時間出發。"),
+        warn: false, whilePaused: true,
+      });
     } else {
-      setMsg({ text: en ? "Schedule set — moving." : "已套用行程，單位依到達時間自動調速出發。", warn: false });
+      setMsg({
+        text: isBatch
+          ? (en ? `Schedule set for all ${targetIds.length} boats — moving.` : `已套用相同行程至全部 ${targetIds.length} 艘，依到達時間自動調速出發。`)
+          : (en ? "Schedule set — moving." : "已套用行程，單位依到達時間自動調速出發。"),
+        warn: false,
+      });
     }
     if (unreachable.length > 0) {
       setMsg({ text: (en ? "No road route for item(s) " : "第 ") + unreachable.join("、") + (en ? " — straight line used." : " 項無法沿道路到達（阻絕 / 無路），該段改直線。"), warn: true });
     }
   };
   const clear = () => {
-    editorStore.applySchedule(unit.id, []);
+    if (isBatch) editorStore.applyScheduleMany(targetIds, []);
+    else editorStore.applySchedule(unit.id, []);
     setRows([]);
-    setMsg({ text: en ? "Schedule cleared, unit stopped." : "已清除行程，單位停車。", warn: false });
+    setMsg({
+      text: isBatch
+        ? (en ? `Schedule cleared for all ${targetIds.length} boats, stopped.` : `已清除全部 ${targetIds.length} 艘的行程並停車。`)
+        : (en ? "Schedule cleared, unit stopped." : "已清除行程，單位停車。"),
+      warn: false,
+    });
   };
 
   const th: React.CSSProperties = { fontSize: 13, color: "#94a3b8", fontWeight: 600, textAlign: "left", padding: "0 4px 4px" };
@@ -228,7 +274,7 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
         <MapPin size={16} color="#86efac" />
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <span data-testid="sched-chain-msg" style={{ fontSize: 15, color: "#dcfce7", fontWeight: 600 }}>
-            {unit.callsign} · {en ? `Item ${chain.doneSeq} set` : `第 ${chain.doneSeq} 項地點已設定`}
+            {titleLabel} · {en ? `Item ${chain.doneSeq} set` : `第 ${chain.doneSeq} 項地點已設定`}
             {doneRow ? `（${doneRow.time}）` : ""}
           </span>
           <span style={{ fontSize: 13, color: "#bbf7d0" }}>
@@ -248,7 +294,7 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
       <div data-testid="schedule-dialog" style={{ ...dialogBox, width: "auto", maxWidth: "calc(100vw - 32px)", padding: "8px 12px",
         display: "flex", alignItems: "center", gap: 10, background: "rgba(67, 20, 7, 0.95)", border: "1px solid rgba(251,146,60,0.6)" }}>
         <MapPin size={16} color="#fdba74" />
-        <span style={{ fontSize: 15, color: "#fed7aa" }}>{unit.callsign} · {picking}</span>
+        <span style={{ fontSize: 15, color: "#fed7aa" }}>{titleLabel} · {picking}</span>
         <button className="wg-btn" data-testid="sched-pick-cancel" style={{ ...dialogBtn(false), padding: "4px 10px" }}
           onClick={() => unitMenuStore.cancelPick()}>{en ? "Cancel (Esc)" : "取消（Esc）"}</button>
       </div>
@@ -260,9 +306,21 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
       e.stopPropagation();
       if (e.key === "Escape") unitMenuStore.closeDialog();
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         <CalendarClock size={18} />
-        <div style={{ fontSize: 18, fontWeight: 700 }}>{en ? "Schedule" : "行程表"} — {unit.callsign}</div>
+        <div style={{ fontSize: 18, fontWeight: 700 }}>{en ? "Schedule" : "行程表"} — {titleLabel}</div>
+        {swarmIds.length > 1 && (
+          <label data-testid="sched-swarm-toggle" style={{
+            display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999,
+            background: applyAll ? "rgba(251, 146, 60, 0.22)" : "rgba(148, 163, 184, 0.14)",
+            border: `1px solid ${applyAll ? "rgba(251, 146, 60, 0.65)" : "rgba(148, 163, 184, 0.35)"}`,
+            color: applyAll ? "#fed7aa" : "#cbd5e1", fontSize: 13, fontWeight: 600, cursor: "pointer",
+          }}>
+            <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)}
+              style={{ accentColor: "#fb923c", margin: 0 }} />
+            {en ? `Apply to all ${swarmIds.length} boats` : `套用至整群 ${swarmIds.length} 艘`}
+          </label>
+        )}
         <span style={{ flex: 1 }} />
         <button className="wg-btn" title={en ? "Close" : "關閉"} onClick={() => unitMenuStore.closeDialog()}
           style={{ ...dialogBtn(false), padding: "4px 8px" }}><X size={14} /></button>
@@ -345,12 +403,12 @@ export function ScheduleDialog({ unitId }: { unitId: string }) {
           <Plus size={14} /> {en ? "Add item" : "新增項次"}
         </button>
         <span style={{ flex: 1 }} />
-        <button className="wg-btn" data-testid="sched-clear" style={dialogBtn(false)} disabled={locked || !unit.schedule} onClick={clear}>
-          {en ? "Clear schedule" : "清除行程"}
+        <button className="wg-btn" data-testid="sched-clear" style={dialogBtn(false)} disabled={locked || !anySchedule} onClick={clear}>
+          {isBatch ? (en ? `Clear all (${targetIds.length})` : `清除全部行程（${targetIds.length} 艘）`) : (en ? "Clear schedule" : "清除行程")}
         </button>
         <button className="wg-btn" data-testid="sched-apply" style={{ ...dialogBtn(true), opacity: allOk && !locked ? 1 : 0.5 }}
           disabled={!allOk || locked} onClick={apply}>
-          {en ? "Apply & go" : "套用並出發"}
+          {isBatch ? (en ? `Apply to all ${targetIds.length} & go` : `套用至全部 ${targetIds.length} 艘並出發`) : (en ? "Apply & go" : "套用並出發")}
         </button>
       </div>
     </div>

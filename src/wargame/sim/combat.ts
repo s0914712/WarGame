@@ -80,14 +80,16 @@ function selectOffenseWeapon(attacker: Unit, target: Unit, simSec: number, armOn
   return best;
 }
 
-/** 開火閘門：存活 + 偵測 ≥ classified + 有可用武器 → 回傳選用武器，否則 null */
+/** 開火閘門：存活 + 偵測 ≥ classified（近距一次性自殺載具 ≤ 射程免等 20s 分類）+ 有可用武器 */
 function canEngageWeapon(attacker: Unit, target: Unit, simSec: number): LoadedWeapon | null {
   if (target.hpCurrent <= 0 || attacker.hpCurrent <= 0) return null;
-  if (detectionRank(target.detectedBy[attacker.sideId]) < MIN_ENGAGE_RANK) return null;
   if (attacker.hiding) return null;   // 特戰潛伏：不開火
-  // 未定位（僅方位）接觸無射控解算 → 只有反輻射飛彈能發射（循雷達訊號歸向），其餘須先三角交會 / TMA / 主動定位
-  if (target.contactQuality?.[attacker.sideId] === "bearing") return selectOffenseWeapon(attacker, target, simSec, true);
-  return selectOffenseWeapon(attacker, target, simSec);
+  const lw = selectOffenseWeapon(attacker, target, simSec, target.contactQuality?.[attacker.sideId] === "bearing");
+  if (!lw) return null;
+  // 短距一次性近炸載具（如 1 km 內目視距離的自殺無人艇）：既已在射程內即可直接目視撲擊，不須等 20 s 雷達分類
+  const pointBlankSuicide = lw.spec.oneWay === true && lw.spec.proximityRadiusKm != null && lw.rangeKm <= 2;
+  if (!pointBlankSuicide && detectionRank(target.detectedBy[attacker.sideId]) < MIN_ENGAGE_RANK) return null;
+  return lw;
 }
 
 /** 同一 attacker→target 已有攻擊彈在飛 → 暫不重複開火 */
@@ -125,6 +127,7 @@ function spawnOffenseMissile(attacker: Unit, target: Unit, lw: LoadedWeapon, sim
   return {
     id: `msl-${simSec.toFixed(1)}-${attacker.id}-${target.id}-${lw.mag.weaponId}`,
     attackerId: attacker.id,
+    attackerCallsign: attacker.callsign,
     targetId: target.id,
     position: { lng: attacker.position.lng, lat: attacker.position.lat },
     targetPositionAtFire: [target.position.lng, target.position.lat],
@@ -141,6 +144,10 @@ function spawnOffenseMissile(attacker: Unit, target: Unit, lw: LoadedWeapon, sim
 }
 
 const MISSILE_ARRIVE_THRESHOLD_KM = 1.0;
+/** 自殺無人艇自動偵敵加速衝撞距離（km）：10 km 內即脫離巡航／行程表，全速 42 kn 直衝敵艦 */
+export const USV_CHARGE_DETECT_KM = 10;
+/** 自殺無人艇面對遠距火砲 / 飛彈的閃避機率（70%）；近迫 CIWS 攔截不適用 */
+export const USV_EVASION_PROB = 0.7;
 /** 特戰開火後暴露時間（秒） */
 export const SOF_EXPOSE_SEC = 600;
 /** 反輻射飛彈：目標在命中前關機 → 命中率倍數 */
@@ -174,9 +181,91 @@ export function runCombat(
   const simSec = state.simTimeSec;
   const ewModel = state.scenario.ewModel !== false;
 
+  const sideMap = new Map(state.scenario.sides.map((s) => [s.id, s]));
+
+  // ── 0. 接觸自爆：存活中的近炸一次性載具（如 usv）若已進入敵艦 proximityRadiusKm（50 m）內直接自爆 ──
+  for (const u of Object.values(units)) {
+    if (u.hpCurrent <= 0 || u.hiding) continue;
+    const mySide = sideMap.get(u.sideId);
+    if (!mySide || mySide.isHostileTo.length === 0) continue;
+    if (effectiveRoe(u.roe, mySide.roe) === "weapons_hold") continue;
+    const proxLw = loadoutOf(u).find((lw) =>
+      lw.mag.ammoCurrent > 0 && lw.spec.oneWay === true &&
+      lw.spec.proximityRadiusKm != null && lw.spec.proximityDamageHp != null,
+    );
+    if (!proxLw) continue;
+    const proxR = proxLw.spec.proximityRadiusKm!;
+    const proxDmg = proxLw.spec.proximityDamageHp!;
+    const uPos: LngLat = [u.position.lng, u.position.lat];
+    let hitTarget: Unit | null = null;
+    let bestD = Infinity;
+    for (const o of Object.values(units)) {
+      if (!mySide.isHostileTo.includes(o.sideId) || o.hpCurrent <= 0) continue;
+      if (!weaponCanHit(proxLw.spec, o)) continue;
+      const d = haversineKm(uPos, [o.position.lng, o.position.lat]);
+      if (d <= proxR && d < bestD) { bestD = d; hitTarget = o; }
+    }
+    if (!hitTarget) continue;
+    const { [u.id]: _detonated, ...afterSelf } = units;
+    void _detonated;
+    units = afterSelf;
+    const pos: LngLat = [hitTarget.position.lng, hitTarget.position.lat];
+    const newHp = Math.max(0, hitTarget.hpCurrent - proxDmg);
+    units = { ...units, [hitTarget.id]: { ...hitTarget, hpCurrent: newHp } };
+    events.push({
+      id: `evt-${simSec}-${u.id}-${hitTarget.id}-proximity-hit`,
+      simAtSec: simSec,
+      kind: "hit",
+      attackerId: u.id,
+      targetId: hitTarget.id,
+      targetSideId: hitTarget.sideId,
+      position: pos,
+      damage: proxDmg,
+      message: `${u.callsign} 自爆命中 ${hitTarget.callsign} −${proxDmg} hp（剩 ${newHp}）`,
+      messageEn: `${u.callsign} self-detonated on ${hitTarget.callsign} −${proxDmg} hp (${newHp} left)`,
+    });
+    if (newHp <= 0) {
+      events.push({
+        id: `evt-${simSec}-${hitTarget.id}-killed`,
+        simAtSec: simSec,
+        kind: "destroyed",
+        attackerId: u.id,
+        targetId: hitTarget.id,
+        targetSideId: hitTarget.sideId,
+        position: pos,
+        message: `${hitTarget.callsign} 被擊毀${cargoNote(hitTarget, false)}`,
+        messageEn: `${hitTarget.callsign} destroyed${cargoNote(hitTarget, true)}`,
+        ...(hitTarget.weapons && hitTarget.weapons.length > 0 ? {
+          lostLoadout: {
+            callsign: hitTarget.callsign, kind: hitTarget.kind,
+            weapons: hitTarget.weapons.map((w) => ({ weaponId: w.weaponId, ammo: w.ammoCurrent, ammoMax: w.ammoMax, fired: w.fired ?? 0 })),
+          },
+        } : {}),
+      });
+      wreckages = [...wreckages, {
+        id: `wreck-${hitTarget.id}-${simSec}`,
+        position: pos,
+        sideId: hitTarget.sideId,
+        kind: hitTarget.kind,
+        callsign: hitTarget.callsign,
+        destroyedAtSimSec: simSec,
+        durationSec: WRECK_DURATION_SEC,
+      } as Wreck];
+      const { [hitTarget.id]: _removed, ...rest } = units;
+      void _removed;
+      units = rest;
+    }
+    explosions = [...explosions, {
+      id: `exp-prox-${u.id}-${simSec}`,
+      position: pos,
+      spawnedAtSimSec: simSec,
+      durationSec: EXPLOSION_DURATION_SEC,
+      hit: true,
+    }];
+  }
+
   // ── 1. 自動鎖定（受 ROE 約束）──
   if (AUTO_ENGAGE) {
-    const sideMap = new Map(state.scenario.sides.map((s) => [s.id, s]));
     for (const u of Object.values(units)) {
       if (u.engagingTargetId) continue;
       if (u.hiding) continue;                 // 特戰潛伏：不主動接戰
@@ -186,7 +275,7 @@ export function runCombat(
       if (hostiles.length === 0) continue;
       const roe = effectiveRoe(u.roe, mySide.roe);
       if (roe === "weapons_hold") continue;   // 不主動接戰，只接受明確 engage 命令
-      // 找符合 ROE + 已分類（≥ classified）+ 有可用武器（域+射程+彈）的敵方：
+      // 找符合 ROE + 已分類（≥ classified，近距自殺載具 ≤ 2 km 免等分類）+ 有可用武器（域+射程+彈）的敵方：
       //   陣營未設攻擊優序 → 最近者（原行為）
       //   有設 → 依 targetScore（類別分數 × 權衡 − 距離），0 分類別不主動攻擊
       const priority = mySide.targetPriority;
@@ -195,12 +284,16 @@ export function runCombat(
         if (!hostiles.includes(o.sideId)) continue;
         if (o.hpCurrent <= 0) continue;
         const det = o.detectedBy[u.sideId];
-        if (detectionRank(det) < MIN_ENGAGE_RANK) continue;   // 未分類不可主動接戰
         // 未定位接觸無射控解算 → 只有反輻射飛彈能打（循訊號歸向）
         const bearingOnly = o.contactQuality?.[u.sideId] === "bearing";
-        if (roe === "weapons_tight" && det !== "tracked") continue;
+        const lw = selectOffenseWeapon(u, o, simSec, bearingOnly);
+        if (!lw) continue;     // 無合適武器（域/射程/彈）→ 跳過
+        const pointBlankSuicide = lw.spec.oneWay === true && lw.spec.proximityRadiusKm != null && lw.rangeKm <= 2;
+        if (!pointBlankSuicide) {
+          if (detectionRank(det) < MIN_ENGAGE_RANK) continue;   // 未分類不可主動接戰
+          if (roe === "weapons_tight" && det !== "tracked") continue;
+        }
         if (roe === "defensive_only" && !isShootingAtSide(o, u.sideId, missiles, units)) continue;
-        if (!selectOffenseWeapon(u, o, simSec, bearingOnly)) continue;     // 無合適武器（域/射程/彈）→ 跳過
         const d = haversineKm([u.position.lng, u.position.lat], [o.position.lng, o.position.lat]);
         if (priority) {
           // 誘餌：照敵方眼中的外觀種類評分（冒充軍艦 / 雷達車 → 吸引火力）
@@ -213,6 +306,48 @@ export function runCombat(
       }
       if (best) {
         units = { ...units, [u.id]: { ...u, engagingTargetId: best.id } };
+      }
+    }
+
+    // ── 1b. 自殺無人艇（usv）10 km 自動加速衝撞：進入 10 km 即脫離行程表，全速直衝敵艦 ──
+    for (const u of Object.values(units)) {
+      if (u.kind !== "usv" || u.hpCurrent <= 0 || u.hiding || u.engagingTargetId) continue;
+      const mySide = sideMap.get(u.sideId);
+      if (!mySide || mySide.isHostileTo.length === 0) continue;
+      const roe = effectiveRoe(u.roe, mySide.roe);
+      if (roe === "weapons_hold") continue;
+      const chargeLw = loadoutOf(u).find((lw) => lw.mag.ammoCurrent > 0 && lw.spec.oneWay === true);
+      if (!chargeLw) continue;
+      const priority = mySide.targetPriority;
+      let best: { target: Unit; dist: number; score: number } | null = null;
+      for (const o of Object.values(units)) {
+        if (!mySide.isHostileTo.includes(o.sideId) || o.hpCurrent <= 0) continue;
+        if (!weaponCanHit(chargeLw.spec, o)) continue;
+        const d = haversineKm([u.position.lng, u.position.lat], [o.position.lng, o.position.lat]);
+        if (d > USV_CHARGE_DETECT_KM) continue;
+        const det = o.detectedBy[u.sideId];
+        // 須已發現（不限分類，避免等 20s）或 2 km 內目視直見
+        if ((!det || det === "hidden") && d > 2) continue;
+        if (roe === "defensive_only" && !isShootingAtSide(o, u.sideId, missiles, units)) continue;
+        if (priority) {
+          const score = targetScore(priority, apparentKind(o, u.sideId), d, USV_CHARGE_DETECT_KM, u.kind);
+          if (score === null) continue;
+          if (!best || score > best.score || (score === best.score && d < best.dist)) best = { target: o, dist: d, score };
+        } else if (!best || d < best.dist) {
+          best = { target: o, dist: d, score: 0 };
+        }
+      }
+      if (best) {
+        units = {
+          ...units,
+          [u.id]: {
+            ...u,
+            engagingTargetId: best.target.id,
+            schedule: undefined,
+            waypoints: [[best.target.position.lng, best.target.position.lat]],
+            position: { ...u.position, speedKnots: u.core.speedKnots },
+          },
+        };
       }
     }
   }
@@ -335,8 +470,10 @@ export function runCombat(
     const from: LngLat = [mi.position.lng, mi.position.lat];
     const aim: LngLat = [threat.position.lng, threat.position.lat];
     const dist = haversineKm(from, aim);
+    // 近迫砲攔截貼水面衝刺的無人艇（射程 1 km）不可沿用 1 km 的飛彈抵達門檻，否則會在發射當下 0 秒瞬中
+    const arriveKm = (threat.profile === "surface_run" || mi.weaponId === "ciws") ? 0.1 : MISSILE_ARRIVE_THRESHOLD_KM;
 
-    if (dist <= MISSILE_ARRIVE_THRESHOLD_KM || stepKm >= dist) {
+    if (dist <= arriveKm || stepKm >= dist) {
       // 抵達 → 擲骰判定攔截
       const rng = makeRng(seedFromStrings(mi.id, simSec, state.rngSeed ?? ""));
       const success = rng() < (mi.interceptPKill ?? 0.5);
@@ -384,34 +521,64 @@ export function runCombat(
   }
 
   // 3b. 攻擊彈推進（被攔截的跳過 → 不結算命中）
-  for (const m of missiles) {
-    if ((m.role ?? "attack") !== "attack") continue;
-    if (destroyedThreatIds.has(m.id)) continue;
+  for (const m0 of missiles) {
+    if ((m0.role ?? "attack") !== "attack") continue;
+    if (destroyedThreatIds.has(m0.id)) continue;
+    let m = m0;
     const stepKm = knotsToKmPerSec(m.speedKnots) * dtSec;
     const from: LngLat = [m.position.lng, m.position.lat];
-    const distToTarget = haversineKm(from, m.targetPositionAtFire);
     const spec = specOf(m.weaponId ?? "");
     const proximityRadiusKm = spec?.proximityRadiusKm;
     const proximityDamageHp = spec?.proximityDamageHp;
     const useProximity = spec?.oneWay === true && proximityRadiusKm != null && proximityDamageHp != null;
 
-    if (useProximity) {
+    if (useProximity && spec) {
+      // 近炸一次性載具（無人艇 / 自殺機）：動態追擊移動中目標；原目標已毀則改鎖 1 km 內最近敵方
+      let target = units[m.targetId];
+      if (!target || target.hpCurrent <= 0) {
+        const atkSideId = state.roster?.[m.attackerId]?.sideId
+          ?? state.scenario.units.find((x) => x.id === m.attackerId)?.sideId;
+        const atkSide = atkSideId ? sideMap.get(atkSideId) : undefined;
+        if (atkSide && atkSide.isHostileTo.length > 0) {
+          let alt: Unit | null = null;
+          let bestD = 1.0;
+          for (const o of Object.values(units)) {
+            if (!atkSide.isHostileTo.includes(o.sideId) || o.hpCurrent <= 0) continue;
+            if (!weaponCanHit(spec, o)) continue;
+            const d = haversineKm(from, [o.position.lng, o.position.lat]);
+            if (d <= bestD) { bestD = d; alt = o; }
+          }
+          if (alt) {
+            target = alt;
+            m = { ...m, targetId: alt.id, targetPositionAtFire: [alt.position.lng, alt.position.lat] };
+          }
+        }
+      }
+      const aim: LngLat = target && target.hpCurrent > 0
+        ? [target.position.lng, target.position.lat]
+        : m.targetPositionAtFire;
+      if (aim !== m.targetPositionAtFire) m = { ...m, targetPositionAtFire: aim };
+      const distToTarget = haversineKm(from, aim);
+
       if (distToTarget <= proximityRadiusKm || stepKm >= distToTarget - proximityRadiusKm) {
-        const target = units[m.targetId];
         if (target && target.hpCurrent > 0) {
           const newHp = Math.max(0, target.hpCurrent - proximityDamageHp);
           const damaged: Unit = { ...target, hpCurrent: newHp };
           units = { ...units, [target.id]: damaged };
+          const attackerName = m.attackerCallsign
+            ?? state.scenario.units.find((x) => x.id === m.attackerId)?.callsign
+            ?? spec.name;
           events.push({
             id: `evt-${simSec}-${m.id}-proximity-hit`,
             simAtSec: simSec,
             kind: "hit",
             attackerId: m.attackerId,
             targetId: target.id,
-            position: m.targetPositionAtFire,
+            targetSideId: target.sideId,
+            position: aim,
             damage: proximityDamageHp,
-            message: `${target.callsign} 進入接近引爆半徑被擊中 −${proximityDamageHp} hp（剩 ${newHp}）`,
-            messageEn: `${target.callsign} entered proximity detonation radius −${proximityDamageHp} hp (${newHp} left)`,
+            message: `${attackerName} 自爆命中 ${target.callsign} −${proximityDamageHp} hp（剩 ${newHp}）`,
+            messageEn: `${attackerName} self-detonated on ${target.callsign} −${proximityDamageHp} hp (${newHp} left)`,
           });
           if (newHp <= 0) {
             events.push({
@@ -421,7 +588,7 @@ export function runCombat(
               attackerId: m.attackerId,
               targetId: target.id,
               targetSideId: target.sideId,
-              position: [target.position.lng, target.position.lat],
+              position: aim,
               message: `${target.callsign} 被擊毀${cargoNote(target, false)}`,
               messageEn: `${target.callsign} destroyed${cargoNote(target, true)}`,
               ...(target.weapons && target.weapons.length > 0 ? {
@@ -433,7 +600,7 @@ export function runCombat(
             });
             wreckages = [...wreckages, {
               id: `wreck-${target.id}-${simSec}`,
-              position: [target.position.lng, target.position.lat],
+              position: aim,
               sideId: target.sideId,
               kind: target.kind,
               callsign: target.callsign,
@@ -445,18 +612,35 @@ export function runCombat(
             units = rest;
           }
           explosions = [...explosions, mkExplosion(m, true, simSec)];
+        } else {
+          // 目標已先沉沒且附近無他標 → 抵達終點自毀引爆
+          explosions = [...explosions, mkExplosion(m, false, simSec)];
         }
         continue;
       }
-      // 尚未進入近炸半徑 → 繼續推進，不可提前被 1 km 的 MISSILE_ARRIVE_THRESHOLD_KM 結算
-    } else if (distToTarget <= MISSILE_ARRIVE_THRESHOLD_KM || stepKm >= distToTarget) {
+      // 尚未進入近炸半徑 → 繼續追擊，不可提前被 1 km 的 MISSILE_ARRIVE_THRESHOLD_KM 結算
+      const [nlng, nlat] = advanceTowardKm(from, aim, stepKm);
+      nextMissiles.push({
+        ...m,
+        position: { lng: nlng, lat: nlat },
+        distanceTravelledKm: m.distanceTravelledKm + stepKm,
+      });
+      continue;
+    }
+
+    const distToTarget = haversineKm(from, m.targetPositionAtFire);
+    if (distToTarget <= MISSILE_ARRIVE_THRESHOLD_KM || stepKm >= distToTarget) {
       // 抵達 → 解算
       const target = units[m.targetId];
       if (target && target.hpCurrent > 0) {
         const rng = makeRng(seedFromStrings(m.id, simSec, state.rngSeed ?? ""));
         // 反輻射飛彈：目標已關機 → 失去歸向訊號，只能飛向最後位置
         const armBlind = specOf(m.weaponId ?? "")?.antiRadiation === true && !isEmitting(target);
-        const outcome = ruleSet.resolveImpact(armBlind ? { ...m, pKill: (m.pKill ?? 0.6) * ARM_SHUTDOWN_PK_MULT } : m, target, rng);
+        // 自殺無人艇高速低矮小目標：對遠距火砲 / 飛彈有 70% 閃避機率（近迫 CIWS 攔截另由 airDefense 判定）
+        const usvEvaded = target.kind === "usv" && rng() < USV_EVASION_PROB;
+        const outcome = usvEvaded
+          ? { hit: false, damageFrac: 0 }
+          : ruleSet.resolveImpact(armBlind ? { ...m, pKill: (m.pKill ?? 0.6) * ARM_SHUTDOWN_PK_MULT } : m, target, rng);
         if (outcome.hit) {
           const dmg = Math.round(outcome.damageFrac * target.core.hpMax);
           const newHp = Math.max(0, target.hpCurrent - dmg);
@@ -516,15 +700,22 @@ export function runCombat(
             units = rest;
           }
         } else {
+          const atkLabel = units[m.attackerId]?.callsign ?? m.attackerCallsign ?? "（已毀單位）";
+          const atkLabelEn = units[m.attackerId]?.callsign ?? m.attackerCallsign ?? "(destroyed unit)";
           events.push({
-            id: `evt-${simSec}-${m.id}-miss`,
+            id: `evt-${simSec}-${m.id}-${usvEvaded ? "evade" : "miss"}`,
             simAtSec: simSec,
             kind: "miss",
             attackerId: m.attackerId,
             targetId: target.id,
-            position: m.targetPositionAtFire,
-            message: `${units[m.attackerId]?.callsign ?? "（已毀單位）"} 的${specOf(m.weaponId ?? "")?.name ?? "飛彈"}落空（目標 ${target.callsign}）`,
-            messageEn: `${units[m.attackerId]?.callsign ?? "(destroyed unit)"}'s ${threatNameEn(m.weaponId)} missed (target ${target.callsign})`,
+            targetSideId: target.sideId,
+            position: [target.position.lng, target.position.lat],
+            message: usvEvaded
+              ? `${target.callsign} 高速閃避了 ${atkLabel} 的${specOf(m.weaponId ?? "")?.name ?? "飛彈"}`
+              : `${atkLabel} 的${specOf(m.weaponId ?? "")?.name ?? "飛彈"}落空（目標 ${target.callsign}）`,
+            messageEn: usvEvaded
+              ? `${target.callsign} evaded ${atkLabelEn}'s ${threatNameEn(m.weaponId)}`
+              : `${atkLabelEn}'s ${threatNameEn(m.weaponId)} missed (target ${target.callsign})`,
           });
         }
         explosions = [...explosions, mkExplosion(m, outcome.hit, simSec)];

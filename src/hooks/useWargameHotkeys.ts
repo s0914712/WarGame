@@ -46,14 +46,15 @@ export function useWargameHotkeys({ onOpenCheat }: { onOpenCheat: () => void }) 
           e.preventDefault();
           editorStore.removeLastWaypoint();
         } else if (mode === "placeUnit") {
-          const id = scenarioStore.getSelectedUnitId();
-          if (id && editorStore.deleteUnit(id)) e.preventDefault();
+          const ids = scenarioStore.getSelectedUnitIds();
+          const ok = ids.length > 1 ? editorStore.deleteUnits(ids) : (ids[0] ? editorStore.deleteUnit(ids[0]) : false);
+          if (ok) e.preventDefault();
         }
         return;
       }
 
       if (e.key === "Escape") {
-        if (mode === "attackTarget") {
+        if (mode === "attackTarget" || mode === "moveTarget") {
           e.preventDefault();
           editorStore.cancel();
         } else if (mode === "view" && !hexStore.getBrush() && !rulerStore.isActive()) {
