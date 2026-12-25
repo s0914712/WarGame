@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { Globe, ArrowLeft, Play, Clapperboard } from "lucide-react";
+import { Globe, ArrowLeft, Play } from "lucide-react";
 import type { Scenario } from "../wargame/types";
 import { netStore } from "../wargame/net/netStore";
 import { roomSession } from "../wargame/net/session";
@@ -26,7 +26,6 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore, type ActiveView } from "../wargame/viewStore";
 import { editorStore } from "../wargame/editor/editorStore";
 import { wargameClock } from "../wargame/clock";
-import { cinemaDirector } from "../wargame/cinema/director";
 import { SCENARIO_REGISTRY, entryDescription, entryTags } from "../wargame/scenarios/registry";
 import { scenarioName, sideName } from "../wargame/i18n/names";
 import { EMPTY_SCENARIO } from "../wargame/scenarios/empty";
@@ -50,8 +49,8 @@ const EXIT_MS = 520;
 const MENU: { id: MenuId; zh: string; en: string; descZh: string; descEn: string }[] = [
   {
     id: "campaign", zh: "戰役", en: "Campaign",
-    descZh: "挑選預設場景與扮演陣營（藍方 / 紅方 / 全局觀察）進入推演；含 823 砲戰戰史紀錄片。",
-    descEn: "Pick a preset scenario and your side (Blue / Red / Spectator); includes the 823 Bombardment documentary.",
+    descZh: "挑選三大戰役（北部沿岸防衛、全島防衛作戰、無人機・無人艇・飛彈車反登陸）與扮演陣營進入推演。",
+    descEn: "Pick one of three campaigns (North Coast Defense, All-Island Defense, or UAV / USV / Coastal Missile Anti-Landing) and your side.",
   },
   {
     id: "multiplayer", zh: "多人遊戲", en: "Multiplayer",
@@ -169,28 +168,6 @@ export function LandingScreen({ map }: Props) {
     uiStore.setLandingOpen(false);
     setTimeout(() => launchTutorial(), 100);
   });
-
-  // ── 戰史紀錄片直入（823 砲戰）：載場景 → 觀察視角 → 跳過 briefing → 自動運鏡 + 播放 ──
-  const startDocumentary = () => {
-    const entry = SCENARIO_REGISTRY.find((e) => e.scenario.id === "kinmen_823_1958");
-    if (!entry || leaving) return;
-    beginDeploy(scenarioName(entry.scenario, lang === "en"));
-    withExit(() => {
-      leaveMultiplayerIfAny();
-      uiStore.setSuppressBriefingOnce();
-      wargameClock.reset();
-      scenarioStore.loadScenario(entry.scenario);
-      viewStore.setActiveView("spectator");
-      uiStore.setLandingOpen(false);
-      // 等場景套用 + 地圖就緒，啟動運鏡並自動播放（30x，旁白可讀）
-      setTimeout(() => {
-        cinemaDirector.start(map);
-        wargameClock.setRate(30);
-        wargameClock.resume();
-        finishDeploy();
-      }, 250);
-    });
-  };
 
   const activate = (id: MenuId) => {
     setPresses((p) => ({ ...p, [id]: (p[id] ?? 0) + 1 }));
@@ -338,7 +315,6 @@ export function LandingScreen({ map }: Props) {
               setSelectedSide={setSelectedSide}
               onBack={() => setPane("main")}
               onStart={startCampaign}
-              onDocumentary={startDocumentary}
               busy={leaving}
             />
           )}
@@ -436,7 +412,7 @@ function CampaignPane({
   isMobile,
   selectedScenarioId, setSelectedScenarioId,
   selectedSide, setSelectedSide,
-  onBack, onStart, onDocumentary, busy,
+  onBack, onStart, busy,
 }: {
   isMobile: boolean;
   selectedScenarioId: string | null;
@@ -445,7 +421,6 @@ function CampaignPane({
   setSelectedSide: (s: ActiveView) => void;
   onBack: () => void;
   onStart: () => void;
-  onDocumentary: () => void;
   /** 已按下進入（轉場中）→ 鎖住所有選擇，開始鈕顯示「部署中」 */
   busy: boolean;
 }) {
@@ -472,24 +447,6 @@ function CampaignPane({
       <div style={{ fontSize: 26, fontWeight: 800, color: ACCENT, letterSpacing: 3, marginBottom: 14 }}>
         {lang === "en" ? "Campaign" : "戰役"}
       </div>
-
-      {/* 戰史紀錄片快速入口 */}
-      <button onClick={onDocumentary} disabled={busy} className="wg-btn wg-ld-feature" style={{
-        width: "100%", display: "flex", alignItems: "center", gap: 14, padding: "12px 16px", marginBottom: 18,
-        borderRadius: 8, border: `1px solid ${ACCENT}88`, cursor: "pointer", fontFamily: "inherit", textAlign: "left",
-        background: `linear-gradient(90deg, ${ACCENT}33, rgba(15,23,42,0.4))`, color: "#e2e8f0",
-      }}>
-        <Clapperboard size={26} color={ACCENT} style={{ flexShrink: 0 }} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 17, fontWeight: 700 }}>
-            {lang === "en" ? "War History Documentary · 823 Bombardment" : "戰史紀錄片 · 823 砲戰"}
-          </div>
-          <div style={{ fontSize: 13, color: "#cbd5e1", marginTop: 2 }}>
-            {lang === "en" ? "Auto cinematic camera + bilingual narration. Space to pause." : "自動運鏡 + 雙語旁白重現 1958 金門砲戰。Space 暫停。"}
-          </div>
-        </div>
-        <Play size={18} fill="currentColor" color={ACCENT} />
-      </button>
 
       <StepLabel>{lang === "en" ? "Step 1 · Scenario" : "第一步 · 選擇場景"}</StepLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 20 }}>

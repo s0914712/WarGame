@@ -188,6 +188,7 @@ export function attachWargameCombatLayer(map: MapboxMap): () => void {
   });
 
   const refresh = () => {
+    if (!map.getStyle()) return;
     const state = scenarioStore.getState();
     const simSec = wargameClock.getSimTime();
 
@@ -211,6 +212,7 @@ export function attachWargameCombatLayer(map: MapboxMap): () => void {
   return () => {
     cancelAnimationFrame(raf);
     unsubScenario();
+    if (!map.getStyle()) return;
     for (const id of [LAYER_EXPLOSION_FLASH, LAYER_EXPLOSION, LAYER_MISSILE, LAYER_MISSILE_TRAIL]) {
       if (map.getLayer(id)) map.removeLayer(id);
     }

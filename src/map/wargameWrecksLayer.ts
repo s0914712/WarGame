@@ -82,6 +82,7 @@ export function attachWargameWrecksLayer(map: MapboxMap): () => void {
   });
 
   const refresh = () => {
+    if (!map.getStyle()) return;
     const state = scenarioStore.getState();
     const simSec = wargameClock.getSimTime();
     const sideColorMap = new Map(state.scenario.sides.map((s) => [s.id, s.colorPrimary]));
@@ -99,6 +100,7 @@ export function attachWargameWrecksLayer(map: MapboxMap): () => void {
   return () => {
     cancelAnimationFrame(raf);
     unsub();
+    if (!map.getStyle()) return;
     for (const id of [LABEL_ID, SYM_ID]) {
       if (map.getLayer(id)) map.removeLayer(id);
     }

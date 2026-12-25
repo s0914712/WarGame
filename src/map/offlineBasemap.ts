@@ -58,9 +58,11 @@ export function setupMapboxToken(mb: typeof mapboxgl): void {
   if (USE_LOCAL_BASEMAP) mb.baseApiUrl = "";
 }
 
-/** new mapboxgl.Map 額外帶的選項（離線時改用本機字型） */
+/** new mapboxgl.Map 額外帶的選項（無 token 時全部本機字型；有 token 時中文字仍用本機字型，減少啟動階段大量 CJK glyph 網路請求） */
 export function localMapOptions(): Partial<mapboxgl.MapOptions> {
-  return USE_LOCAL_BASEMAP ? { localFontFamily: LOCAL_FONT_FAMILY } : {};
+  return USE_LOCAL_BASEMAP
+    ? { localFontFamily: LOCAL_FONT_FAMILY }
+    : { localIdeographFontFamily: LOCAL_FONT_FAMILY };
 }
 
 /** 開機時的底圖：有 token 用預設暗色，否則用離線底圖 */
@@ -83,18 +85,24 @@ export function availableMapStyles(): WargameMapStyle[] {
   });
 }
 
-/** 陸地多邊形（海上避陸航線用）：offline build 直接解析內嵌字串，一般 build 下載 asset */
+/** 陸地多邊形（海上避陸航線用）：offline build 直接解析內嵌字串，一般 build 下載 asset（含絕對 URL 與重試） */
 export async function loadLandPolygons(): Promise<GeoJSON.FeatureCollection> {
   const data = basemapData();
   if (typeof data !== "string") return data;
   const res = await fetch(data);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as GeoJSON.FeatureCollection;
 }
 
-/** offline build：解析內嵌的 GeoJSON（3.5 MB，只解析一次）；一般 build：asset URL */
+/** offline build：解析內嵌的 GeoJSON（3.5 MB，只解析一次）；一般 build：轉成絕對 URL，避免 Mapbox Blob Worker 解析相對 ./ 路徑失敗 */
 let basemapParsed: GeoJSON.FeatureCollection | null = null;
 function basemapData(): string | GeoJSON.FeatureCollection {
-  if (!IS_OFFLINE_BUILD) return basemapUrl;
+  if (!IS_OFFLINE_BUILD) {
+    if (typeof window !== "undefined" && typeof basemapUrl === "string") {
+      try { return new URL(basemapUrl, window.location.href).href; } catch { /* fallback */ }
+    }
+    return basemapUrl;
+  }
   basemapParsed ??= JSON.parse(basemapRaw) as GeoJSON.FeatureCollection;
   return basemapParsed;
 }

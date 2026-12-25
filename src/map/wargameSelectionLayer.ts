@@ -59,6 +59,7 @@ export function attachWargameSelectionLayer(map: MapboxMap): () => void {
   });
 
   const refreshData = () => {
+    if (!map.getStyle()) return;
     const src = map.getSource(SRC_ID) as mapboxgl.GeoJSONSource | undefined;
     if (src) src.setData(buildFC());
   };
@@ -69,14 +70,16 @@ export function attachWargameSelectionLayer(map: MapboxMap): () => void {
   let raf = 0;
   const start = performance.now();
   const loop = () => {
-    const t = (performance.now() - start) / 1000;
-    const phase = (Math.sin(t * 2.4) + 1) * 0.5;       // 0..1
-    if (map.getLayer(RING_OUTER)) {
-      map.setPaintProperty(RING_OUTER, "circle-radius", 24 + phase * 10);
-      map.setPaintProperty(RING_OUTER, "circle-stroke-opacity", 0.25 + (1 - phase) * 0.5);
-    }
-    if (map.getLayer(RING_INNER)) {
-      map.setPaintProperty(RING_INNER, "circle-radius", 14 + phase * 4);
+    if (map.getStyle()) {
+      const t = (performance.now() - start) / 1000;
+      const phase = (Math.sin(t * 2.4) + 1) * 0.5;       // 0..1
+      if (map.getLayer(RING_OUTER)) {
+        map.setPaintProperty(RING_OUTER, "circle-radius", 24 + phase * 10);
+        map.setPaintProperty(RING_OUTER, "circle-stroke-opacity", 0.25 + (1 - phase) * 0.5);
+      }
+      if (map.getLayer(RING_INNER)) {
+        map.setPaintProperty(RING_INNER, "circle-radius", 14 + phase * 4);
+      }
     }
     raf = requestAnimationFrame(loop);
   };
@@ -85,6 +88,7 @@ export function attachWargameSelectionLayer(map: MapboxMap): () => void {
   return () => {
     cancelAnimationFrame(raf);
     unsub();
+    if (!map.getStyle()) return;
     for (const id of [RING_OUTER, RING_INNER]) {
       if (map.getLayer(id)) map.removeLayer(id);
     }

@@ -232,6 +232,7 @@ export function attachWargameCommandPingLayer(map: MapboxMap): () => void {
         geometry: { type: "Point", coordinates: pos },
       });
     }
+    if (!map.getStyle()) return;
     (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
   };
 
@@ -241,6 +242,7 @@ export function attachWargameCommandPingLayer(map: MapboxMap): () => void {
 
   return () => {
     cancelAnimationFrame(raf);
+    if (!map.getStyle()) return;
     for (const id of [LAYER_ICON, LAYER_RING]) if (map.getLayer(id)) map.removeLayer(id);
     if (map.getSource(SRC)) map.removeSource(SRC);
   };

@@ -248,7 +248,7 @@ const RED_ADDED: Unit[] = [
 export const INVASION_H_HOUR_SECTORS_2030: Scenario = {
   ...INVASION_H_HOUR_2030,
   id: "invasion_h_hour_sectors_2030",
-  displayName: "H 時 — 分區防衛編組 2030", displayNameEn: "H-Hour — Sector Defence 2030",
+  displayName: "全島防衛作戰 — 分區編組 2030", displayNameEn: "All-Island Defense — Sector Forces 2030",
   briefing: {
     zh: "以「H 時 — 共軍登島作戰 2030」為底，國軍改依三個防區編組：北部（桃園 / 新竹）雄風飛彈車 11、雷達車 4、銳鳶 8 + MQ-9B 1、自殺無人艇 15、自殺無人機 15；台中 雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 10、自殺無人機 3；南部（台南）雄風車 4、雷達車 3、銳鳶 6、自殺無人艇 5、自殺無人機 5。解放軍北線、南線各擴編為 10 艘登陸艦 + 054A 14 艘 + 052D 6 艘，中線維持原編組。登陸艦須進入登陸區並守住 20 分鐘才算登陸成功。",
     en: "Based on “H-Hour — PLA Island Invasion 2030”, with ROC forces organised into three defence sectors: North (Taoyuan / Hsinchu) 11 HF-3 launchers, 4 radar trucks, 8 Ruiyuan UAVs + 1 MQ-9B, 15 explosive USVs, 15 one-way attack drones; Taichung 4 launchers, 3 radars, 6 UAVs, 10 USVs, 3 attack drones; South (Tainan) 4 launchers, 3 radars, 6 UAVs, 5 USVs, 5 attack drones. The PLA northern and southern task groups grow to 10 landing ships + 14 Type 054A + 6 Type 052D each; the central group is unchanged. Landing ships must enter a landing zone and hold for 20 minutes.",

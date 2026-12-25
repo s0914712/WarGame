@@ -1,18 +1,12 @@
 /**
- * 場景登錄表 — 集中管理所有可選場景，給 ScenarioPicker 用。
+ * 場景登錄表 — 集中管理所有可選戰役（精選 3 大戰役：北部沿岸防衛 / 全島防衛作戰 / 無人機・無人艇・飛彈車反登陸）。
  *
  * 加新場景：建 .ts 檔匯出 Scenario，在這裡 push 一筆。
  */
 import type { Scenario } from "../types";
-import { STRAIT_2030 } from "./strait_2030";
 import { NORTH_COAST_2030 } from "./north_coast_2030";
-import { BASHI_BLOCKADE_2030 } from "./bashi_blockade_2030";
-import { AMMO_TEST_2030 } from "./ammo_test_2030";
-import { INVASION_H_HOUR_2030 } from "./invasion_h_hour_2030";
 import { INVASION_H_HOUR_SECTORS_2030 } from "./invasion_h_hour_sectors_2030";
-import { IRAN_HORMUZ_2030 } from "./iran_hormuz_2030";
-import { KINMEN_823_1958 } from "./kinmen_823_1958";
-import { ASW_ESCORT_2031 } from "./asw_escort_2031";
+import { ASYMMETRIC_ANTI_LANDING_2030 } from "./asymmetric_anti_landing_2030";
 
 export interface ScenarioEntry {
   scenario: Scenario;
@@ -26,9 +20,9 @@ export interface ScenarioEntry {
 
 /** 中文標籤的英文對照（ROC / PLA 等原本就是英文的不用列） */
 const TAG_EN: Record<string, string> = {
-  岸防: "Coastal defence", 登島: "Invasion", 潛艦: "Submarine", 測試: "Test", 高難度: "Hard", 全要素: "Combined arms",
-  中東: "Middle East", 不對稱: "Asymmetric", 反艦彈道: "ASBM", 歷史: "History", 運補: "Resupply", 岸砲: "Coastal guns",
-  九二海戰: "Sept 2 battle", 反潛: "ASW", 聲納: "Sonar",
+  北部: "North", 全島: "All-Island", 岸防: "Coastal defence", 登島: "Invasion",
+  反登陸: "Anti-landing", 不對稱: "Asymmetric", 高難度: "Hard", 全要素: "Combined arms",
+  蜂群: "Swarm",
 };
 
 export function entryDescription(entry: ScenarioEntry, en: boolean): string {
@@ -41,58 +35,22 @@ export function entryTags(entry: ScenarioEntry, en: boolean): string[] {
 
 export const SCENARIO_REGISTRY: ScenarioEntry[] = [
   {
-    scenario: STRAIT_2030,
-    shortDescription: "全台海峽對峙 · ~55 單位 · 60 分鐘",
-    shortDescriptionEn: "Taiwan Strait standoff · ~55 units · 60 min",
-    tags: ["ROC", "PLA"],
-  },
-  {
     scenario: NORTH_COAST_2030,
     shortDescription: "北部沿岸防衛 · 雄二 / 雄三飛彈車 18 + 雷達車 5 + AST 2 vs 登陸艦 20 / 054A 30 / 052D 10 · 120 分鐘",
     shortDescriptionEn: "Northern coastal defence · 18 HF-2 / HF-3 launchers + 5 radars + 2 AST vs 20 landing ships / 30 054A / 10 052D · 120 min",
-    tags: ["ROC", "PLA", "岸防", "登島"],
-  },
-  {
-    scenario: BASHI_BLOCKADE_2030,
-    shortDescription: "巴士海峽封鎖 · 水下對抗 · 40 分鐘",
-    shortDescriptionEn: "Bashi Channel blockade · undersea warfare · 40 min",
-    tags: ["ROC", "USN", "PLA", "潛艦"],
-  },
-  {
-    scenario: AMMO_TEST_2030,
-    shortDescription: "彈藥消耗 + RAS 補給示範 · 3 波 12 來襲 · 30 分鐘",
-    shortDescriptionEn: "Ammo consumption + RAS resupply demo · 3 waves, 12 inbound · 30 min",
-    tags: ["測試", "Patriot", "F-16V", "RAS"],
-  },
-  {
-    scenario: INVASION_H_HOUR_2030,
-    shortDescription: "三線兩棲登陸 + 彈道飛彈壓制 · ~120 單位 · 90 分鐘",
-    shortDescriptionEn: "Three-pronged amphibious landing + ballistic missile strikes · ~120 units · 90 min",
-    tags: ["高難度", "登島", "ROC", "USN", "PLA", "全要素"],
+    tags: ["北部", "岸防", "反登陸", "ROC", "PLA"],
   },
   {
     scenario: INVASION_H_HOUR_SECTORS_2030,
-    shortDescription: "北 / 中 / 南分區編組 · 雄風車 19、雷達車 10、無人機 21、自殺無人艇 30、自殺無人機 23 vs 登陸艦 24、054A 28、052D 13 · 90 分鐘",
-    shortDescriptionEn: "North / central / south sectors · 19 HF-3 launchers, 10 radars, 21 UAVs, 30 USVs, 23 attack drones vs 24 landing ships, 28 054A, 13 052D · 90 min",
-    tags: ["高難度", "登島", "岸防", "ROC", "USN", "PLA"],
+    shortDescription: "全島北 / 中 / 南分區防衛 · 雄風車 19、雷達車 10、無人機 21、自殺無人艇 30、自殺無人機 23 與海空聯防 vs 登陸艦 24 / 054A 28 / 052D 13 · 90 分鐘",
+    shortDescriptionEn: "All-island north / central / south sector defense · combined arms + 19 HF-3 launchers, 21 UAVs, 30 USVs, 23 attack drones vs 24 landing ships, 28 054A, 13 052D · 90 min",
+    tags: ["全島", "高難度", "全要素", "ROC", "USN", "PLA"],
   },
   {
-    scenario: IRAN_HORMUZ_2030,
-    shortDescription: "荷莫茲海峽危機 · 不對稱戰 · 反艦彈道 / IRGCN 快艇 / Shahed 自殺無人機 · 90 分鐘",
-    shortDescriptionEn: "Strait of Hormuz crisis · asymmetric warfare · ASBMs / IRGCN fast boats / Shahed drones · 90 min",
-    tags: ["中東", "Iran", "USN", "不對稱", "反艦彈道"],
-  },
-  {
-    scenario: KINMEN_823_1958,
-    shortDescription: "823 砲戰運補突圍 · 廈門/圍頭岸砲 vs 金門 · 九二海戰 + 中海/臺生衝料羅灣 · 史實場景 · 45 分鐘",
-    shortDescriptionEn: "823 Bombardment resupply run · Xiamen / Weitou guns vs Kinmen · Sept 2 naval battle + Chung Hai / Tai Sheng dash to Liaoluo Bay · historical · 45 min",
-    tags: ["歷史", "1958", "ROC", "PLA", "運補", "岸砲", "九二海戰"],
-  },
-  {
-    scenario: ASW_ESCORT_2031,
-    shortDescription: "反潛護航 · 主動/被動聲納方程式 · 40 分鐘",
-    shortDescriptionEn: "ASW escort · active / passive sonar equations · 40 min",
-    tags: ["反潛", "ASW", "聲納", "ROC", "PLA", "潛艦"],
+    scenario: ASYMMETRIC_ANTI_LANDING_2030,
+    shortDescription: "純不對稱反登陸 · 偵察無人機 6 + 自殺無人機 20 + 自殺無人艇 24（3 群×8）+ 雄二/雄三飛彈車 12 + 雷達車 4 vs 登陸艦 12 / 054A 12 / 052D 6 · 90 分鐘",
+    shortDescriptionEn: "Pure asymmetric anti-landing · 6 recon UAVs + 20 loitering drones + 24 USVs (3×8 swarms) + 12 HF-2/HF-3 launchers + 4 radars vs 12 landing ships / 12 054A / 6 052D · 90 min",
+    tags: ["反登陸", "不對稱", "蜂群", "ROC", "PLA"],
   },
 ];
 

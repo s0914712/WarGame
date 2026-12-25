@@ -116,6 +116,7 @@ export function attachWargameFxLayer(map: MapboxMap): () => void {
   };
 
   const render = () => {
+    if (!map.getStyle()) return;
     const now = performance.now();
     floaters = floaters.filter((f) => now - f.born < TEXT_LIFE_MS);
     const textSrc = map.getSource(SRC_TEXT) as mapboxgl.GeoJSONSource | undefined;
@@ -169,6 +170,7 @@ export function attachWargameFxLayer(map: MapboxMap): () => void {
   return () => {
     cancelAnimationFrame(raf);
     unsub();
+    if (!map.getStyle()) return;
     for (const id of [LAYER_TEXT, LAYER_THREAT]) if (map.getLayer(id)) map.removeLayer(id);
     for (const id of [SRC_TEXT, SRC_THREAT]) if (map.getSource(id)) map.removeSource(id);
   };
