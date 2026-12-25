@@ -20,6 +20,7 @@ import { effectiveSchedule, formatSimClock, withPendingSchedule } from "../../wa
 import { editorStore } from "../../wargame/editor/editorStore";
 import { netStore } from "../../wargame/net/netStore";
 import { specialActions } from "./specialActions";
+import { isSuicideSwarmKind } from "../../wargame/editor/swarmCluster";
 
 export function UnitContextMenu() {
   const menu = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.getMenu);
@@ -59,6 +60,11 @@ export function UnitContextMenu() {
   const unit = rawUnit ? withPendingSchedule(rawUnit, scenarioStore.getState().pendingCommands) : null;
   const selectedIds = scenarioStore.getSelectedUnitIds();
   const swarmIds = unit && selectedIds.length > 1 && selectedIds.includes(unit.id) ? [...selectedIds] : null;
+  const unitsMap = scenarioStore.getState().units;
+  const isPureSwarm = !!swarmIds && swarmIds.every((id) => {
+    const m = unitsMap[id];
+    return !!m && isSuicideSwarmKind(m.kind);
+  });
   const flag = menu?.flagId ? flagStore.get(menu.flagId) : undefined;
   const unitFlags = unit ? flagStore.forUnit(unit.id) : [];
   const canDelete = !!unit && !netStore.isMultiplayer();
@@ -87,18 +93,24 @@ export function UnitContextMenu() {
             {swarmIds && (
               <span style={{
                 marginLeft: 6, padding: "1px 6px", borderRadius: 999, fontSize: 11, fontWeight: 700,
-                background: "rgba(251, 146, 60, 0.22)", border: "1px solid rgba(251, 146, 60, 0.6)", color: "#fed7aa",
+                background: isPureSwarm ? "rgba(251, 146, 60, 0.22)" : "rgba(56, 189, 248, 0.20)",
+                border: isPureSwarm ? "1px solid rgba(251, 146, 60, 0.6)" : "1px solid rgba(56, 189, 248, 0.6)",
+                color: isPureSwarm ? "#fed7aa" : "#bae6fd",
               }}>
-                {en ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`}
+                {isPureSwarm
+                  ? (en ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`)
+                  : (en ? `Formation ×${swarmIds.length}` : `編隊 ×${swarmIds.length}`)}
               </span>
             )}
             <span> · {en ? UNIT_KIND_DISPLAY_EN[unit.kind] ?? unit.kind : UNIT_CATALOG[unit.kind]?.displayName ?? unit.kind}</span>
           </div>
           {swarmIds && (
             <MenuItem testId="menu-select-single" icon={<Crosshair size={15} />}
-              label={UNIT_CATALOG[unit.kind]?.domain === "air"
-                ? (en ? "Select only this drone" : "只選此單架")
-                : (en ? "Select only this boat" : "只選此單艘")}
+              label={isPureSwarm
+                ? (UNIT_CATALOG[unit.kind]?.domain === "air"
+                  ? (en ? "Select only this drone" : "只選此單架")
+                  : (en ? "Select only this boat" : "只選此單艘"))
+                : (en ? "Select only this unit" : "只選取此單一單位")}
               onClick={() => { scenarioStore.setSelectedUnitId(unit.id); unitMenuStore.closeMenu(); }} />
           )}
           <MenuItem testId="menu-attributes" icon={<ClipboardList size={15} />}
@@ -107,9 +119,11 @@ export function UnitContextMenu() {
           {movable && (
             <MenuItem testId="menu-schedule" icon={<CalendarClock size={15} />}
               label={swarmIds
-                ? (UNIT_CATALOG[unit.kind]?.domain === "air"
-                  ? (en ? `Schedule for all ${swarmIds.length} drones…` : `行程表（套用至整群 ${swarmIds.length} 架）…`)
-                  : (en ? `Schedule for all ${swarmIds.length} boats…` : `行程表（套用至整群 ${swarmIds.length} 艘）…`))
+                ? (isPureSwarm
+                  ? (UNIT_CATALOG[unit.kind]?.domain === "air"
+                    ? (en ? `Schedule for all ${swarmIds.length} drones…` : `行程表（套用至整群 ${swarmIds.length} 架）…`)
+                    : (en ? `Schedule for all ${swarmIds.length} boats…` : `行程表（套用至整群 ${swarmIds.length} 艘）…`))
+                  : (en ? `Schedule for all ${swarmIds.length} units…` : `行程表（套用至編隊 ${swarmIds.length} 單位）…`))
                 : (en ? "Schedule (seq / arrival / location)…" : "行程表（項次 / 到達時間 / 地點）…")}
               onClick={() => unitMenuStore.openDialog("schedule", unit.id, swarmIds ?? undefined)} />
           )}
@@ -148,12 +162,12 @@ export function UnitContextMenu() {
           {canDelete && (
             <MenuItem testId="menu-delete-unit" danger icon={<Trash2 size={15} />}
               label={swarmIds
-                ? (en ? `Delete all ${swarmIds.length} boats (Ctrl+Z to undo)` : `刪除整群 ${swarmIds.length} 艘（Ctrl+Z 可復原）`)
+                ? (en ? `Delete all ${swarmIds.length} selected units (Ctrl+Z to undo)` : `刪除全部 ${swarmIds.length} 個單位（Ctrl+Z 可復原）`)
                 : (en ? "Delete unit (Ctrl+Z to undo)" : "刪除單位（Ctrl+Z 可復原）")}
               onClick={() => {
                 unitMenuStore.closeMenu();
                 const msg = swarmIds
-                  ? (en ? `Delete all ${swarmIds.length} USVs in this swarm?` : `刪除這群全部 ${swarmIds.length} 艘無人艇？`)
+                  ? (en ? `Delete all ${swarmIds.length} selected units?` : `刪除已選取的全部 ${swarmIds.length} 個單位？`)
                   : (en ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`);
                 if (window.confirm(msg)) {
                   if (swarmIds) editorStore.deleteUnits(swarmIds);

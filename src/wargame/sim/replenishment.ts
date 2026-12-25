@@ -26,35 +26,41 @@ export function runReplenishment(state: SimulationState, dtSec: number): Simulat
   if (suppliers.length === 0) return state;
 
   let units = state.units;
-  let changed = false;
+  let unitsCloned = false;
+  const allUnits = Object.values(state.units);
 
-  for (const { unit: sup, cfg } of suppliers) {
+  for (let si = 0; si < suppliers.length; si++) {
+    const { unit: sup, cfg } = suppliers[si]!;
     if (!cfg) continue;
     const radius = cfg.rangeKm;
     const fuelRate = cfg.fuelKmPerSec;
     const ammoRate = cfg.ammoPerSec;
     if (radius <= 0) continue;
+    const sLat = sup.position.lat;
+    const sLng = sup.position.lng;
+    const lngKmPerDeg = Math.max(55, 111.32 * Math.cos((sLat * Math.PI) / 180) * 0.96);
 
-    for (const u of Object.values(units)) {
-      if (u.id === sup.id) continue;
-      if (u.sideId !== sup.sideId) continue;
-      if (u.hpCurrent <= 0) continue;
-      const d = haversineKm(
-        [sup.position.lng, sup.position.lat],
-        [u.position.lng, u.position.lat],
-      );
+    for (let ui = 0; ui < allUnits.length; ui++) {
+      const u = units[allUnits[ui]!.id]!;
+      if (u.id === sup.id || u.sideId !== sup.sideId || u.hpCurrent <= 0) continue;
+      const needFuel = fuelRate > 0 && u.distanceTravelledKm > 0;
+      const needAmmo = ammoRate > 0 && u.weapons && u.ammoCurrent < u.ammoMax;
+      if (!needFuel && !needAmmo) continue;
+      if (Math.abs(u.position.lat - sLat) * 111.32 > radius + 0.5) continue;
+      if (Math.abs(u.position.lng - sLng) * lngKmPerDeg > radius + 0.5) continue;
+      const d = haversineKm([sLng, sLat], [u.position.lng, u.position.lat]);
       if (d > radius) continue;
 
       let nextU = u;
       // 補燃料（降低 distanceTravelledKm，下限 0）
-      if (fuelRate > 0 && u.distanceTravelledKm > 0) {
+      if (needFuel) {
         const xfer = Math.min(u.distanceTravelledKm, fuelRate * dtSec);
         if (xfer > 0.001) {
           nextU = { ...nextU, distanceTravelledKm: Math.max(0, nextU.distanceTravelledKm - xfer) };
         }
       }
       // 補彈藥（B6：分配到各武器彈艙；同步 aggregate ammoCurrent）
-      if (ammoRate > 0 && u.weapons && u.ammoCurrent < u.ammoMax) {
+      if (needAmmo) {
         let budget = ammoRate * dtSec;
         if (budget > 0.001) {
           const weapons = nextU.weapons!.map((m) => ({ ...m }));
@@ -72,11 +78,11 @@ export function runReplenishment(state: SimulationState, dtSec: number): Simulat
       }
 
       if (nextU !== u) {
-        units = { ...units, [u.id]: nextU };
-        changed = true;
+        if (!unitsCloned) { units = { ...units }; unitsCloned = true; }
+        units[u.id] = nextU;
       }
     }
   }
 
-  return changed ? { ...state, units } : state;
+  return unitsCloned ? { ...state, units } : state;
 }

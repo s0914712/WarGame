@@ -127,8 +127,10 @@ function buildCells(): Cell[] {
     }
     return hasWps;
   });
-  const canPing = cat?.acoustics?.active != null;
-  const towed = !!u && unitHasTowedArray(u);
+  const pingUnits = units.filter((x) => UNIT_CATALOG[x.kind].acoustics?.active != null);
+  const canPing = pingUnits.length > 0;
+  const towedUnits = units.filter((x) => unitHasTowedArray(x));
+  const towed = towedUnits.length > 0;
   const canBuoy = cat?.domain === "air" && cat?.acoustics?.passive != null;
   const ROE_TITLE: Record<RoeMode, string> = en ? {
     weapons_free: "ROE weapons free: fire on any detected enemy",
@@ -163,10 +165,10 @@ function buildCells(): Cell[] {
     { key: "S", code: "KeyS", label: L("聲納", "Sonar"), Icon: Radio, enabled: canPing,
       active: effSonar, accent: "#38bdf8",
       title: L("主動聲納：偵潛距離大增，但曝露自身位置", "Active sonar: much longer sub detection, but reveals your position"),
-      run: () => u && issue(u, { kind: "set_active_sonar", on: !effSonar }) },
+      run: () => pingUnits.length > 0 && issueMany(pingUnits, { kind: "set_active_sonar", on: !effSonar }) },
     { key: "Y", code: "KeyY", label: L("拖曳", "Towed"), Icon: Waves, title: L("拖曳陣列（被動高增益偵潛）", "Towed array (passive high-gain sub detection)"), enabled: towed,
       active: towed && effTowed, accent: "#34d399",
-      run: () => u && issue(u, { kind: "set_towed_array", on: !effTowed }) },
+      run: () => towedUnits.length > 0 && issueMany(towedUnits, { kind: "set_towed_array", on: !effTowed }) },
 
     { key: "B", code: "KeyB", label: L("聲標", "Buoys"), Icon: Grid3x3, enabled: canBuoy, accent: "#38bdf8",
       title: L("點地圖兩角定義反潛搜索框", "Click two map corners to define an ASW search box"), run: () => u && editorStore.startSonobuoyArea(u.id) },

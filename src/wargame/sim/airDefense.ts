@@ -68,11 +68,29 @@ export function planInterceptors(
     inFlight.set(k, (inFlight.get(k) ?? 0) + 1);
   }
   const evalMode = new Map(sides.map((s) => [s.id, s.adThreatEval ?? "nearest"]));
-  const ttg = new Map(threats.map((t) => [t.id, threatTimeToGoSec(t)]));
+  const anyTtg = sides.some((s) => s.adThreatEval === "time_to_go");
+  const ttg = anyTtg ? new Map(threats.map((t) => [t.id, threatTimeToGoSec(t)])) : null;
+  // 按被攻擊目標陣營分組，避免每艘守艦掃描別陣營的來襲彈
+  const threatsByTargetSide = new Map<SideId, Missile[]>();
+  for (let i = 0; i < threats.length; i++) {
+    const t = threats[i]!;
+    const tgt = units[t.targetId];
+    if (!tgt) continue;
+    let arr = threatsByTargetSide.get(tgt.sideId);
+    if (!arr) { arr = []; threatsByTargetSide.set(tgt.sideId, arr); }
+    arr.push(t);
+  }
+  if (threatsByTargetSide.size === 0) return { interceptors, unitPatches: {}, events };
 
   for (const d0 of Object.values(units)) {
-    if (d0.hpCurrent <= 0) continue;
+    if (d0.hpCurrent <= 0 || d0.ammoCurrent <= 0) continue;
+    const sideThreats = threatsByTargetSide.get(d0.sideId);
+    if (!sideThreats || sideThreats.length === 0) continue;
     let d = working[d0.id] ?? d0;
+    const dLat = d.position.lat;
+    const dLng = d.position.lng;
+    const lngKmPerDeg = Math.max(55, 111.32 * Math.cos((dLat * Math.PI) / 180) * 0.96);
+    const byTtg = evalMode.get(d.sideId) === "time_to_go";
 
     for (const lw of loadoutOf(d)) {
       const profiles = lw.spec.interceptProfiles;
@@ -83,23 +101,19 @@ export function planInterceptors(
 
       // 找剖面可攔、範圍內、打向我方、未達齊射上限的來襲彈 → 最近（或最快抵達）者
       const cap = lw.spec.salvoPerThreat;
-      const byTtg = evalMode.get(d.sideId) === "time_to_go";
       let best: { threat: Missile; dist: number; key: number } | null = null;
-      for (const t of threats) {
-        const tgt = units[t.targetId];
-        if (!tgt || tgt.sideId !== d.sideId) continue;            // 只保衛同陣營
+      for (let ti = 0; ti < sideThreats.length; ti++) {
+        const t = sideThreats[ti]!;
         if (!profiles.includes(t.profile ?? "cruise")) continue;
-        const dist = haversineKm(
-          [d.position.lng, d.position.lat],
-          [t.position.lng, t.position.lat],
-        );
-        if (dist > lw.rangeKm) continue;
-        if (isSuicideTerminalThreat(t)) {
-          if (dist > SURFACE_RUN_ENGAGE_KM) continue;
-          if (lw.mag.lastFireSimSec != null && simSec - lw.mag.lastFireSimSec < SURFACE_RUN_COOLDOWN_SEC) continue;
-        }
+        const isSuicide = isSuicideTerminalThreat(t);
+        const effMaxKm = isSuicide ? Math.min(lw.rangeKm, SURFACE_RUN_ENGAGE_KM) : lw.rangeKm;
+        if (Math.abs(t.position.lat - dLat) * 111.32 > effMaxKm + 0.5) continue;
+        if (Math.abs(t.position.lng - dLng) * lngKmPerDeg > effMaxKm + 0.5) continue;
+        const dist = haversineKm([dLng, dLat], [t.position.lng, t.position.lat]);
+        if (dist > effMaxKm) continue;
+        if (isSuicide && lw.mag.lastFireSimSec != null && simSec - lw.mag.lastFireSimSec < SURFACE_RUN_COOLDOWN_SEC) continue;
         if (cap && (inFlight.get(salvoKey(d.sideId, t.id)) ?? 0) >= cap) continue;
-        const key = byTtg ? (ttg.get(t.id) ?? Infinity) : dist;
+        const key = byTtg ? (ttg?.get(t.id) ?? Infinity) : dist;
         if (!best || key < best.key) best = { threat: t, dist, key };
       }
       if (!best) continue;

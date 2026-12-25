@@ -213,6 +213,8 @@ export default function WargameApp() {
   // 底圖逾時仍未載入 → 進主選單後顯示原因與排除方式（不再默默給一張空白地圖）
   const [mapProblem, setMapProblem] = useState<{ title: string; body: string } | null>(null);
   const mapErrorRef = useRef<string | null>(null);
+  const [marqueeBox, setMarqueeBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const suppressClickUntilRef = useRef(0);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [cheatOpen, setCheatOpen] = useState(false);
   const demoMode = useSyncExternalStore(uiStore.subscribe, isDemo, isDemo);
@@ -339,6 +341,7 @@ export default function WargameApp() {
       return;
     }
     mapRef.current = map;
+    map.boxZoom.disable();   // 釋放 Shift+拖曳 給兵棋多選框選使用
     map.addControl(new CursorCoordControl(), "bottom-right");   // 右下角游標經緯度
     // 記下載入完成前的第一個錯誤，逾時說明時附上（載入後的單一圖磚 / 資源錯誤不算）
     const onEarlyError = (e: { error?: Error }) => {
@@ -368,6 +371,7 @@ export default function WargameApp() {
 
       // Click：三種模式（view / planRoute / placeUnit）
       map.on("click", (e) => {
+        if (performance.now() < suppressClickUntilRef.current) return;   // 剛完成 Shift+拖曳 框選，略過後續 click
         if (isMapClickConsumed(e)) return;   // 搜索區 / 繪圖工具已處理這次點擊（含雙擊完成的那一下）
         if (rulerStore.isActive()) return;  // 尺規量測中：點擊由 rulerTool 處理
         if (drawStore.isCapturing()) return;   // 繪圖中：點擊由 drawTool 處理
@@ -423,18 +427,27 @@ export default function WargameApp() {
           roadblockStore.add(lng, lat);
           return;
         }
-        const selectClicked = (id: string | null, altKey: boolean) => {
-          if (!id) { scenarioStore.setSelectedUnitId(null); return; }
+        const selectClicked = (id: string | null, oe: MouseEvent) => {
+          if (!id) {
+            if (!oe.ctrlKey && !oe.metaKey) scenarioStore.setSelectedUnitId(null);
+            return;
+          }
           const u = scenarioStore.getState().units[id];
           const pov = handoffViewStore.getActiveSideId();
-          const ownSwarm = !!u && isSuicideSwarmKind(u.kind) && u.hpCurrent > 0
+          const isOwnControllable = !!u && u.hpCurrent > 0
             && netStore.canControlSide(u.sideId) && (!pov || pov === u.sideId);
-          scenarioStore.selectUnitOrSwarm(id, ownSwarm && !altKey);
+          // Ctrl / ⌘ + 點擊：任意己方單位加入／移出多選編隊
+          if ((oe.ctrlKey || oe.metaKey) && isOwnControllable) {
+            scenarioStore.toggleSelectedUnitId(id);
+            return;
+          }
+          const ownSwarm = isOwnControllable && isSuicideSwarmKind(u.kind);
+          scenarioStore.selectUnitOrSwarm(id, ownSwarm && !oe.altKey);
         };
         if (mode === "placeUnit") {
-          // 點到（或點在旁邊）既有單位 → 選取（自殺無人艇 / 無人機自動全選整群，Alt+點只選單台）；空白處 → 放新單位
+          // 點到（或點在旁邊）既有單位 → 選取（Ctrl+點多選，自殺無人艇/無人機自動全選整群，Alt+點只選單台）；空白處 → 放新單位
           const unitId = unitAtPoint(map, e.point);
-          if (unitId) { selectClicked(unitId, (e.originalEvent as MouseEvent).altKey); return; }
+          if (unitId) { selectClicked(unitId, e.originalEvent as MouseEvent); return; }
           const placed = editorStore.placeUnitAt(e.lngLat.lng, e.lngLat.lat);
           // 蜂群放置已由 placeUnitAt 全選；單台放置才選取單一單位
           if (placed && !(isSuicideSwarmKind(placed.kind) && editorStore.getSwarmSize() > 1)) {
@@ -442,7 +455,7 @@ export default function WargameApp() {
           }
           return;
         }
-        selectClicked(unitAtPoint(map, e.point), (e.originalEvent as MouseEvent).altKey);
+        selectClicked(unitAtPoint(map, e.point), e.originalEvent as MouseEvent);
       });
 
       // 右鍵：RTS 式指令（已選單位）。
@@ -519,7 +532,68 @@ export default function WargameApp() {
       setMapReady(true);
     }
 
+    // Shift + 拖曳：拉框多選任意己方單位（編隊指揮）
+    const container = map.getCanvasContainer();
+    let dragStart: { x: number; y: number } | null = null;
+    let dragCur: { x: number; y: number } | null = null;
+    const onMarqueeDown = (ev: MouseEvent) => {
+      if (ev.button !== 0 || !ev.shiftKey) return;
+      if (editorStore.getMode() !== "view") return;
+      if (rulerStore.isActive() || drawStore.isCapturing() || hexStore.getBrush()
+          || searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking()) return;
+      ev.preventDefault();
+      const rect = container.getBoundingClientRect();
+      dragStart = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+      dragCur = dragStart;
+      map.dragPan.disable();
+      setMarqueeBox({ x: dragStart.x, y: dragStart.y, w: 0, h: 0 });
+    };
+    const onMarqueeMove = (ev: MouseEvent) => {
+      if (!dragStart) return;
+      const rect = container.getBoundingClientRect();
+      dragCur = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+      const x = Math.min(dragStart.x, dragCur.x);
+      const y = Math.min(dragStart.y, dragCur.y);
+      const w = Math.abs(dragCur.x - dragStart.x);
+      const h = Math.abs(dragCur.y - dragStart.y);
+      setMarqueeBox({ x, y, w, h });
+    };
+    const onMarqueeUp = (ev: MouseEvent) => {
+      if (!dragStart || !dragCur) return;
+      const x0 = Math.min(dragStart.x, dragCur.x);
+      const y0 = Math.min(dragStart.y, dragCur.y);
+      const x1 = Math.max(dragStart.x, dragCur.x);
+      const y1 = Math.max(dragStart.y, dragCur.y);
+      dragStart = null;
+      dragCur = null;
+      map.dragPan.enable();
+      setMarqueeBox(null);
+      if (x1 - x0 < 6 && y1 - y0 < 6) return;
+      suppressClickUntilRef.current = performance.now() + 250;
+      const pov = handoffViewStore.getActiveSideId();
+      const picked: string[] = [];
+      for (const u of Object.values(scenarioStore.getState().units)) {
+        if (u.hpCurrent <= 0) continue;
+        if (!netStore.canControlSide(u.sideId)) continue;
+        if (pov && u.sideId !== pov) continue;
+        const p = map.project([u.position.lng, u.position.lat]);
+        if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) picked.push(u.id);
+      }
+      if (ev.ctrlKey || ev.metaKey) {
+        const merged = [...new Set([...scenarioStore.getSelectedUnitIds(), ...picked])];
+        scenarioStore.setSelectedUnitIds(merged, merged[0]);
+      } else if (picked.length > 0) {
+        scenarioStore.setSelectedUnitIds(picked, picked[0]);
+      }
+    };
+    container.addEventListener("mousedown", onMarqueeDown);
+    window.addEventListener("mousemove", onMarqueeMove);
+    window.addEventListener("mouseup", onMarqueeUp);
+
     return () => {
+      container.removeEventListener("mousedown", onMarqueeDown);
+      window.removeEventListener("mousemove", onMarqueeMove);
+      window.removeEventListener("mouseup", onMarqueeUp);
       for (const d of detachersRef.current) d();
       detachersRef.current = [];
       map.remove();
@@ -577,6 +651,23 @@ export default function WargameApp() {
       style={{ position: "relative", width: "100vw", height: "100vh", background: "#020617" }}
     >
       <div ref={mapContainerRef} style={{ position: "absolute", inset: 0 }} />
+      {marqueeBox && (marqueeBox.w > 2 || marqueeBox.h > 2) && (
+        <div
+          data-testid="marquee-box"
+          style={{
+            position: "absolute",
+            left: marqueeBox.x,
+            top: marqueeBox.y,
+            width: marqueeBox.w,
+            height: marqueeBox.h,
+            border: "1.5px solid #38bdf8",
+            background: "rgba(56, 189, 248, 0.16)",
+            boxShadow: "0 0 12px rgba(56, 189, 248, 0.35)",
+            pointerEvents: "none",
+            zIndex: 25,
+          }}
+        />
+      )}
 
       {/* Demo Mode 永遠保留：戰況 + Demo 退出鈕。
           行動版正常模式時戰況改由頂部列渲染，故這裡只在桌面或 demo 時掛 */}

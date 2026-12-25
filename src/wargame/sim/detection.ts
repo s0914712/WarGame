@@ -19,7 +19,7 @@
  * 純函式：傳入 units 全集 + sides + dt + simSec → 回傳 { units, events }。
  */
 import type {
-  ContactQuality, DetectionState, EngagementEvent, PassiveContact, Side, SideId,
+  ContactQuality, DetectionState, Domain, EngagementEvent, PassiveContact, Side, SideId,
   Sonobuoy, TmaTrack, Unit, UnitId,
 } from "../types";
 import { haversineKm, bearingDeg } from "./geo";
@@ -37,19 +37,16 @@ import {
   TRIANGULATE_MIN_SPREAD_DEG, TRIANGULATE_DWELL_SEC,
 } from "./localization";
 
-/** 平台有效感測高度（公尺）：取座標高度與 catalog 平台高度的大者 + 桅高 */
+/** 平台有效感測高度（公尺）：取座標高度、catalog 平台高度與陸上地表海拔的大者 + 桅高 */
 function platformAltM(u: Unit): number {
   const cat = UNIT_CATALOG[u.kind];
-  const base = Math.max(u.position.altMeters, cat.defaultAltitudeM);
+  const ground = cat.domain === "land" ? groundElevM(u) : 0;
+  const base = Math.max(u.position.altMeters, cat.defaultAltitudeM, ground);
   const mast = cat.domain === "sea" ? 20 : cat.domain === "land" ? 10 : 0;
   return base + mast;
 }
 
-/**
- * 地面單位的地表海拔（公尺）；非陸上 / 海上座標 → 0。
- * 只用在「特戰小組參與」的視線判定：一般單位沿用舊的海平面基準（改全域會改變所有既有場景結果），
- * 但徒步觀測若用海平面 + 10 m，內陸任何小丘都會擋住 1 km 內的視線。
- */
+/** 地面單位的地表海拔（公尺）；非陸上 / 海上座標 → 0。 */
 function groundElevM(u: Unit): number {
   if (UNIT_CATALOG[u.kind].domain !== "land") return 0;
   const probe = getTerrainProbe();
@@ -163,20 +160,52 @@ export function computeDetection(
   prevCrossFix: Partial<Record<SideId, Record<UnitId, number>>> = {},
   ewModel = false,
 ): DetectionResult {
-  const sideMap = new Map<SideId, Side>(sides.map((s) => [s.id, s]));
   const events: EngagementEvent[] = [];
   const passiveContacts: PassiveContact[] = [];
   const tmaTracks: Record<UnitId, Record<UnitId, TmaTrack>> = {};
   const crossFixTimers: Partial<Record<SideId, Record<UnitId, number>>> = {};
 
-  // 1. 收集每個 sideId 下有偵測能力（detectionRange > 0）的 sensor units
-  const sensorsBySide = new Map<SideId, Unit[]>();
-  for (const u of Object.values(units)) {
-    // 有雷達 / 光學（目前有效距離 > 0）或具 ESM（電子戰模型下可被動測向）才算感測器
-    if (sensorRangeKm(u) <= 0 && !(ewModel && UNIT_CATALOG[u.kind].esm)) continue;
+  // 1. 收集每個 sideId 下有偵測能力的 sensor，預先快取靜態屬性避免 N×N 重算
+  interface CachedSensor {
+    unit: Unit;
+    domain: Domain;
+    pos: [number, number];
+    rangeKm: number;
+    altM: number;
+    groundM: number;
+    canRadar: boolean;
+    hasEsm: boolean;
+    bdaSensor: boolean;
+    periscopeSub: boolean;
+    hasAcoustics: boolean;
+  }
+  const sensorsBySide = new Map<SideId, CachedSensor[]>();
+  const allUnits = Object.values(units);
+  for (let i = 0; i < allUnits.length; i++) {
+    const u = allUnits[i]!;
+    if (u.hpCurrent <= 0) continue;
+    const cat = UNIT_CATALOG[u.kind];
+    const rangeKm = sensorRangeKm(u);
+    const hasEsm = ewModel && cat.esm === true;
+    const hasAcoustics = acousticModel && acousticsOf(u) != null;
+    if (rangeKm <= 0 && !hasEsm && !hasAcoustics) continue;
+    const sDomain = cat.domain;
+    const entry: CachedSensor = {
+      unit: u,
+      domain: sDomain,
+      pos: [u.position.lng, u.position.lat],
+      rangeKm,
+      altM: platformAltM(u),
+      groundM: sDomain === "land" ? groundElevM(u) : 0,
+      canRadar: !acousticModel || sDomain !== "subsurface",
+      hasEsm,
+      bdaSensor: cat.bdaSensor === true,
+      periscopeSub: acousticModel && sDomain === "subsurface" && isPeriscopeDepth(u),
+      hasAcoustics,
+    };
     let arr = sensorsBySide.get(u.sideId);
     if (!arr) { arr = []; sensorsBySide.set(u.sideId, arr); }
-    arr.push(u);
+    arr.push(entry);
   }
 
   // 1b. 聲標屏幕：依陣營分組（水中目標在 MDR 內即被該陣營偵測）
@@ -187,9 +216,27 @@ export function computeDetection(
     arr.push(b);
   }
 
+  // 1c. 預先計算每個 sideId 的敵對觀察陣營清單
+  const hostileObserversBySide = new Map<SideId, Side[]>();
+  for (const s of sides) {
+    const obs: Side[] = [];
+    for (const o of sides) {
+      if (o.id === s.id) continue;
+      if (o.isHostileTo.includes(s.id) || s.isHostileTo.includes(o.id)) obs.push(o);
+    }
+    hostileObserversBySide.set(s.id, obs);
+  }
+
   // 2. 對每個 unit 重算 detectedBy + detectionTimers + contactQuality
   const next: Record<UnitId, Unit> = {};
-  for (const u of Object.values(units)) {
+  for (let ui = 0; ui < allUnits.length; ui++) {
+    const u = allUnits[ui]!;
+    const observers = hostileObserversBySide.get(u.sideId);
+    if (!observers || observers.length === 0) {
+      next[u.id] = u;
+      continue;
+    }
+
     const detectedBy: Unit["detectedBy"] = {};
     const timers: Partial<Record<SideId, Timer>> = {};
     const contactQuality: Partial<Record<SideId, ContactQuality>> = {};
@@ -198,32 +245,29 @@ export function computeDetection(
     const stealthRaw = typeof u.extensions.stealth === "number"
       ? (u.extensions.stealth as number) : 0;
     const stealth = Math.max(0, Math.min(0.95, stealthRaw));
-    const uDomain = UNIT_CATALOG[u.kind].domain;
-    const uAlt = platformAltM(u);
-    const uPos: [number, number] = [u.position.lng, u.position.lat];
-    const targetInWater = uDomain === "sea" || uDomain === "subsurface";
-    // 啟用聲納模型時，水下目標只能靠聲納偵測（雷達看不到水下）；
-    // 但潛望鏡 / 近水面深度的潛艦會暴露於雷達 / 光學
-    const radarCanSeeTarget = !acousticModel || uDomain !== "subsurface" || isPeriscopeDepth(u);
-    // 電子戰：目標雷達開機中 → 敵方 ESM 可在 1.5 倍訊號特徵距離內測向
+    const stealthFactor = 1 - stealth;
     const uCat = UNIT_CATALOG[u.kind];
+    const uDomain = uCat.domain;
+    const uAlt = platformAltM(u);
+    const uGround = uDomain === "land" ? groundElevM(u) : 0;
+    const uPos: [number, number] = [u.position.lng, u.position.lat];
+    const uLat = uPos[1];
+    const uLng = uPos[0];
+    // 保守經度公里換算（cosLat 下界 0.5，確保絕不誤刪有效對偶）
+    const lngKmPerDeg = Math.max(55, 111.32 * Math.cos((uLat * Math.PI) / 180) * 0.96);
+    const targetInWater = uDomain === "sea" || uDomain === "subsurface";
+    const radarCanSeeTarget = !acousticModel || uDomain !== "subsurface" || isPeriscopeDepth(u);
+    const uSofCap = u.kind === "sof" ? sofCapKm(u, simSec) : Infinity;
     const uEmitting = ewModel && isEmitting(u);
     const uSignatureKm = uEmitting ? (uCat.emitterSignatureKm ?? u.core.detectionRangeKm) * ESM_RANGE_FACTOR : 0;
     const uLongEmit = uEmitting && (u.emitSec ?? 0) >= EXPOSURE_FIX_SEC;
     const revealedTo: Partial<Record<SideId, boolean>> = { ...(u.revealedTo ?? {}) };
     const bdaBy: Partial<Record<SideId, boolean>> = {};
 
-    for (const [observerSideId, side] of sideMap) {
-      if (observerSideId === u.sideId) continue;
-      const myOwnSide = sideMap.get(u.sideId);
-      const isHostileToObserver = side.isHostileTo.includes(u.sideId)
-        || (myOwnSide?.isHostileTo.includes(observerSideId) ?? false);
-      if (!isHostileToObserver) continue;
+    for (let oi = 0; oi < observers.length; oi++) {
+      const side = observers[oi]!;
+      const observerSideId = side.id;
 
-      // 分三類偵測：
-      //   visualHit  → 目視 / 雷達（位置 + 身份 → "visual"）
-      //   acousticFix→ 主動 / 吊放 / 聲標（位置但無身份 → "acoustic" 匿名標記）
-      //   passiveHolds → 被動測向（只得方位 → "bearing"；交會夠久 / TMA 才升 "acoustic"）
       const sensors = sensorsBySide.get(observerSideId);
       let visualHit = false;
       let acousticFix = false;
@@ -233,71 +277,66 @@ export function computeDetection(
       const passiveHolds: { sensor: Unit; bearingDeg: number }[] = [];
 
       if (sensors && sensors.length > 0) {
-        for (const s of sensors) {
-          const sDomain = UNIT_CATALOG[s.kind].domain;
-          const sPos: [number, number] = [s.position.lng, s.position.lat];
+        const needSpoofCheck = uCat.spoofKind != null && !revealedTo[observerSideId];
+        for (let si = 0; si < sensors.length; si++) {
+          const cs = sensors[si]!;
+          const s = cs.unit;
+          const sDomain = cs.domain;
+          const sPos = cs.pos;
+          const dLatKm = Math.abs(sPos[1] - uLat) * 111.32;
+          const dLngKm = Math.abs(sPos[0] - uLng) * lngKmPerDeg;
+          const lbKm = dLatKm > dLngKm ? dLatKm : dLngKm;   // Chebyshev 下界 ≤ 真實距離
 
-          // ── 雷達 / 光學路徑 ──（聲學模型下潛艦不用雷達搜索，改走潛望鏡目視）
-          const sensorCanRadar = !acousticModel || sDomain !== "subsurface";
-          if (radarCanSeeTarget && sensorCanRadar) {
-            const rawEff = sensorRangeKm(s) * (1 - stealth);
-            const effRangeKm = u.kind === "sof" ? Math.min(rawEff, sofCapKm(u, simSec)) : rawEff;
-            if (effRangeKm > 0) {
-              const d = haversineKm(sPos, uPos);
-              if (d <= effRangeKm) {
-                let blocked = false;
-                if (occlusionEnabled && sDomain !== "subsurface" && uDomain !== "subsurface") {
-                  // 特戰小組參與（觀測方或目標）→ 兩端都加地表海拔（見 groundElevM）
-                  const sofPair = s.kind === "sof" || u.kind === "sof";
-                  const sAlt = platformAltM(s) + (sofPair ? groundElevM(s) : 0);
-                  const tAlt = sofPair ? uAlt + groundElevM(u) : uAlt;
-                  if (d > radarHorizonKm(sAlt, tAlt)) blocked = true;        // 超出雷達地平線
-                  else if (isTerrainOccluded(sPos, sAlt, uPos, tAlt)) blocked = true;  // 山脈遮蔽
-                }
-                if (!blocked) {
-                  visualHit = true;                                          // 雷達 → 識別
-                  if (d <= SPOOF_REVEAL_KM) closeVisual = true;
-                  if (UNIT_CATALOG[s.kind].bdaSensor) bda = true;
-                }
-              }
+          // ── 雷達 / 光學路徑 ──（已獲目視接觸且無須識破誘餌 / 補 BDA 時即短路，避免對其餘感測器重複做 LOS）
+          const canCheckRadar = radarCanSeeTarget && cs.canRadar && cs.rangeKm > 0;
+          const effRangeKm = canCheckRadar ? Math.min(cs.rangeKm * stealthFactor, uSofCap) : 0;
+          const wantVisual = !visualHit || (needSpoofCheck && !closeVisual && lbKm <= SPOOF_REVEAL_KM) || (!bda && cs.bdaSensor);
+          const needRadar = wantVisual && effRangeKm > 0 && lbKm <= effRangeKm;
+          // 已被雷達 / 目視直接掌握位置與身份 → 不必再對其餘上百個 ESM 站重複算被動測向與地形遮蔽
+          const needEsm = !visualHit && uEmitting && cs.hasEsm && lbKm <= uSignatureKm;
+          const needPeriscope = !visualHit && cs.periscopeSub && uDomain !== "subsurface" && lbKm <= PERISCOPE_VISUAL_RANGE_KM;
+          const needSonar = acousticModel && targetInWater && cs.hasAcoustics;
+
+          if (!needRadar && !needEsm && !needPeriscope && !needSonar) continue;
+
+          const d = haversineKm(sPos, uPos);
+
+          if (needRadar && d <= effRangeKm) {
+            let blocked = false;
+            if (occlusionEnabled && sDomain !== "subsurface" && uDomain !== "subsurface") {
+              if (d > radarHorizonKm(cs.altM, uAlt)) blocked = true;
+              else if (isTerrainOccluded(sPos, cs.altM, uPos, uAlt)) blocked = true;
+            }
+            if (!blocked) {
+              visualHit = true;
+              if (d <= SPOOF_REVEAL_KM) closeVisual = true;
+              if (cs.bdaSensor) bda = true;
             }
           }
 
-          // ── ESM 被動測向（電子戰模型）──：目標雷達開機、感測器具 ESM、在訊號距離與視線內 → 只得方位
-          if (uEmitting && UNIT_CATALOG[s.kind].esm && s.hpCurrent > 0) {
-            const d = haversineKm(sPos, uPos);
-            if (d <= uSignatureKm) {
-              let blocked = false;
-              if (occlusionEnabled && sDomain !== "subsurface") {
-                // 陸上發射源 / 陸上 ESM 站都加地表海拔（否則內陸雷達會被當成「埋在山裡」永遠遮蔽）
-                const sGround = groundElevM(s);
-                const tGround = groundElevM(u);
-                const sAlt = platformAltM(s) + sGround;
-                const tAlt = uAlt + tGround;
-                if (d > radarHorizonKm(sAlt, tAlt)) blocked = true;
-                else if (esmOccluded(sPos, sAlt, uPos, tAlt, Math.max(sGround, tGround))) blocked = true;
-              }
-              if (!blocked) {
-                passiveHolds.push({ sensor: s, bearingDeg: bearingDeg(sPos, uPos) });
-                if (uLongEmit) esmFix = true;
-              }
+          // ── ESM 被動測向（電子戰模型）──
+          if (needEsm && d <= uSignatureKm) {
+            let blocked = false;
+            if (occlusionEnabled && sDomain !== "subsurface") {
+              if (d > radarHorizonKm(cs.altM, uAlt)) blocked = true;
+              else if (esmOccluded(sPos, cs.altM, uPos, uAlt, Math.max(cs.groundM, uGround))) blocked = true;
+            }
+            if (!blocked) {
+              passiveHolds.push({ sensor: s, bearingDeg: bearingDeg(sPos, uPos) });
+              if (uLongEmit) esmFix = true;
             }
           }
 
-          // ── 潛望鏡目視（B3）──（潛艦在潛望鏡深度，目視 ~7浬內的水面 / 空中目標 → 識別）
-          if (acousticModel && sDomain === "subsurface" && isPeriscopeDepth(s)
-              && uDomain !== "subsurface") {
-            if (haversineKm(sPos, uPos) <= PERISCOPE_VISUAL_RANGE_KM) visualHit = true;
+          // ── 潛望鏡目視（B3）──
+          if (needPeriscope && d <= PERISCOPE_VISUAL_RANGE_KM) {
+            visualHit = true;
           }
 
-          // ── 聲納路徑（E20）──（水中目標 + sensor 具聲學特性）
-          if (acousticModel && targetInWater && acousticsOf(s)) {
-            const d = haversineKm(sPos, uPos);
-            // 主動 / 吊放聲納 → 給距離但無身份 → acoustic 標記
-            if (sonarActiveDetects(s, u, d, sonarLayerDepthM, sonarConvergenceKm, sonarEnv)) {
+          // ── 聲納路徑（E20）──
+          if (needSonar) {
+            if (!acousticFix && sonarActiveDetects(s, u, d, sonarLayerDepthM, sonarConvergenceKm, sonarEnv)) {
               acousticFix = true;
             }
-            // 被動聲納 → 只得方位 → bearing（待三角交會 / TMA 才升 acoustic）
             if (sonarPassiveDetects(s, u, d, sonarLayerDepthM, sonarConvergenceKm, sonarEnv)) {
               passiveHolds.push({ sensor: s, bearingDeg: bearingDeg(sPos, uPos) });
             }

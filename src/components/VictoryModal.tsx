@@ -11,6 +11,7 @@ import { Trophy, Handshake, RotateCcw, X } from "lucide-react";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { wargameClock } from "../wargame/clock";
 import { SIDE_COLORS } from "../wargame/symbology/sideColors";
+import { rosterOf, strengthOf } from "../wargame/sim/strength";
 import type { SideId } from "../wargame/types";
 import { useLang } from "../wargame/i18n/lang";
 import { sideName } from "../wargame/i18n/names";
@@ -41,6 +42,7 @@ export function VictoryModal() {
     : "#94a3b8";
 
   // 計算各方統計
+  const roster = rosterOf(state);
   const sideStats = state.scenario.sides
     .filter((s) => s.isHostileTo.length > 0 || s.isPlayer)
     .map((s) => {
@@ -50,8 +52,16 @@ export function VictoryModal() {
       const killed = state.eventsAll.filter(
         (e) => e.kind === "destroyed" && e.targetSideId === s.id,
       ).length;
-      return { side: s, alive, killed };
+      const retainedPct = Math.round(strengthOf(roster, state.units, [s.id]).remainingPct);
+      return { side: s, alive, killed, retainedPct };
     });
+  const tierBadge = outcome.tier === "decisive"
+    ? (en ? "DECISIVE VICTORY" : "大勝")
+    : outcome.tier === "minor"
+      ? (en ? "TACTICAL VICTORY" : "戰術小勝")
+      : outcome.winner
+        ? (en ? "VICTORY" : "獲勝")
+        : (en ? "DRAW" : "平手");
 
   const reload = () => {
     wargameClock.reset();
@@ -99,7 +109,13 @@ export function VictoryModal() {
               <Handshake size={42} color={winnerColor} />
             )}
             <div>
-              <div style={{ fontSize: 16, color: "#94a3b8", marginBottom: 2 }}>{en ? "Battle over" : "戰役結束"}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
+                <span style={{ fontSize: 16, color: "#94a3b8" }}>{en ? "Battle over" : "戰役結束"}</span>
+                <span style={{
+                  fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 999,
+                  background: `${winnerColor}28`, border: `1px solid ${winnerColor}88`, color: winnerColor,
+                }}>{tierBadge}</span>
+              </div>
               <div style={{ fontSize: 44, fontWeight: 700, color: winnerColor }}>
                 {outcome.winner
                   ? (en
@@ -137,10 +153,11 @@ export function VictoryModal() {
                 <th style={{ textAlign: "left", padding: "6px 0" }}>{en ? "Side" : "陣營"}</th>
                 <th style={{ textAlign: "right", padding: "6px 12px" }}>{en ? "Alive" : "存活"}</th>
                 <th style={{ textAlign: "right", padding: "6px 12px" }}>{en ? "Lost" : "擊毀"}</th>
+                <th style={{ textAlign: "right", padding: "6px 12px" }}>{en ? "Retained" : "保存率"}</th>
               </tr>
             </thead>
             <tbody>
-              {sideStats.map(({ side, alive, killed }) => (
+              {sideStats.map(({ side, alive, killed, retainedPct }) => (
                 <tr
                   key={side.id}
                   style={{ borderTop: "1px solid rgba(148, 163, 184, 0.15)" }}
@@ -172,6 +189,13 @@ export function VictoryModal() {
                     color: "#94a3b8",
                   }}>
                     ✗ {killed}
+                  </td>
+                  <td style={{
+                    padding: "8px 12px", textAlign: "right",
+                    fontFamily: "ui-monospace, monospace", fontWeight: 600,
+                    color: retainedPct >= 60 ? "#4ade80" : retainedPct >= 30 ? "#fbbf24" : "#f87171",
+                  }}>
+                    {retainedPct}%
                   </td>
                 </tr>
               ))}

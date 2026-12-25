@@ -219,9 +219,12 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
   const combatEvents = state.eventsThisTick.some((e) => e.kind === "weapon_release" || e.kind === "hit");
   if (asts.length === 0 && flsts.length === 0 && !hasConvoys && provTicks <= 0 && !combatEvents) return state;
 
-  const units: Record<UnitId, Unit> = { ...state.units };
+  let units: Record<UnitId, Unit> = state.units;
   let changed = false;
-  const put = (u: Unit) => { units[u.id] = u; changed = true; };
+  const put = (u: Unit) => {
+    if (!changed) { units = { ...state.units }; changed = true; }
+    units[u.id] = u;
+  };
 
   // 1) AST 裝填：每輛每秒 AST_RELOAD_PER_SEC 枚（各彈艙依彈種從對應庫存扣）
   for (const ast of asts) {
@@ -229,9 +232,15 @@ export function runDepotLogistics(state: SimulationState, dtSec: number): Simula
     const stock: Record<AstStockKey, number> = { stockHf2: p0.stockHf2, stockHf3: p0.stockHf3, stockMissiles: p0.stockMissiles, stockShells: p0.stockShells };
     if (AST_STOCK_KEYS.every((k) => stock[k] <= 0)) continue;
     const r = p0.radiusKm;
-    for (const u of Object.values(units)) {
+    const aLat = ast.position.lat;
+    const aLng = ast.position.lng;
+    const lngKmPerDeg = Math.max(55, 111.32 * Math.cos((aLat * Math.PI) / 180) * 0.96);
+    for (let ui = 0; ui < all.length; ui++) {
+      const u = units[all[ui]!.id]!;
       if (u.sideId !== ast.sideId || u.hpCurrent <= 0 || !isAstServed(u)) continue;
       if (!u.weapons || u.ammoCurrent >= u.ammoMax) continue;
+      if (Math.abs(u.position.lat - aLat) * 111.32 > r + 0.5) continue;
+      if (Math.abs(u.position.lng - aLng) * lngKmPerDeg > r + 0.5) continue;
       if (haversineKm(pos(ast), pos(u)) > r) continue;
       let budget = AST_RELOAD_PER_SEC * dtSec;
       const weapons = u.weapons.map((m) => ({ ...m }));

@@ -41,7 +41,7 @@ function mkUnit(
   callsign: string,
   displayName: string,
   lng: number, lat: number,
-  opts: { speedKnots?: number; waypoints?: LngLat[]; hf?: "hf2" | "hf3"; weapons?: Unit["weapons"]; ext?: Unit["extensions"] } = {},
+  opts: { speedKnots?: number; waypoints?: LngLat[]; hf?: "hf2" | "hf3"; weapons?: Unit["weapons"]; ext?: Unit["extensions"]; altMeters?: number } = {},
 ): Unit {
   const cat = UNIT_CATALOG[kind];
   const core = { ...cat.defaultCore };
@@ -49,7 +49,7 @@ function mkUnit(
   const ammoMax = weapons ? weapons.reduce((s, w) => s + w.ammoMax, 0) : cat.defaultAmmoMax;
   return {
     id, sideId, kind, callsign, displayName,
-    position: { lng, lat, altMeters: cat.defaultAltitudeM, headingDeg: 180, speedKnots: opts.speedKnots ?? 0 },
+    position: { lng, lat, altMeters: opts.altMeters ?? cat.defaultAltitudeM, headingDeg: 180, speedKnots: opts.speedKnots ?? 0 },
     waypoints: opts.waypoints ?? [],
     core,
     extensions: { ...(cat.defaultExtensions ?? {}), ...(opts.ext ?? {}) },
@@ -82,13 +82,13 @@ const NORTH_ML: [string, number, number][] = [
   ["基隆", 121.740, 25.120],
   ["瑞芳", 121.820, 25.100],
 ];
-/** 機動雷達車 5 輛 */
-const NORTH_RADAR: [string, number, number][] = [
-  ["觀音", 121.120, 25.010],
-  ["林口台地", 121.330, 25.080],
-  ["大屯山", 121.520, 25.180],
-  ["基隆外木山", 121.710, 25.150],
-  ["鼻頭角", 121.900, 25.105],
+/** 機動雷達車 5 輛（含實際陣地海拔：山頭 / 台地 / 岬角決定海面雷達地平線） */
+const NORTH_RADAR: [string, number, number, number][] = [
+  ["觀音", 121.120, 25.010, 35],
+  ["林口台地", 121.330, 25.080, 250],
+  ["大屯山", 121.520, 25.180, 800],
+  ["基隆外木山", 121.710, 25.150, 150],
+  ["鼻頭角", 121.900, 25.105, 120],
 ];
 const HSINCHU_ML: [string, number, number][] = [
   ["新豐", 120.985, 24.900],
@@ -114,8 +114,8 @@ const BLUE_UNITS: Unit[] = [
     const hf = i % 2 === 0 ? "hf3" : "hf2";
     return mkUnit(`BLUE-ML-N${pad(i + 1)}`, "blue", "missile_launcher", `北岸-${pad(i + 1)}`, `${HF_NAME[hf]} 岸置飛彈車（${place}）`, lng, lat, { hf });
   }),
-  ...NORTH_RADAR.map(([place, lng, lat], i) =>
-    mkUnit(`BLUE-RD-N${pad(i + 1)}`, "blue", "mobile_radar", `雷達-${pad(i + 1)}`, `機動雷達車（${place}）`, lng, lat)),
+  ...NORTH_RADAR.map(([place, lng, lat, altMeters], i) =>
+    mkUnit(`BLUE-RD-N${pad(i + 1)}`, "blue", "mobile_radar", `雷達-${pad(i + 1)}`, `機動雷達車（${place}）`, lng, lat, { altMeters })),
   ...HSINCHU_ML.map(([place, lng, lat], i) =>
     mkUnit(`BLUE-ML-H${pad(i + 1)}`, "blue", "missile_launcher", `新竹-${pad(i + 1)}`, `雄風二型 岸置飛彈車（${place}）`, lng, lat, { hf: "hf2" })),
   ...YILAN_ML.map(([place, lng, lat], i) =>

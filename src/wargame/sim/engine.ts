@@ -54,13 +54,15 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
   const sonobuoys = [...(state.sonobuoys ?? []), ...newBuoys]
     .filter((b) => nextSimSec0 <= b.deployedAtSimSec + b.lifetimeSec);
 
-  // 2. RTB — 戰機彈藥/燃料低 → 覆寫 waypoints 為最近 friendly airbase
-  const afterRtb = runRtb({ ...state, units: unitsAfterCmd });
-  const unitsAfterRtb = afterRtb.units;
+  // 2. RTB — 空中載台彈藥/燃料低 → 覆寫 waypoints 為最近 friendly airbase / 補給點
+  const rtb = runRtb({ ...state, units: unitsAfterCmd });
+  const unitsAfterRtb = rtb.state.units;
 
   // 3. 移動
   const unitsMoved: Record<UnitId, Unit> = {};
+  let unitCount = 0;
   for (const u0 of Object.values(unitsAfterRtb)) {
+    unitCount++;
     let u = u0;
     // 自殺無人艇 / 自殺無人機已鎖定目標（自動衝撞或右鍵攻擊）且無行程表 → 最後一段持續全速追擊移動中目標直到進射程自爆
     if (isSuicideSwarmKind(u.kind) && u.engagingTargetId && (!u.schedule || u.schedule.length === 0)) {
@@ -80,40 +82,62 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
   const ew = runElectronicWarfare(unitsMoved, dtSec, nextSimSec0);
   const unitsAfterMove = ew.units;
 
-  // 4. 偵測（漸進狀態機 + A5 地形遮蔽/地平線 + E20 反潛聲納 + 聲標屏幕；emit detection 事件）
+  // 4. 偵測（漸進狀態機 + A5 地形遮蔽/地平線 + E20 反潛聲納 + 聲標屏幕；大規模場景依單位數節流並累計 dt）
   const nextSimSec = nextSimSec0;
-  const occlusionEnabled = state.scenario.terrainOcclusion !== false;   // 省略 = 啟用
-  const acousticModel = state.scenario.acousticModel === true;          // 省略 = 關閉
-  // 聲學環境（使用者設定）→ 導出層深 / 會聚區 / 環境噪音 / 淺水底損；省略則用場景固定值
-  let effLayerDepthM = state.scenario.sonarLayerDepthM;
-  let effCzKm = state.scenario.convergenceZoneKm;
-  let sonarEnv: SonarEnv = {};
-  if (state.scenario.acousticEnv) {
-    const d = deriveSonarEnv(state.scenario.acousticEnv, state.scenario.convergenceZoneKm);
-    effLayerDepthM = d.layerDepthM;
-    effCzKm = d.czSpacingKm;
-    sonarEnv = d.sonarEnv;
+  const detInterval = unitCount > 120 ? 2.0 : unitCount > 40 ? 1.0 : 0;
+  const detAccum = (state.detAccumSec ?? 0) + dtSec;
+  const shouldDetect = detInterval === 0
+    || detAccum >= detInterval - 1e-9
+    || state.simTimeSec <= state.scenario.startSimTimeSec + 1e-9;
+
+  let unitsAfterDetect = unitsAfterMove;
+  let detEvents: SimulationState["eventsThisTick"] = [];
+  let passiveContacts = state.passiveContacts;
+  let tmaTracks = state.tmaTracks;
+  let crossFixTimers = state.crossFixTimers;
+  let nextDetAccum = detAccum;
+
+  if (shouldDetect) {
+    const occlusionEnabled = state.scenario.terrainOcclusion !== false;   // 省略 = 啟用
+    const acousticModel = state.scenario.acousticModel === true;          // 省略 = 關閉
+    let effLayerDepthM = state.scenario.sonarLayerDepthM;
+    let effCzKm = state.scenario.convergenceZoneKm;
+    let sonarEnv: SonarEnv = {};
+    if (state.scenario.acousticEnv) {
+      const d = deriveSonarEnv(state.scenario.acousticEnv, state.scenario.convergenceZoneKm);
+      effLayerDepthM = d.layerDepthM;
+      effCzKm = d.czSpacingKm;
+      sonarEnv = d.sonarEnv;
+    }
+    const detection = computeDetection(
+      unitsAfterMove, state.scenario.sides, detAccum, nextSimSec,
+      occlusionEnabled, acousticModel, effLayerDepthM,
+      effCzKm, sonobuoys, sonarEnv, state.tmaTracks ?? {}, state.crossFixTimers ?? {},
+      state.scenario.ewModel !== false,
+    );
+    unitsAfterDetect = detection.units;
+    detEvents = detection.events;
+    passiveContacts = detection.passiveContacts;
+    tmaTracks = detection.tmaTracks;
+    crossFixTimers = detection.crossFixTimers;
+    nextDetAccum = 0;
   }
-  const detection = computeDetection(
-    unitsAfterMove, state.scenario.sides, dtSec, nextSimSec,
-    occlusionEnabled, acousticModel, effLayerDepthM,
-    effCzKm, sonobuoys, sonarEnv, state.tmaTracks ?? {}, state.crossFixTimers ?? {},
-    state.scenario.ewModel !== false,
-  );
-  const preEvents = [...cmdEvents, ...ew.events, ...detection.events];
+
+  const preEvents = [...cmdEvents, ...rtb.events, ...ew.events, ...detEvents];
 
   // 5. 戰鬥 — 把 detection 事件併入本 tick：eventsThisTick 由此重置、eventsAll 先接 detection
   const afterCombat = runCombat(
     {
       ...state,
-      units: detection.units,
+      units: unitsAfterDetect,
       pendingCommands,
       simTimeSec: nextSimSec,
       sonobuoys,
       ...(mines ? { mines } : {}),
-      passiveContacts: detection.passiveContacts,
-      tmaTracks: detection.tmaTracks,
-      crossFixTimers: detection.crossFixTimers,
+      passiveContacts,
+      tmaTracks,
+      crossFixTimers,
+      detAccumSec: nextDetAccum,
       eventsThisTick: preEvents,
       eventsAll: preEvents.length > 0 ? [...state.eventsAll, ...preEvents] : state.eventsAll,
     },

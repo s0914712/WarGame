@@ -77,7 +77,7 @@ export function strengthOf(
   roster: Record<UnitId, RosterEntry>,
   units: Record<UnitId, Unit>,
   sideIds: readonly SideId[],
-  opts: { kinds?: readonly UnitKind[]; measure?: "hp" | "count" } = {},
+  opts: { kinds?: readonly UnitKind[]; excludeKinds?: readonly UnitKind[]; measure?: "hp" | "count" } = {},
 ): Strength {
   let initial = 0, remaining = 0;
   const byCount = opts.measure === "count";
@@ -85,6 +85,7 @@ export function strengthOf(
   for (const [id, r] of Object.entries(roster)) {
     if (!sideIds.includes(r.sideId)) continue;
     if (opts.kinds && !opts.kinds.includes(r.kind)) continue;
+    if (opts.excludeKinds && opts.excludeKinds.includes(r.kind)) continue;
     initial += byCount ? 1 : r.hpMax;
     const u = live[id];
     if (u && u.hpCurrent > 0) remaining += byCount ? 1 : Math.min(u.hpCurrent, Math.max(r.hpMax, u.core.hpMax));
@@ -93,25 +94,46 @@ export function strengthOf(
   return { initial, remaining, remainingPct, lossPct: 100 - remainingPct };
 }
 
+/** 大勝門檻：領先 ≥ 25 個百分點且敵方損失 ≥ 50% */
 export const TIME_LIMIT_MIN_LEAD_PCT = 25;
-export const TIME_LIMIT_MIN_ENEMY_LOSS_PCT = 60;
+export const TIME_LIMIT_MIN_ENEMY_LOSS_PCT = 50;
+/** 戰術勝利（小勝）門檻：領先 ≥ 15 個百分點且敵方損失 ≥ 25% */
+export const TIME_LIMIT_MINOR_LEAD_PCT = 15;
+export const TIME_LIMIT_MINOR_ENEMY_LOSS_PCT = 25;
+
+/** 固定後方設施：海空作戰中不列入機動戰鬥部隊分母，避免未交戰機場 / 補給點稀釋戰損比例 */
+export const FIXED_REAR_KINDS: readonly UnitKind[] = [
+  "airbase",
+  "radar_station",
+  "ammo_depot",
+  "logistics_depot",
+];
 
 export interface Standing {
   sides: SideId[];
   strength: Strength;
 }
 
+export type VictoryTier = "decisive" | "minor" | "draw";
+
 export interface TimeLimitVerdict {
   /** 勝方陣線的代表陣營（玩家方優先）；平手 = null */
   winner: SideId | null;
+  /** 分級勝負：decisive 大勝 / minor 戰術勝利 / draw 平手 */
+  tier: VictoryTier;
+  /** 用於判定勝負的排名（優先以戰鬥部隊計，若一方全為固定設施則退回全體） */
   standings: Standing[];
+  /** 全體單位（含固定設施）保存率排名 */
+  totalStandings: Standing[];
   minLeadPct: number;
   minEnemyLossPct: number;
+  minorLeadPct: number;
+  minorEnemyLossPct: number;
   /** 領先者與次位的差距（百分點） */
   leadPct: number;
 }
 
-/** time_limit 判定：比各陣線戰力保存率（現在就結算的話誰勝） */
+/** time_limit 判定：比各陣線戰力保存率（現在就結算的話誰勝，分大勝 / 戰術勝利 / 平手） */
 export function timeLimitVerdict(
   scn: Scenario,
   roster: Record<UnitId, RosterEntry>,
@@ -120,17 +142,49 @@ export function timeLimitVerdict(
 ): TimeLimitVerdict {
   const minLeadPct = cond?.minLeadPct ?? TIME_LIMIT_MIN_LEAD_PCT;
   const minEnemyLossPct = cond?.minEnemyLossPct ?? TIME_LIMIT_MIN_ENEMY_LOSS_PCT;
-  const standings = coalitions(scn)
+  const minorLeadPct = Math.min(TIME_LIMIT_MINOR_LEAD_PCT, minLeadPct);
+  const minorEnemyLossPct = Math.min(TIME_LIMIT_MINOR_ENEMY_LOSS_PCT, minEnemyLossPct);
+
+  const groups = coalitions(scn);
+  const totalStandings = groups
     .map((sides) => ({ sides, strength: strengthOf(roster, units, sides) }))
     .filter((s) => s.strength.initial > 0)
     .sort((a, b) => b.strength.remainingPct - a.strength.remainingPct);
+  const combatStandings = groups
+    .map((sides) => ({ sides, strength: strengthOf(roster, units, sides, { excludeKinds: FIXED_REAR_KINDS }) }))
+    .filter((s) => s.strength.initial > 0)
+    .sort((a, b) => b.strength.remainingPct - a.strength.remainingPct);
+
+  const standings = combatStandings.length >= 2 ? combatStandings : totalStandings;
   const top = standings[0];
   const second = standings[1];
   const leadPct = top && second ? top.strength.remainingPct - second.strength.remainingPct : 0;
+  const others = standings.slice(1);
+
   let winner: SideId | null = null;
-  if (top && second && leadPct >= minLeadPct - 1e-9 && standings.slice(1).every((s) => s.strength.lossPct >= minEnemyLossPct - 1e-9)) {
-    const player = top.sides.find((id) => scn.sides.find((s) => s.id === id)?.isPlayer);
-    winner = player ?? top.sides[0]!;
+  let tier: VictoryTier = "draw";
+  if (top && second) {
+    const pickWinner = () => {
+      const player = top.sides.find((id) => scn.sides.find((s) => s.id === id)?.isPlayer);
+      return player ?? top.sides[0]!;
+    };
+    if (leadPct >= minLeadPct - 1e-9 && others.every((s) => s.strength.lossPct >= minEnemyLossPct - 1e-9)) {
+      winner = pickWinner();
+      tier = "decisive";
+    } else if (leadPct >= minorLeadPct - 1e-9 && others.every((s) => s.strength.lossPct >= minorEnemyLossPct - 1e-9)) {
+      winner = pickWinner();
+      tier = "minor";
+    }
   }
-  return { winner, standings, minLeadPct, minEnemyLossPct, leadPct };
+  return {
+    winner,
+    tier,
+    standings,
+    totalStandings,
+    minLeadPct,
+    minEnemyLossPct,
+    minorLeadPct,
+    minorEnemyLossPct,
+    leadPct,
+  };
 }

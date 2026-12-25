@@ -19,6 +19,11 @@ import { wargameClock } from "../clock";
 import { advanceTowardKm, haversineKm } from "../sim/geo";
 import { aiConfigStore, DEFAULT_V2_PARAMS, type ScriptedV2Params } from "../llm/aiConfig";
 import { DEFAULT_WEIGHT, MAX_PRIORITY, weightOf, type TargetPriorityProfile } from "../sim/targetPriority";
+import { UNIT_CATALOG } from "../catalog/units";
+import { offenseAmmoOf } from "../catalog/weapons";
+import { getTerrainProbe } from "../sim/terrain";
+import { routeAtSea } from "../routing/seaRoute";
+import { EXPOSURE_FIX_SEC } from "../sim/electronicWarfare";
 
 export interface ScriptedTickResult {
   commandsIssued: number;
@@ -90,12 +95,67 @@ function isHighValue(u: Unit): boolean {
   return false;
 }
 
-/** 威脅評分 — 敵方對我方造成傷害的潛在能力 */
+/** 威脅評分 — 敵方對我方造成傷害的潛在能力（僅計主攻擊彈藥，不含 CIWS） */
 function threatScore(e: Unit): number {
-  const ammoPct = e.ammoMax > 0 ? e.ammoCurrent / e.ammoMax : 0;
+  const off = offenseAmmoOf(e);
+  const ammoPct = off.max > 0 ? off.current / off.max : 0;
   const hpPct = e.hpCurrent / e.core.hpMax;
   // 射程 × HP × 彈藥 — 三者都重要
   return (e.core.rangeKm / 100) * hpPct * Math.max(0.2, ammoPct);
+}
+
+/** 依單位移動域產生繞陸 / 避水的安全航點；找不到安全點 → null */
+function safeWaypointsFor(u: Unit, dest: LngLat): LngLat[] | null {
+  const forbid = UNIT_CATALOG[u.kind].constraints.forbidDomains ?? [];
+  if (forbid.length === 0) return [dest];
+  const probe = getTerrainProbe();
+  const from: LngLat = [u.position.lng, u.position.lat];
+
+  if (forbid.includes("land")) {
+    // 終點落在陸地上 → 沿連線回退到最後一個水域點
+    let aim = dest;
+    if (probe.isLand(aim[0], aim[1])) {
+      let found: LngLat | null = null;
+      for (let f = 0.85; f >= 0.15; f -= 0.15) {
+        const cand: LngLat = [from[0] + (dest[0] - from[0]) * f, from[1] + (dest[1] - from[1]) * f];
+        if (!probe.isLand(cand[0], cand[1])) { found = cand; break; }
+      }
+      if (!found) return null;
+      aim = found;
+    }
+    const sea = routeAtSea(null, from, aim, {
+      extraLand: (lng, lat) => probe.isLand(lng, lat),
+      maxCells: 120,
+    });
+    return sea && sea.length > 0 ? sea : (!probe.isLand(aim[0], aim[1]) ? [aim] : null);
+  }
+
+  if (forbid.includes("sea")) {
+    if (!probe.isWater(dest[0], dest[1])) return [dest];
+    // 陸地單位終點落在水域 → 回退至最後一個陸地點
+    for (let f = 0.85; f >= 0.15; f -= 0.15) {
+      const cand: LngLat = [from[0] + (dest[0] - from[0]) * f, from[1] + (dest[1] - from[1]) * f];
+      if (!probe.isWater(cand[0], cand[1])) return [cand];
+    }
+    return null;
+  }
+  return [dest];
+}
+
+/** 幫陸上雷達 / SAM 找一個 3–5 km 外的新陸地陣地（打帶跑 / 躲避反輻射定位） */
+function findRelocateSpot(u: Unit): LngLat | null {
+  const probe = getTerrainProbe();
+  const cosLat = Math.max(0.4, Math.cos((u.position.lat * Math.PI) / 180));
+  const seedAngle = (u.id.charCodeAt(u.id.length - 1) % 8) * (Math.PI / 4);
+  for (const rKm of [4.5, 3.0, 6.0]) {
+    for (let k = 0; k < 8; k++) {
+      const a = seedAngle + (k * Math.PI) / 4;
+      const lng = u.position.lng + (Math.sin(a) * rKm) / (111.32 * cosLat);
+      const lat = u.position.lat + (Math.cos(a) * rKm) / 111.32;
+      if (probe.isLand(lng, lat)) return [lng, lat];
+    }
+  }
+  return null;
 }
 
 /**
@@ -181,7 +241,9 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
   for (const u of ownUnits) {
     const role = roleOf(u.kind);
     if (role === "static") continue;            // 不動
-    if (u.ammoCurrent <= 0 && role !== "defender") continue;  // 沒彈藥 → engine 的 RTB 接手
+    // 僅檢查主攻擊彈藥（不含 200 發 CIWS）；無武裝偵察 UAV 例外仍可前推偵蒐
+    const off = offenseAmmoOf(u);
+    if (off.max > 0 && off.current <= 0 && role !== "defender") continue;
 
     for (const e of detectedEnemies) {
       // 攻擊優序 0 分 = 此陣營不主動攻擊這類目標 → 不派人接近
@@ -215,10 +277,39 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
     assignedToUnit[p.unit.id] = { ...p, utility: realUtility };
   }
 
+  // ── Step 2.5: 陸上雷達 EMCON 與陣地轉換（避免連續開機被敵方 ELINT 定位 + ARM 鎖殺）──
+  const ewEnabled = state.scenario.ewModel !== false;
+  if (ewEnabled) {
+    for (const u of ownUnits) {
+      const cat = UNIT_CATALOG[u.kind];
+      if (!cat.radarEmitter || cat.domain !== "land" || cat.spoofKind || u.relocate) continue;
+      const emit = u.emitSec ?? 0;
+      if (!u.radarOff && emit >= EXPOSURE_FIX_SEC * 0.75) {
+        if (u.core.speedKnots > 0) {
+          const spot = findRelocateSpot(u);
+          if (spot) {
+            scenarioStore.enqueueCommand({ id: makeId(), unitId: u.id, simAtSec: simSec, kind: "relocate", waypoints: [spot] });
+            details.push(`${u.callsign}: ELINT exposure ${Math.round((emit / EXPOSURE_FIX_SEC) * 100)}% → relocate`);
+            issued++;
+            continue;
+          }
+        }
+        scenarioStore.enqueueCommand({ id: makeId(), unitId: u.id, simAtSec: simSec, kind: "set_radar", on: false });
+        details.push(`${u.callsign}: ELINT exposure high → radar EMCON off`);
+        issued++;
+      } else if (u.radarOff && emit <= EXPOSURE_FIX_SEC * 0.25) {
+        scenarioStore.enqueueCommand({ id: makeId(), unitId: u.id, simAtSec: simSec, kind: "set_radar", on: true });
+        details.push(`${u.callsign}: ELINT cooled → radar on`);
+        issued++;
+      }
+    }
+  }
+
   // ── Step 3: 對每個分配到任務的 unit 下指令 ──
   for (const u of ownUnits) {
     const role = roleOf(u.kind);
     if (role === "static") continue;
+    if (u.relocate) continue;
 
     const assignment = assignedToUnit[u.id];
 
@@ -246,31 +337,45 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
 
     const { target, dist } = assignment;
 
-    // ── 已在射程內 → 不動，讓 combat.ts 自動開火 ──
+    // ── 已在射程內 → 先停航再鎖定協同目標（避免 hold 清掉剛下達的 engage），多組打擊齊射飽和防空 ──
     if (dist <= u.core.rangeKm) {
       if (u.waypoints.length > 0) {
         scenarioStore.enqueueCommand({ id: makeId(), unitId: u.id, simAtSec: simSec, kind: "hold" });
-        details.push(`${u.callsign} engages ${target.callsign} (in range ${dist.toFixed(0)} km)`);
+        details.push(`${u.callsign} holds to engage ${target.callsign} (in range ${dist.toFixed(0)} km)`);
+        issued++;
+      }
+      const salvoGroup = (assignedToTarget[target.id] ?? 0) >= 2;
+      if (u.engagingTargetId !== target.id && (salvoGroup || isHighValue(target))) {
+        scenarioStore.enqueueCommand({ id: makeId(), unitId: u.id, simAtSec: simSec, kind: "engage", targetUnitId: target.id });
+        details.push(`${u.callsign} salvo-engage ${target.callsign} (${dist.toFixed(0)} km)`);
         issued++;
       }
       continue;
     }
 
-    // ── 推進到 rangeKm * approachPct 處（留邊際避免敵方先打中）──
+    // ── 推進到 rangeKm * approachPct 處（繞陸 / 避水，留邊際避免敵方先打中）──
     if (u.waypoints.length > 0) continue;     // 已有 plan 不打斷
     const stopAtKm = u.core.rangeKm * params.approachPct;
     const approachKm = dist - stopAtKm;
     if (approachKm <= 0) continue;
 
-    const newPos: LngLat = advanceTowardKm(
+    const rawPos: LngLat = advanceTowardKm(
       [u.position.lng, u.position.lat],
       [target.position.lng, target.position.lat],
       approachKm,
     );
+    const waypoints = safeWaypointsFor(u, rawPos);
+    if (!waypoints || waypoints.length === 0) continue;
     scenarioStore.enqueueCommand({
       id: makeId(), unitId: u.id, simAtSec: simSec,
-      kind: "set_waypoints", waypoints: [newPos],
+      kind: "set_waypoints", waypoints,
     });
+    if (u.position.speedKnots <= 0 && u.core.speedKnots > 0) {
+      scenarioStore.enqueueCommand({
+        id: makeId(), unitId: u.id, simAtSec: simSec,
+        kind: "set_speed", speedKnots: Math.max(1, Math.round(u.core.speedKnots * 0.75)),
+      });
+    }
     details.push(
       `${u.callsign} (${role}) → ${target.callsign}` +
       `${isHighValue(target) ? " [HVU]" : ""}` +

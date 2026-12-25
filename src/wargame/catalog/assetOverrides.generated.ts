@@ -60,7 +60,7 @@ export const ASSET_OVERRIDES: AssetOverrides = {
         {
           "weaponId": "torpedo",
           "ammoMax": 4,
-          "rangeKm": 5
+          "rangeKm": 18
         }
       ]
     },
@@ -71,8 +71,7 @@ export const ASSET_OVERRIDES: AssetOverrides = {
       "loadout": [
         {
           "weaponId": "torpedo",
-          "ammoMax": 6,
-          "rangeKm": 5
+          "ammoMax": 6
         },
         {
           "weaponId": "asm",

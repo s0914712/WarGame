@@ -33,6 +33,7 @@ export function WargameClockHUD({ isMobile = false, embedded = false, hidePaused
         toggle();
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const idx = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(e.code);
       const preset = idx >= 0 ? SIM_RATE_PRESETS[idx] : undefined;
       if (preset !== undefined) {

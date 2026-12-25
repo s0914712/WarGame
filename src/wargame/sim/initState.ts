@@ -9,19 +9,32 @@ import { initUnitWeapons } from "../catalog/weapons";
 import { applyUnitOverride } from "../catalog/assetOverrides";
 import { rosterFromUnits } from "./strength";
 
-export function prepareScenarioUnit(scenarioId: string, u: Unit): Unit {
+export function prepareScenarioUnit(scenarioId: string, u: Unit, opts: { unarmed?: boolean } = {}): Unit {
   const cat = UNIT_CATALOG[u.kind];
   // catalog 的 defaultExtensions（滯空 endurance / 作戰半徑 commandRadiusKm 等）
   // 補進場景單位；場景自己寫的值優先
   const withExt = cat.defaultExtensions
     ? { ...u, extensions: { ...cat.defaultExtensions, ...u.extensions } }
     : u;
-  return initUnitWeapons(applyUnitOverride(scenarioId, withExt), cat.defaultLoadout);
+  const overridden = applyUnitOverride(scenarioId, withExt);
+  // 中立 / 民用陣營若未明確指定武器掛載 → 強制無武裝（避免民船沿用 ship_surface 220 發飛彈 / CIWS）
+  if (opts.unarmed && !overridden.weapons) {
+    return { ...overridden, weapons: [], ammoMax: 0, ammoCurrent: 0 };
+  }
+  return initUnitWeapons(overridden, cat.defaultLoadout);
 }
 
 export function buildInitialState(scenario: Scenario, opts: { rngSeed?: number } = {}): SimulationState {
+  // 非交戰中立陣營：自身無敵對且無他方敵對它 → 預設無武裝
+  const nonCombatantSides = new Set(
+    scenario.sides
+      .filter((s) => s.isHostileTo.length === 0 && !scenario.sides.some((o) => o.id !== s.id && o.isHostileTo.includes(s.id)))
+      .map((s) => s.id),
+  );
   const units: Record<UnitId, Unit> = {};
-  for (const u of scenario.units) units[u.id] = prepareScenarioUnit(scenario.id, u);
+  for (const u of scenario.units) {
+    units[u.id] = prepareScenarioUnit(scenario.id, u, { unarmed: nonCombatantSides.has(u.sideId) });
+  }
   return {
     scenario,
     simTimeSec: scenario.startSimTimeSec,

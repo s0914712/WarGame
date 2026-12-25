@@ -16,7 +16,7 @@
  */
 import type { LngLat, Unit } from "../wargame/types";
 import { UNIT_CATALOG } from "../wargame/catalog/units";
-import { getTerrainProbe } from "../wargame/sim/terrain";
+import { createLandIndexTerrainProbe, getTerrainProbe, setTerrainProbe } from "../wargame/sim/terrain";
 import { blockedEdgeMask, buildRoadGraph, pathHitsBlock, routeOnRoads, truncateBeforeBlock, type RoadGraph } from "../wargame/routing/roadGraph";
 import { parseGeoBytes } from "../wargame/civil/civilLayerStore";
 import { roadblockStore, type Roadblock } from "../wargame/editor/roadblockStore";
@@ -160,6 +160,8 @@ export function preloadLandForRouting(): void {
     loadLandPolygons()
       .then((fc) => {
         landIdx = buildLandIndex(fc, (f) => (f.properties as { k?: string } | null)?.k === "land");
+        // 同步升級 sim 地形探針為高精度海岸線，讓移動邊界與航點驗證與地圖一致
+        setTerrainProbe(createLandIndexTerrainProbe(landIdx));
       })
       .catch(() => { landLoading = false; });
   }
@@ -365,7 +367,7 @@ export function previewRouteLeg(unit: Unit, from: LngLat, to: LngLat): RouteLegP
     const avoidZones = visibleHostileMineZones(unit);
     const res = routeAtSeaDetailed(landIdx, from, to, {
       algorithm,
-      extraLand: (lng, lat) => probe.isLand(lng, lat),
+      extraLand: landIdx ? undefined : (lng, lat) => probe.isLand(lng, lat),
       avoidZones,
       forceSearch: algorithm === "bfs",
     });
@@ -408,7 +410,7 @@ export function routeLeg(unit: Unit, from: LngLat, to: LngLat): LngLat[] {
     // 連 sim 的粗略地形與可見敵雷區一起避開 → 產生的航點通過既有的 domain 驗證並避開雷區
     const res = routeAtSeaDetailed(landIdx, from, to, {
       algorithm,
-      extraLand: (lng, lat) => probe.isLand(lng, lat),
+      extraLand: landIdx ? undefined : (lng, lat) => probe.isLand(lng, lat),
       avoidZones,
       forceSearch: algorithm === "bfs",
     });

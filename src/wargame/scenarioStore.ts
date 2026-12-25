@@ -39,10 +39,15 @@ let state: SimulationState = {
 };
 
 // 選中的單位 — UI 域，不在 SimulationState 內（engine 不關心）
-// selectedUnitId 永遠等於 selectedUnitIds[0] ?? null（蜂群多選時 [0] 為代表／主選單位）
+// selectedUnitId 永遠等於 selectedUnitIds[0] ?? null（多選 / 蜂群時 [0] 為代表／主選單位）
 let selectedUnitId: UnitId | null = null;
 let selectedUnitIds: UnitId[] = [];
 const EMPTY_IDS: UnitId[] = [];
+
+// 快捷編組 1–4（Ctrl+1..4 儲存、Shift+1..4 / Alt+1..4 叫出）
+export type ControlGroupSlot = 1 | 2 | 3 | 4;
+export const CONTROL_GROUP_SLOTS: readonly ControlGroupSlot[] = [1, 2, 3, 4];
+let controlGroups: Record<ControlGroupSlot, UnitId[]> = { 1: [], 2: [], 3: [], 4: [] };
 
 function sameIds(a: readonly UnitId[], b: readonly UnitId[]): boolean {
   if (a.length !== b.length) return false;
@@ -104,6 +109,7 @@ export const scenarioStore = {
     state = buildInitialState(scenario, opts);
     selectedUnitId = null;
     selectedUnitIds = [];
+    controlGroups = { 1: [], 2: [], 3: [], 4: [] };
     notify();
   },
 
@@ -134,6 +140,65 @@ export const scenarioStore = {
     selectedUnitIds = uniq;
     selectedUnitId = nextPrimary;
     notify();
+  },
+
+  /** Ctrl/⌘+點擊：切換某單位是否包含在多選編隊內 */
+  toggleSelectedUnitId(id: UnitId): void {
+    if (!state.units[id]) return;
+    if (selectedUnitIds.includes(id)) {
+      const next = selectedUnitIds.filter((x) => x !== id);
+      this.setSelectedUnitIds(next, next[0]);
+    } else {
+      this.setSelectedUnitIds([...selectedUnitIds, id], selectedUnitId ?? id);
+    }
+  },
+
+  /** 儲存當前選中編隊（或指定 ids）至快捷編組 1–4 */
+  saveControlGroup(slot: ControlGroupSlot, ids?: readonly UnitId[]): number {
+    const src = ids ?? selectedUnitIds;
+    const alive = src.filter((id) => {
+      const u = state.units[id];
+      return !!u && u.hpCurrent > 0;
+    });
+    controlGroups = { ...controlGroups, [slot]: [...new Set(alive)] };
+    notify();
+    return controlGroups[slot].length;
+  },
+
+  /** 叫出快捷編組 1–4（自動過濾已陣亡單位並選取存活成員） */
+  recallControlGroup(slot: ControlGroupSlot): number {
+    const alive = controlGroups[slot].filter((id) => {
+      const u = state.units[id];
+      return !!u && u.hpCurrent > 0;
+    });
+    if (alive.length !== controlGroups[slot].length) {
+      controlGroups = { ...controlGroups, [slot]: alive };
+    }
+    if (alive.length === 0) {
+      notify();
+      return 0;
+    }
+    this.setSelectedUnitIds(alive, alive[0]);
+    return alive.length;
+  },
+
+  /** 各編組目前存活人數（UI 膠囊用） */
+  getControlGroupCounts(): Record<ControlGroupSlot, number> {
+    const countAlive = (arr: UnitId[]) => arr.reduce((n, id) => {
+      const u = state.units[id];
+      return n + (u && u.hpCurrent > 0 ? 1 : 0);
+    }, 0);
+    return {
+      1: countAlive(controlGroups[1]),
+      2: countAlive(controlGroups[2]),
+      3: countAlive(controlGroups[3]),
+      4: countAlive(controlGroups[4]),
+    };
+  },
+
+  getControlGroupSig(): string {
+    const c = this.getControlGroupCounts();
+    return `${c[1]},${c[2]},${c[3]},${c[4]}`;
   },
 
   /**

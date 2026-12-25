@@ -10,7 +10,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { SlidersHorizontal, X, MousePointerClick, Trash2, CalendarClock, Pencil, ClipboardList } from "lucide-react";
 import type { RoeMode } from "../../wargame/types";
-import { scenarioStore } from "../../wargame/scenarioStore";
+import { scenarioStore, CONTROL_GROUP_SLOTS, type ControlGroupSlot } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
 import { editorStore } from "../../wargame/editor/editorStore";
 import { wargameClock } from "../../wargame/clock";
@@ -20,7 +20,11 @@ import { netStore } from "../../wargame/net/netStore";
 import { validatePlan } from "../../wargame/sim/validate";
 import { planSonobuoyField } from "../../wargame/sim/sonobuoyField";
 import { SUB_MAX_DEPTH_M } from "../../wargame/sim/sonar";
-import { loadoutOf, weaponCanHit } from "../../wargame/catalog/weapons";
+import { loadoutOf, offenseAmmoOf, defenseAmmoOf, weaponCanHit } from "../../wargame/catalog/weapons";
+import { combatPenaltiesOf } from "../../wargame/sim/combat";
+import { diagnoseUnitFireStatus } from "../../wargame/sim/combatDiagnostics";
+import { isSuicideSwarmKind } from "../../wargame/editor/swarmCluster";
+import { noticeStore } from "../../wargame/noticeStore";
 import { sideName } from "../../wargame/i18n/names";
 import { haversineKm, bearingDeg } from "../../wargame/sim/geo";
 import { SWEEP_FAST_KNOTS } from "../../wargame/sim/mines";
@@ -58,15 +62,19 @@ function reloadLeftSec(mag: WeaponMagazine, cooldownSec: number | undefined, now
  * 共用 getSnapshot 只含靜態欄位；這裡另外訂閱，回傳 string（primitive → 快照穩定）。
  */
 function liveSig(): string {
+  const grp = scenarioStore.getControlGroupSig();
   const u = scenarioStore.getSelectedUnit();
-  if (!u) return "";
+  if (!u) return grp;
+  const st = scenarioStore.getState();
   const now = wargameClock.getSimTime();
   const w = loadoutOf(u).map(({ spec, mag }) => `${mag.weaponId}${mag.ammoCurrent}/${mag.ammoMax}:${reloadLeftSec(mag, spec.cooldownSec, now)}`).join(",");
   const p = u.position;
   const pov = viewStore.getActiveSideId();
   const geo = pov && u.sideId !== pov ? contactGeometry(u, pov) : null;
   const g = geo ? `${Math.round(geo.nearest?.distKm ?? -1)}|${geo.inRange}` : "";
-  return `${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.radarOff ? 1 : 0}${u.relocate?.phase ?? ""}${u.hiding ? 1 : 0}|${exposurePct(u)}|${u.cargo?.length ?? 0}|${u.extensions.minesLoaded ?? ""}|${u.exposedUntilSimSec && u.exposedUntilSimSec > now ? 1 : 0}|${pov ? (u.bdaBy?.[pov] ? 1 : 0) : ""}|${effectiveSchedule(u, scenarioStore.getState().pendingCommands)?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
+  const diag = diagnoseUnitFireStatus(u, st, now);
+  const pen = combatPenaltiesOf(u);
+  return `${grp}|${diag.code}:${diag.labelZh}|${pen.damaged ? 1 : 0}${pen.lowSupply ? 1 : 0}|${g}|${Math.round(p.headingDeg)}|${Math.round(p.speedKnots)}|${Math.round(p.altMeters / 10)}|${p.lat.toFixed(2)},${p.lng.toFixed(2)}|${Math.round(u.distanceTravelledKm)}|${Math.round(u.ammoCurrent)}|${u.engagingTargetId ?? ""}|${w}|${logisticsSig(u)}|${u.callsign}|${u.radarOff ? 1 : 0}${u.relocate?.phase ?? ""}${u.hiding ? 1 : 0}|${exposurePct(u)}|${u.cargo?.length ?? 0}|${u.extensions.minesLoaded ?? ""}|${u.exposedUntilSimSec && u.exposedUntilSimSec > now ? 1 : 0}|${pov ? (u.bdaBy?.[pov] ? 1 : 0) : ""}|${effectiveSchedule(u, st.pendingCommands)?.map((x) => `${x.seq}${x.reachedSimSec ?? ""}`).join(",") ?? ""}`;
 }
 
 interface ContactGeometry {
@@ -114,8 +122,17 @@ export function ConsoleUnitInfo() {
   const unit = followId ? scenarioStore.getState().units[followId] ?? null : scenarioStore.getSelectedUnit();
   const selectedIds = scenarioStore.getSelectedUnitIds();
   const swarmIds = !followId && unit && selectedIds.length > 1 && selectedIds.includes(unit.id) ? [...selectedIds] : null;
+  const allUnitsMap = scenarioStore.getState().units;
+  const isPureSwarm = !!swarmIds && swarmIds.every((id) => {
+    const m = allUnitsMap[id];
+    return !!m && isSuicideSwarmKind(m.kind);
+  });
 
   if (!unit) return <EmptyHint />;
+
+  const offAmmo = offenseAmmoOf(unit);
+  const defAmmo = defenseAmmoOf(unit);
+  const penalties = combatPenaltiesOf(unit);
 
   const cat = UNIT_CATALOG[unit.kind];
   const side = scenarioStore.getState().scenario.sides.find((s) => s.id === unit.sideId);
@@ -143,20 +160,23 @@ export function ConsoleUnitInfo() {
         {swarmIds && (
           <span data-testid="swarm-badge" style={{
             display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 8px", borderRadius: 999,
-            background: "rgba(251, 146, 60, 0.22)", border: "1px solid rgba(251, 146, 60, 0.65)",
-            color: "#fed7aa", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0,
+            background: isPureSwarm ? "rgba(251, 146, 60, 0.22)" : "rgba(56, 189, 248, 0.20)",
+            border: isPureSwarm ? "1px solid rgba(251, 146, 60, 0.65)" : "1px solid rgba(56, 189, 248, 0.65)",
+            color: isPureSwarm ? "#fed7aa" : "#bae6fd", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0,
           }}>
-            {lang === "en" ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`}
+            {isPureSwarm
+              ? (lang === "en" ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`)
+              : (lang === "en" ? `Formation ×${swarmIds.length}` : `編隊 ×${swarmIds.length}`)}
             <button type="button" className="wg-btn" data-testid="swarm-single-btn"
-              title={cat.domain === "air"
-                ? (lang === "en" ? "Select only this drone (or Alt+click)" : "只選此單架（或 Alt+點擊）")
-                : (lang === "en" ? "Select only this boat (or Alt+click)" : "只選此單艘（或 Alt+點擊）")}
+              title={lang === "en" ? "Select only this unit" : "只選取此單一單位"}
               onClick={() => scenarioStore.setSelectedUnitId(unit.id)}
               style={{
-                padding: "0 5px", borderRadius: 4, border: "1px solid rgba(251, 146, 60, 0.5)",
-                background: "rgba(15, 23, 42, 0.5)", color: "#fed7aa", fontSize: 11, cursor: "pointer", fontFamily: "inherit",
+                padding: "0 5px", borderRadius: 4,
+                border: isPureSwarm ? "1px solid rgba(251, 146, 60, 0.5)" : "1px solid rgba(56, 189, 248, 0.5)",
+                background: "rgba(15, 23, 42, 0.5)", color: isPureSwarm ? "#fed7aa" : "#bae6fd",
+                fontSize: 11, cursor: "pointer", fontFamily: "inherit",
               }}>
-              {lang === "en" ? "Single" : (cat.domain === "air" ? "單架" : "單艘")}
+              {lang === "en" ? "Single" : (isPureSwarm ? (cat.domain === "air" ? "單架" : "單艘") : "單選")}
             </button>
           </span>
         )}
@@ -166,6 +186,7 @@ export function ConsoleUnitInfo() {
           {" · "}{lang === "en" ? UNIT_KIND_DISPLAY_EN[shownKind] : UNIT_CATALOG[shownKind].displayName}
         </span>
         <span style={{ flex: 1 }} />
+        <ControlGroupStrip />
         {isOwn && (
           <span style={{ fontSize: 13, padding: "2px 8px", borderRadius: 4, border: `1px solid ${ROE_SHORT[roe].color}66`, color: ROE_SHORT[roe].color, whiteSpace: "nowrap" }}>
             ROE · {lang === "en" ? ROE_SHORT[roe].labelEn : ROE_SHORT[roe].label}
@@ -237,8 +258,22 @@ export function ConsoleUnitInfo() {
             <span style={{ color: muted }}>{t("Fuel")}</span><span style={{ color: "#64748b" }}>{lang === "en" ? "Fixed site" : "固定陣地"}</span>
           </div>
         )}
-        {unit.ammoMax > 0 ? (
-          <StatusBar label={t("Ammo")} value={Math.round(unit.ammoCurrent)} max={unit.ammoMax} color="#fbbf24" />
+        {offAmmo.max > 0 ? (
+          <StatusBar
+            label={defAmmo.max > 0
+              ? (lang === "en" ? `Ordnance (+CIWS ${Math.round(defAmmo.current)})` : `主彈藥 (+近迫${Math.round(defAmmo.current)})`)
+              : t("Ammo")}
+            value={Math.round(offAmmo.current)}
+            max={offAmmo.max}
+            color={offAmmo.current <= 0 ? "#f87171" : "#fbbf24"}
+          />
+        ) : defAmmo.max > 0 ? (
+          <StatusBar
+            label={lang === "en" ? "CIWS" : "近迫防空"}
+            value={Math.round(defAmmo.current)}
+            max={defAmmo.max}
+            color="#38bdf8"
+          />
         ) : (
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
             <span style={{ color: muted }}>{t("Ammo")}</span><span style={{ color: "#64748b" }}>{lang === "en" ? "Unarmed" : "無武裝"}</span>
@@ -275,6 +310,7 @@ export function ConsoleUnitInfo() {
           <div style={{ display: "flex", gap: 12, minWidth: 0 }}>
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
               <Telemetry unit={unit} />
+              <FireDiagBadge unit={unit} />
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 <Chip k={lang === "en" ? "Range" : "射程"} v={`${unit.core.rangeKm} km`} />
                 <Chip k={lang === "en" ? "Detect" : "偵測"} v={`${unit.core.detectionRangeKm} km`} />
@@ -289,6 +325,12 @@ export function ConsoleUnitInfo() {
                   </span>
                 )}
                 <EngagingChip unit={unit} />
+                {penalties.damaged && (
+                  <Chip k={lang === "en" ? "Heavy dmg" : "重損降效"} v={lang === "en" ? "SPD -30% · RLD +50%" : "航速-30% · 裝填+50%"} color="#f87171" />
+                )}
+                {penalties.lowSupply && (
+                  <Chip k={lang === "en" ? "Low supply" : "補給見底"} v={lang === "en" ? "Pk -25% · RLD +30%" : "命中-25% · 裝填+30%"} color="#fbbf24" />
+                )}
                 {typeof unit.extensions.endurance === "number" && (
                   <Chip k={t("Endurance")} v={`${unit.extensions.endurance} hr`} />
                 )}
@@ -445,10 +487,13 @@ function EmptyHint() {
     return (
       <div style={{ height: "100%", display: "flex", alignItems: "center", gap: 16, color: muted, fontSize: 14 }}>
         <MousePointerClick size={34} color="#475569" style={{ flexShrink: 0 }} />
-        <div style={{ lineHeight: 1.8 }}>
-          <div style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>No unit selected</div>
-          <div><b style={{ color: "#e2e8f0" }}>Left-click</b> a symbol to select · <b style={{ color: "#e2e8f0" }}>Right-click</b> map to move / enemy to attack · <b style={{ color: "#e2e8f0" }}>Shift+right-click</b> queue waypoint · <b style={{ color: "#e2e8f0" }}>Right-click own unit</b> attributes / schedule / rename / flag · <b style={{ color: "#e2e8f0" }}>Right-click flag</b> order to go</div>
-          <div><b style={{ color: "#e2e8f0" }}>Tab</b> cycle own units · <b style={{ color: "#e2e8f0" }}>Space</b> pause · <b style={{ color: "#e2e8f0" }}>1–4</b> speed · command-card letters are hotkeys</div>
+        <div style={{ lineHeight: 1.7, flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>No unit selected</span>
+            <ControlGroupStrip />
+          </div>
+          <div><b style={{ color: "#e2e8f0" }}>Shift+Drag</b> box-select formation · <b style={{ color: "#e2e8f0" }}>Ctrl+Click</b> toggle unit · <b style={{ color: "#e2e8f0" }}>Ctrl+1–4 / Shift+1–4</b> save/recall group</div>
+          <div><b style={{ color: "#e2e8f0" }}>Right-click</b> move / attack · <b style={{ color: "#e2e8f0" }}>Tab</b> cycle · <b style={{ color: "#e2e8f0" }}>Space</b> pause · <b style={{ color: "#e2e8f0" }}>1–4</b> speed</div>
         </div>
       </div>
     );
@@ -456,11 +501,91 @@ function EmptyHint() {
   return (
     <div style={{ height: "100%", display: "flex", alignItems: "center", gap: 16, color: muted, fontSize: 14 }}>
       <MousePointerClick size={34} color="#475569" style={{ flexShrink: 0 }} />
-      <div style={{ lineHeight: 1.8 }}>
-        <div style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>未選擇單位</div>
-        <div><b style={{ color: "#e2e8f0" }}>左鍵</b> 點符號選取 · <b style={{ color: "#e2e8f0" }}>右鍵</b> 地圖移動 / 敵方攻擊 · <b style={{ color: "#e2e8f0" }}>Shift＋右鍵</b> 排隊航點 · <b style={{ color: "#e2e8f0" }}>右鍵己方單位</b> 屬性 / 行程表 / 重新命名 / 插旗 · <b style={{ color: "#e2e8f0" }}>右鍵旗子</b> 命令前往</div>
-        <div><b style={{ color: "#e2e8f0" }}>Tab</b> 輪選己方單位 · <b style={{ color: "#e2e8f0" }}>Space</b> 暫停 · <b style={{ color: "#e2e8f0" }}>1–4</b> 速率 · 指令卡字母即快捷鍵</div>
+      <div style={{ lineHeight: 1.7, flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ color: "#cbd5e1", fontSize: 16, fontWeight: 600 }}>未選擇單位</span>
+          <ControlGroupStrip />
+        </div>
+        <div><b style={{ color: "#e2e8f0" }}>Shift＋拖曳</b> 框選編隊 · <b style={{ color: "#e2e8f0" }}>Ctrl＋點擊</b> 多選增減 · <b style={{ color: "#e2e8f0" }}>Ctrl＋1–4 / Shift＋1–4</b> 存／叫編組</div>
+        <div><b style={{ color: "#e2e8f0" }}>右鍵</b> 地圖移動 / 敵方攻擊 / 己方選單 · <b style={{ color: "#e2e8f0" }}>Tab</b> 輪選 · <b style={{ color: "#e2e8f0" }}>Space</b> 暫停 · <b style={{ color: "#e2e8f0" }}>1–4</b> 速率</div>
       </div>
+    </div>
+  );
+}
+
+/** 快捷編組 G1–G4 膠囊條：左鍵叫出、右鍵儲存目前選中編隊 */
+function ControlGroupStrip() {
+  const en = langStore.get() === "en";
+  const counts = scenarioStore.getControlGroupCounts();
+  const hasSelection = scenarioStore.getSelectedUnitIds().length > 0;
+  return (
+    <span data-testid="control-group-strip" style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+      {CONTROL_GROUP_SLOTS.map((slot: ControlGroupSlot) => {
+        const n = counts[slot];
+        return (
+          <button
+            key={slot}
+            type="button"
+            className="wg-btn"
+            data-testid={`control-group-${slot}`}
+            title={en
+              ? `Group G${slot} (${n} units): Click or Shift+${slot} to recall · Right-click or Ctrl+${slot} to save selection`
+              : `編組 G${slot}（${n} 單位）：左鍵或 Shift+${slot} 叫出 · 右鍵或 Ctrl+${slot} 儲存目前選取`}
+            onClick={() => {
+              if (n > 0) scenarioStore.recallControlGroup(slot);
+              else if (hasSelection) {
+                const saved = scenarioStore.saveControlGroup(slot);
+                noticeStore.set(`已儲存編組 G${slot}（${saved} 個單位）`, `Saved group G${slot} (${saved})`);
+              }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              const saved = scenarioStore.saveControlGroup(slot);
+              noticeStore.set(
+                saved > 0 ? `已儲存編組 G${slot}（${saved} 個單位）` : `已清除編組 G${slot}`,
+                saved > 0 ? `Saved group G${slot} (${saved})` : `Cleared group G${slot}`,
+              );
+            }}
+            style={{
+              padding: "1px 6px", borderRadius: 4, fontSize: 11, fontWeight: 700, cursor: "pointer",
+              fontFamily: "ui-monospace, monospace",
+              border: n > 0 ? "1px solid rgba(56, 189, 248, 0.65)" : "1px solid rgba(148, 163, 184, 0.25)",
+              background: n > 0 ? "rgba(56, 189, 248, 0.18)" : "rgba(30, 41, 59, 0.55)",
+              color: n > 0 ? "#7dd3fc" : "#64748b",
+            }}
+          >
+            G{slot}{n > 0 ? `·${n}` : ""}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** 即時「為何目前未開火 / 接戰狀態」診斷條（P3-3） */
+function FireDiagBadge({ unit }: { unit: Unit }) {
+  const en = langStore.get() === "en";
+  const diag = diagnoseUnitFireStatus(unit, scenarioStore.getState(), wargameClock.getSimTime());
+  const palette: Record<typeof diag.severity, { bg: string; border: string; color: string; dot: string }> = {
+    ok:      { bg: "rgba(34, 197, 94, 0.14)",  border: "rgba(74, 222, 128, 0.45)",  color: "#86efac", dot: "#4ade80" },
+    warn:    { bg: "rgba(245, 158, 11, 0.14)", border: "rgba(251, 191, 36, 0.45)",  color: "#fde68a", dot: "#fbbf24" },
+    blocked: { bg: "rgba(239, 68, 68, 0.16)",  border: "rgba(248, 113, 113, 0.50)", color: "#fca5a5", dot: "#f87171" },
+    info:    { bg: "rgba(148, 163, 184, 0.10)", border: "rgba(148, 163, 184, 0.28)", color: "#cbd5e1", dot: "#94a3b8" },
+  };
+  const s = palette[diag.severity];
+  return (
+    <div
+      data-testid="fire-diag-badge"
+      data-diag-code={diag.code}
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 6, alignSelf: "flex-start",
+        padding: "3px 9px", borderRadius: 5, fontSize: 12.5, fontWeight: 600,
+        background: s.bg, border: `1px solid ${s.border}`, color: s.color,
+      }}
+    >
+      <span style={{ width: 7, height: 7, borderRadius: "50%", background: s.dot, flexShrink: 0 }} />
+      <span>{en ? "Fire status:" : "接戰診斷："}</span>
+      <span style={{ color: "#f8fafc", fontWeight: 500 }}>{en ? diag.labelEn : diag.labelZh}</span>
     </div>
   );
 }

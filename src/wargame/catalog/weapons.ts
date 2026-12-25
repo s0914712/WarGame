@@ -21,6 +21,7 @@ export const PROFILE_SPEED_KNOTS: Record<MissileProfile, number> = {
   ballistic: 3200,
   direct: 300,
   surface_run: 42,
+  underwater: 60,
 };
 
 export const WEAPONS: Record<string, WeaponSpec> = {
@@ -71,10 +72,10 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     id: "gun", name: "火砲", nameEn: "Gun", rangeKm: "core", pKill: 0.6,
     targetDomains: ["sea", "land"], profile: "ballistic", speedKnots: 600, damageFrac: 0.6, antiPersonnel: true,
   },
-  // 魚雷（反艦 + 反潛）
+  // 魚雷（反艦 + 反潛；水下航行，防空飛彈與近迫砲無法攔截，須靠艦艇 / 潛艦聲學誘標反制）
   torpedo: {
     id: "torpedo", name: "重型魚雷", nameEn: "Heavyweight torpedo", rangeKm: "core", pKill: 0.55,
-    targetDomains: ["sea", "subsurface"], profile: "cruise", speedKnots: 60, damageFrac: 0.7,
+    targetDomains: ["sea", "subsurface"], profile: "underwater", speedKnots: 60, damageFrac: 0.7,
   },
   // 艦載 SAM（打飛機 + 攔飛彈）
   sam_ship: {
@@ -278,4 +279,40 @@ export function consumeAmmo(unit: Unit, weaponId: string, simSec: number): Unit 
   });
   if (!done) return unit;
   return { ...unit, weapons, ammoCurrent: Math.max(0, unit.ammoCurrent - 1) };
+}
+
+/** 是否為純近迫點防禦武器（不能主動對單位開火，如 CIWS） */
+export function isDefenseOnlyWeapon(spec: WeaponSpec): boolean {
+  return spec.targetDomains.length === 0;
+}
+
+/**
+ * 主武器（可主動攻擊單位的武器，不含純點防禦 CIWS）彈藥總計。
+ * 讓艦艇 200 發 CIWS 不再掩蓋反艦 / 防空飛彈已耗盡的真實戰備度。
+ */
+export function offenseAmmoOf(unit: Pick<Unit, "weapons" | "ammoCurrent" | "ammoMax">): { current: number; max: number } {
+  if (!unit.weapons) return { current: unit.ammoCurrent, max: unit.ammoMax };
+  let current = 0;
+  let max = 0;
+  for (const m of unit.weapons) {
+    const spec = specOf(m.weaponId);
+    if (!spec || isDefenseOnlyWeapon(spec)) continue;
+    current += m.ammoCurrent;
+    max += m.ammoMax;
+  }
+  return { current, max };
+}
+
+/** 純近迫 / 點防禦彈藥總計（如 CIWS） */
+export function defenseAmmoOf(unit: Pick<Unit, "weapons">): { current: number; max: number } {
+  if (!unit.weapons) return { current: 0, max: 0 };
+  let current = 0;
+  let max = 0;
+  for (const m of unit.weapons) {
+    const spec = specOf(m.weaponId);
+    if (!spec || !isDefenseOnlyWeapon(spec)) continue;
+    current += m.ammoCurrent;
+    max += m.ammoMax;
+  }
+  return { current, max };
 }

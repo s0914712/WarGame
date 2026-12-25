@@ -663,8 +663,8 @@ export interface AcousticEnvironment {
  *   - pop_up   ：末端拉高俯衝
  */
 /** direct = 地面近距直射 / 爆破（特戰破襲）：不是飛彈剖面，任何防空武器都攔不到 */
-/** surface_run = 自殺無人艇貼水面衝刺：只有近迫武器（CIWS）在 2 km 內攔得到 */
-export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct" | "surface_run";
+/** surface_run = 自殺無人艇貼水面衝刺：只有近迫武器（CIWS）在 2 km 內攔得到；underwater = 水下魚雷（防空無法攔截，須靠聲學誘標反制） */
+export type MissileProfile = "sea_skim" | "cruise" | "ballistic" | "pop_up" | "direct" | "surface_run" | "underwater";
 /** 飛彈角色：attack = 攻擊彈打單位；interceptor = 攔截彈打來襲飛彈 */
 export type MissileRole = "attack" | "interceptor";
 
@@ -819,5 +819,14 @@ export interface SimulationState {
    * 隨機種子鹽（蒙地卡羅用）：併入命中 / 攔截判定的種子。省略 = 原本的固定種子（重播結果不變）。
    */
   rngSeed?: number;
-  outcome: { winner: SideId | null; reason: string; reasonEn?: string; conditionLabel?: string; conditionLabelEn?: string } | null;
+  /** 大規模場景偵測步進累積器（純決定性內部狀態；省略 = 0） */
+  detAccumSec?: number;
+  outcome: {
+    winner: SideId | null;
+    tier?: "decisive" | "minor" | "draw";
+    reason: string;
+    reasonEn?: string;
+    conditionLabel?: string;
+    conditionLabelEn?: string;
+  } | null;
 }

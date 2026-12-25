@@ -40,6 +40,7 @@ export function checkVictory(
       return {
         outcome: {
           winner: result.winner,
+          ...(result.tier ? { tier: result.tier } : {}),
           reason: result.reason,
           reasonEn: result.reasonEn,
           conditionLabel: cond.label,
@@ -55,6 +56,7 @@ export function checkVictory(
 
 interface EvalHit {
   winner: SideId | null;
+  tier?: "decisive" | "minor" | "draw";
   reason: string;
   reasonEn: string;
 }
@@ -214,19 +216,29 @@ function evaluate(cond: VictoryCondition, idx: number, ctx: Ctx): EvalHit | null
         .map((st) => `${st.sides.map((id) => (en ? sideEn(scenario, id) : id)).join("+")} ${Math.round(st.strength.remainingPct)}%`)
         .join(" / ");
       if (v.standings.length === 0) {
-        return { winner: null, reason: "時限結束，雙方兵力皆耗盡", reasonEn: "Time limit reached — both sides exhausted" };
+        return { winner: null, tier: "draw", reason: "時限結束，雙方兵力皆耗盡", reasonEn: "Time limit reached — both sides exhausted" };
       }
-      if (v.winner) {
+      if (v.winner && v.tier === "decisive") {
         return {
           winner: v.winner,
-          reason: `時限結束，戰力保存率 ${fmt(false)}：領先 ${Math.round(v.leadPct)} 個百分點且敵方損失 ≥ ${v.minEnemyLossPct}%`,
-          reasonEn: `Time limit reached — strength retained ${fmt(true)}: lead of ${Math.round(v.leadPct)} pts and enemy losses ≥ ${v.minEnemyLossPct}%`,
+          tier: "decisive",
+          reason: `時限結束，戰鬥力保存率 ${fmt(false)}：大勝（領先 ${Math.round(v.leadPct)} 個百分點且敵方戰損 ≥ ${v.minEnemyLossPct}%）`,
+          reasonEn: `Time limit reached — combat strength ${fmt(true)}: decisive victory (+${Math.round(v.leadPct)} pts, enemy loss ≥ ${v.minEnemyLossPct}%)`,
+        };
+      }
+      if (v.winner && v.tier === "minor") {
+        return {
+          winner: v.winner,
+          tier: "minor",
+          reason: `時限結束，戰鬥力保存率 ${fmt(false)}：戰術小勝（領先 ${Math.round(v.leadPct)} 個百分點且敵方戰損 ≥ ${v.minorEnemyLossPct}%）`,
+          reasonEn: `Time limit reached — combat strength ${fmt(true)}: tactical victory (+${Math.round(v.leadPct)} pts, enemy loss ≥ ${v.minorEnemyLossPct}%)`,
         };
       }
       return {
         winner: null,
-        reason: `時限結束，戰力保存率 ${fmt(false)}：未達「領先 ≥ ${v.minLeadPct} 個百分點且敵方損失 ≥ ${v.minEnemyLossPct}%」→ 平手`,
-        reasonEn: `Time limit reached — strength retained ${fmt(true)}: no side led by ≥ ${v.minLeadPct} pts with enemy losses ≥ ${v.minEnemyLossPct}% → draw`,
+        tier: "draw",
+        reason: `時限結束，戰鬥力保存率 ${fmt(false)}：未達戰術勝利門檻（領先 ≥ ${v.minorLeadPct} 個百分點且敵損 ≥ ${v.minorEnemyLossPct}%）→ 平手`,
+        reasonEn: `Time limit reached — combat strength ${fmt(true)}: below tactical victory threshold (+${v.minorLeadPct} pts, enemy loss ≥ ${v.minorEnemyLossPct}%) → draw`,
       };
     }
   }

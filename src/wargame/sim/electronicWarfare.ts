@@ -45,7 +45,10 @@ export function runElectronicWarfare(
     if (warn && emit && cur < EXPOSURE_FIX_SEC && val >= EXPOSURE_FIX_SEC) {
       events.push(ev(simSec, u, "exposed", `${u.callsign} 雷達連續開機過久，可能已被敵方電子情報定位`, `${u.callsign} has emitted too long and may be located by enemy ELINT`));
     }
-    if (next !== u) out = out === units ? { ...units, [u.id]: next } : { ...out, [u.id]: next };
+    if (next !== u) {
+      if (out === units) out = { ...units };
+      out[u.id] = next;
+    }
   }
   return { units: out, events };
 }

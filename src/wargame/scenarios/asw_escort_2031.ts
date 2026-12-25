@@ -50,6 +50,8 @@ function mkUnit(
     hasTowedArray?: boolean;
     /** 潛艦初始 / 目標下潛深度（公尺，正值）。決定在溫躍層上 or 下 → 影響被偵測機率 */
     depthM?: number;
+    /** 覆寫反潛魚雷 / ASROC 射程（km） */
+    torpedoRangeKm?: number;
   } = {},
 ): Unit {
   const cat = UNIT_CATALOG[kind];
@@ -57,6 +59,17 @@ function mkUnit(
   if (opts.speedKnots !== undefined) core.speedKnots = opts.speedKnots;
   const extensions: Unit["extensions"] = {};
   if (opts.stealth !== undefined) extensions.stealth = opts.stealth;
+  const weapons = opts.torpedoRangeKm != null && cat.defaultLoadout
+    ? cat.defaultLoadout.map((e) => ({
+        weaponId: e.weaponId,
+        ammoMax: e.ammoMax,
+        ammoCurrent: e.ammoMax,
+        ...(e.weaponId === "torpedo"
+          ? { rangeKm: opts.torpedoRangeKm }
+          : typeof e.rangeKm === "number" ? { rangeKm: e.rangeKm } : {}),
+      }))
+    : undefined;
+  const ammoMax = weapons ? weapons.reduce((s, w) => s + w.ammoMax, 0) : cat.defaultAmmoMax;
   return {
     id, sideId, kind, callsign, displayName,
     position: {
@@ -68,8 +81,9 @@ function mkUnit(
     core, extensions,
     distanceTravelledKm: 0,
     hpCurrent: core.hpMax,
-    ammoMax: cat.defaultAmmoMax,
-    ammoCurrent: cat.defaultAmmoMax,
+    ammoMax,
+    ammoCurrent: ammoMax,
+    ...(weapons ? { weapons } : {}),
     ...(opts.activeSonar ? { activeSonar: true } : {}),
     ...(opts.hasTowedArray ? { hasTowedArray: true } : {}),
     ...(opts.depthM != null ? { targetDepthM: opts.depthM } : {}),
@@ -93,6 +107,7 @@ const BLUE_UNITS: Unit[] = [
     activeSonar: true,
     hasTowedArray: true,   // 裝拖曳陣列（低速被動偵潛大增）
     coreOverride: { rangeKm: 22, detectionRangeKm: 200 },   // ASROC 反潛火箭 ~22km
+    torpedoRangeKm: 22,
     waypoints: [[123.20, 22.65], [123.35, 22.82]],
   }),
   mkUnit("BLUE-FFG-02", "blue", "ship_surface", "FFG-1103", "成功級 - 側衛", 122.75, 22.18, {
@@ -100,6 +115,7 @@ const BLUE_UNITS: Unit[] = [
     activeSonar: true,
     hasTowedArray: true,   // 裝拖曳陣列（低速被動偵潛大增）
     coreOverride: { rangeKm: 22, detectionRangeKm: 200 },
+    torpedoRangeKm: 22,
     waypoints: [[123.05, 22.48], [123.28, 22.72]],
   }),
 

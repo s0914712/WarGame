@@ -11,9 +11,10 @@
 import { useEffect } from "react";
 import { editorStore } from "../wargame/editor/editorStore";
 import { undoStore } from "../wargame/editor/undoStore";
-import { scenarioStore } from "../wargame/scenarioStore";
+import { scenarioStore, type ControlGroupSlot } from "../wargame/scenarioStore";
 import { hexStore } from "../wargame/hex/hexStore";
 import { rulerStore } from "../map/rulerTool";
+import { noticeStore } from "../wargame/noticeStore";
 
 export function isTypingTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -24,11 +25,39 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
 
+const GROUP_CODES: Record<string, ControlGroupSlot> = {
+  Digit1: 1,
+  Digit2: 2,
+  Digit3: 3,
+  Digit4: 4,
+};
+
 export function useWargameHotkeys({ onOpenCheat }: { onOpenCheat: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       const mode = editorStore.getMode();
+
+      // 編組 1–4：Ctrl/⌘+1..4 儲存目前選取編隊；Shift+1..4 或 Alt+1..4 叫出編組
+      const slot = GROUP_CODES[e.code];
+      if (slot && (mode === "view" || mode === "placeUnit")) {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+          e.preventDefault();
+          if (e.repeat) return;
+          const n = scenarioStore.saveControlGroup(slot);
+          noticeStore.set(
+            n > 0 ? `已儲存編組 G${slot}（${n} 個單位）` : `已清除編組 G${slot}`,
+            n > 0 ? `Saved control group G${slot} (${n} unit${n > 1 ? "s" : ""})` : `Cleared control group G${slot}`,
+          );
+          return;
+        }
+        if ((e.altKey || e.shiftKey) && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          if (e.repeat) return;
+          scenarioStore.recallControlGroup(slot);
+          return;
+        }
+      }
 
       // Ctrl/⌘ + Z
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyZ") {
