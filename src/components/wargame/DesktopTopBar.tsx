@@ -13,7 +13,6 @@ import { windowLayoutStore } from "../../wargame/windowLayoutStore";
 import { cursorCoordStore, type CursorCoordMode } from "../../map/cursorCoordControl";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { hexStore } from "../../wargame/hex/hexStore";
-import { gridOverlayStore, graticuleStore } from "../../wargame/grid/gridOverlayStore";
 import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
@@ -215,17 +214,15 @@ function PovSelect({ minWidth }: { minWidth: number }) {
 
 function getSidesSig() { return scenarioStore.getState().scenario.sides.map((s) => s.id).join("|"); }
 
-// ── 格線 / 六角格面板開關（六角格 · 座標線 · 海域界線 / 海纜 · 防空 / 下水道 · 離岸風場）──
+// ── 格線 / 六角格面板開關（六角格 · 海域界線 / 海纜 · 防空 / 下水道 · 離岸風場）──
 function HexButton() {
   const en = useLang() === "en";
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
-  const gridOn = useSyncExternalStore(gridOverlayStore.subscribe, gridOverlayStore.get);
-  const gratOn = useSyncExternalStore(graticuleStore.subscribe, graticuleStore.get);
   const civilAll = useSyncExternalStore(civilLayerStore.subscribe, civilLayerStore.getAll);
   useSyncExternalStore(windFarmStore.subscribe, windFarmStore.getVersion, windFarmStore.getVersion);
   useSyncExternalStore(caaDroneAirspaceStore.subscribe, caaDroneAirspaceStore.get);
   const panel = hexStore.isPanelOpen();
-  const anyGrid = hexStore.isVisible() || gridOn || gratOn;
+  const anyGrid = hexStore.isVisible();
   const anyExtra = civilAll.shelters.on || civilAll.sewers.on || windFarmStore.anyOn() || caaDroneAirspaceStore.anyOn();
   return (
     <BarButton active={panel || anyGrid || anyExtra} accent="#a78bfa" testId="topbar-grid" title={en

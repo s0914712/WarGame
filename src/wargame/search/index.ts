@@ -12,6 +12,7 @@ export * from "./tracks";
 export * from "./monteCarlo";
 export * from "./detection";
 export * from "./optimalRectangle";
+export * from "./fourParamSolver";
 export * from "./targetDistribution";
 export * from "./falseTargets";
 export * from "./sensorRange";

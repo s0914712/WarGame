@@ -32,6 +32,8 @@ import { parseDrawSymbol, type DrawSymbolId } from "./drawSymbols";
 export type { DrawSymbolId };
 export type ImportKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point" | "symbol" | "text";
 export const IMPORT_KINDS: readonly ImportKind[] = ["line", "rect", "circle", "polygon", "sector", "arc", "point", "symbol", "text"];
+export type DrawFillStyle = "solid" | "outline" | "hatch" | "cross" | "dots";
+export const DRAW_FILL_STYLES: readonly DrawFillStyle[] = ["solid", "outline", "hatch", "cross", "dots"];
 
 export interface ImportedShape {
   kind: ImportKind;
@@ -52,6 +54,14 @@ export interface ImportedShape {
   text?: string;
   /** 戰術符號圖示 id（kind === "symbol" 時使用） */
   symbol?: DrawSymbolId;
+  /** 面狀圖形填滿樣式：實心 / 空心 / 斜線 / 網格 / 點狀 */
+  fillStyle?: DrawFillStyle;
+  /** 填滿不透明度（0..1） */
+  fillOpacity?: number;
+  /** 線條 / 外框 / 標記不透明度（0.1..1） */
+  opacity?: number;
+  /** 線條 / 外框粗細（px，1..8） */
+  strokeWidth?: number;
 }
 
 export interface ImportIssue { line: number; zh: string; en: string }
@@ -372,12 +382,20 @@ export function parseGeoJson(data: unknown): ImportResult {
     const wg = p.wg as Partial<ImportedShape> | undefined;
     if (wg && wg.kind && IMPORT_KINDS.includes(wg.kind) && Array.isArray(wg.pts) && wg.pts.length >= minPtsOf(wg.kind) && wg.pts.every(isLngLat)) {
       const sym = parseDrawSymbol(wg.symbol);
+      const fs = typeof wg.fillStyle === "string" && DRAW_FILL_STYLES.includes(wg.fillStyle as DrawFillStyle) ? (wg.fillStyle as DrawFillStyle) : undefined;
+      const fo = wg.fillOpacity !== undefined && Number.isFinite(Number(wg.fillOpacity)) ? Math.min(1, Math.max(0, Number(wg.fillOpacity))) : undefined;
+      const op = wg.opacity !== undefined && Number.isFinite(Number(wg.opacity)) ? Math.min(1, Math.max(0.1, Number(wg.opacity))) : undefined;
+      const sw = wg.strokeWidth !== undefined && Number.isFinite(Number(wg.strokeWidth)) ? Math.min(8, Math.max(1, Number(wg.strokeWidth))) : undefined;
       shapes.push({
         ...base, kind: wg.kind, pts: wg.pts.map((q) => [q[0], q[1]] as LngLat),
         ...(str(wg.name) ? { name: str(wg.name) } : {}), ...(str(wg.cat) ? { cat: str(wg.cat) } : {}), ...(str(wg.note) ? { note: str(wg.note) } : {}),
         ...(wg.dash ? { dash: true } : {}), ...(Number(wg.innerKm) > 0 ? { innerKm: Number(wg.innerKm) } : {}),
         ...(Number(wg.size) > 0 ? { size: Number(wg.size) } : {}), ...(str(wg.text) ? { text: str(wg.text) } : {}),
         ...(sym ? { symbol: sym } : wg.kind === "symbol" ? { symbol: "star" as DrawSymbolId } : {}),
+        ...(fs ? { fillStyle: fs } : {}),
+        ...(fo !== undefined ? { fillOpacity: fo } : {}),
+        ...(op !== undefined ? { opacity: op } : {}),
+        ...(sw !== undefined ? { strokeWidth: sw } : {}),
       });
       return;
     }

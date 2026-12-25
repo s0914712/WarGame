@@ -18,9 +18,10 @@ import {
 import { LEEWAY_OBJECTS } from "../wargame/search/drift/leeway";
 import { SeaVectorControls } from "./wargame/SeaVectorControls";
 import {
-  searchPlannerStore, solve, eligibleSearchUnits, assetProfileFromUnit, midSearchElapsedHr,
+  searchPlannerStore, solve, solveFourParamPlan, currentSweepWidth, eligibleSearchUnits, assetProfileFromUnit, midSearchElapsedHr,
   currentRangeLimits, lkpProjection, transitProjection, transitShip, type LkpPickTarget,
 } from "../wargame/search/searchPlannerStore";
+import type { FourParamKey, FourParamWarning } from "../wargame/search/fourParamSolver";
 import { SEARCH_PATTERNS, type SearchPatternId } from "../wargame/search/patterns";
 import { podForDisplay, POD_DISPLAY_CAP, podFromCoverage } from "../wargame/search/pod";
 import { MAX_POLYGON_VERTICES, TRACK_COLORS, polygonAreaNm2, type PolygonIssue } from "../wargame/search/tracks";
@@ -36,8 +37,6 @@ import {
 import { altitudeLookupKind, suggestWeatherFactor, type SearchTargetClass } from "../wargame/search/sweepWidth";
 import { UNIT_CATALOG } from "../wargame/catalog/units";
 import { useLang } from "../wargame/i18n/lang";
-import { buildSearchHandoff, launchSearchDrones, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_PARAM } from "../wargame/search/searchLaunch";
-import { noticeStore } from "../wargame/noticeStore";
 import { FloatingWindow } from "./wargame/FloatingWindow";
 import { decodeCsvBytes } from "../wargame/io/unitCsv";
 import {
@@ -69,10 +68,7 @@ export function SearchPlannerPanel(
   const picking = searchPlannerStore.isPicking();
   const inputs = searchPlannerStore.getInputs();
   const { a, b } = searchPlannerStore.getCorners();
-  const polygon = searchPlannerStore.getPolygon();
-  const [polyOpen, setPolyOpen] = useState(false);
   const tracks = searchPlannerStore.getTracks();
-  const assigned = searchPlannerStore.getAssignedUnitIds();
   const mc = searchPlannerStore.getMonteCarlo();
   const scenarios = searchPlannerStore.getScenarios();
   const sortiePos = searchPlannerStore.getSortiePos();
@@ -149,21 +145,10 @@ export function SearchPlannerPanel(
   const level = fwd?.coverageLevel ?? inv?.coverageLevel;
   const notices = fwd?.notices ?? inv?.notices ?? [];
 
-  const actualTrackNm = tracks.reduce((s, x) => s + x.trackNm, 0);
-  const estTrackNm = sol ? sol.area.areaNm2 / sol.trackSpacingNm : 0;
-  const actualHr = actualTrackNm > 0 && sol
-    ? actualTrackNm / Math.max(1, sol.droneCount) / Math.max(0.1, inputs.speedKn)
-    : 0;
   const contactLoad = fwd?.contacts ?? inv?.contacts ?? null;
   const loggedContacts = searchPlannerStore.getLoggedContacts();
   const logging = searchPlannerStore.isLoggingContact();
   const rankedContacts = inputs.falseTargetsEnabled ? searchPlannerStore.rankLoggedContacts(4) : [];
-  const limits = currentRangeLimits();
-  const useExperience = inputs.sweepSource === "experience";
-  // 查表：engine 已夾到上限，看 capped 旗標；經驗值：不夾，只比較是否超過
-  const sweepExceedsPhysics = useExperience
-    ? (W?.uncorrectedNm ?? 0) > limits.sweepWidthCapNm + 1e-9
-    : W?.capped === true;
   const analyticPod = sol
     ? (fwd?.pod ?? inv?.achievedPod ?? podFromCoverage(sol.trackSpacingNm > 0 ? (W?.correctedNm ?? 0) / sol.trackSpacingNm : 0, inputs.podModel))
     : 0;
@@ -181,170 +166,22 @@ export function SearchPlannerPanel(
       <div style={embedded ? bodyEmbedded : body}>
         <TargetTypeSection lang={lang} />
         {isMob
-          ? <MobDriftSection t={t} lang={lang} fmtHr={fmtHr} standalone={standalone} embedded={embedded} />
-          : <VesselSection t={t} lang={lang} fmtHr={fmtHr} standalone={standalone} embedded={embedded} />}
+          ? <MobDriftSection t={t} lang={lang} fmtHr={fmtHr} />
+          : <VesselSection t={t} lang={lang} fmtHr={fmtHr} />}
 
-        {/* ① 搜索區 */}
+        {/* ① 統一搜索規劃（四參數互解 · 搜索區 · 目標與感測 · 航跡間距與圖形 · 2 步驟航線） */}
         <Section title={t.secArea}>
-          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            <button className="wg-btn" style={primaryBtn} onClick={() => searchPlannerStore.startPickArea()}>
-              <Crosshair size={13} /> {t.pickOnMap}
-            </button>
-            <button className="wg-btn" style={{ ...smallBtn, ...(polyOpen ? { borderColor: "#facc15", color: "#fef9c3" } : {}) }}
-              onClick={() => setPolyOpen((v) => !v)}>
-              <Hexagon size={12} /> {t.polyInput}
-            </button>
-            {a && b && (
-              <button className="wg-btn" style={smallBtn} onClick={() => searchPlannerStore.clearArea()}>
-                <Trash2 size={12} /> {t.clear}
-              </button>
-            )}
-          </div>
-          {polyOpen && <PolygonEditor t={t} polygon={polygon} corners={a && b ? [a, b] : null} />}
-          {sol ? (
-            <div style={readout}>
-              {polygon
-                ? <>{t.polyArea} {polygon.length} {t.polyVertices}</>
-                : <>{sol.area.longSideNm.toFixed(1)} × {sol.area.shortSideNm.toFixed(1)} nm</>}
-              {"  ·  "}<b style={{ color: "#fef9c3" }}>{sol.area.areaNm2.toFixed(0)} nm²</b>
-            </div>
-          ) : (
-            <div style={{ ...readout, color: "#94a3b8" }}>{t.noArea}</div>
-          )}
+          <UnifiedSearchPlanSection
+            t={t}
+            lang={lang}
+            fmtHr={fmtHr}
+            fmtPod={fmtPod}
+            standalone={standalone}
+            units={units}
+          />
         </Section>
 
-        {/* ② 解算方向 */}
-        <Section title={t.secSolve}>
-          <div style={{ display: "flex", gap: 6 }}>
-            <Toggle active={inputs.direction === "given_assets"}
-              onClick={() => patch({ direction: "given_assets" })} label={t.dirGivenAssets} />
-            <Toggle active={inputs.direction === "given_time"}
-              onClick={() => patch({ direction: "given_time" })} label={t.dirGivenTime} />
-          </div>
-          {inputs.direction === "given_assets" ? (
-            <NumField label={t.droneCount} value={inputs.droneCount} min={1} max={24} step={1} unit=""
-              onChange={(v) => patch({ droneCount: v })} />
-          ) : (
-            <>
-              <NumField label={t.availableTime} value={inputs.availableHr} min={0.5} max={48} step={0.5} unit="hr"
-                onChange={(v) => patch({ availableHr: v })} />
-              <NumField label={t.targetPod} value={Math.round(inputs.targetPod * 100)} min={10} max={99} step={1} unit="%"
-                onChange={(v) => patch({ targetPod: v / 100 })} />
-            </>
-          )}
-        </Section>
-
-        {/* ③ 目標與感測 */}
-        <Section title={t.secSensor}>
-          <Row label={t.searchTarget}>
-            <select value={inputs.targetClass} style={select}
-              onChange={(e) => patch({ targetClass: e.target.value as SearchTargetClass })}>
-              <option value="ship_46_91m">{t.targetSmall}</option>
-              <option value="ship_over_91m">{t.targetLarge}</option>
-            </select>
-          </Row>
-          <Row label={t.sweepSource}>
-            <div style={{ display: "flex", gap: 6, flex: 1 }}>
-              <Toggle active={!useExperience} label={t.sweepSourceTable}
-                onClick={() => patch({ sweepSource: "table" })} />
-              <Toggle active={useExperience} label={t.sweepSourceExperience}
-                onClick={() => patch({ sweepSource: "experience" })} />
-            </div>
-          </Row>
-          {useExperience ? (
-            <div style={{
-              padding: "7px 9px", borderRadius: 4, display: "flex", flexDirection: "column", gap: 4,
-              background: "rgba(74,222,128,0.06)", border: "1px solid rgba(74,222,128,0.3)",
-            }}>
-              <Row label={t.expPlatform}>
-                <input value={inputs.experiencePlatform} placeholder={t.expPlatformPlaceholder}
-                  onChange={(e) => patch({ experiencePlatform: e.target.value })}
-                  style={{ ...numInput, flex: 1, width: "auto", fontFamily: "inherit" }} />
-              </Row>
-              <NumField label={t.altitude} value={inputs.altitudeFt} min={100} max={20000} step={100} unit="ft"
-                onChange={(v) => patch({ altitudeFt: v })} />
-              <NumField label={t.expRange} value={inputs.experienceRangeNm} min={0.5} max={40} step={0.5} unit="nm"
-                onChange={(v) => patch({ experienceRangeNm: v })} />
-              <NumField label={t.expRefVisibility} value={inputs.experienceRefVisibilityKm} min={2} max={40} step={1} unit="km"
-                onChange={(v) => patch({ experienceRefVisibilityKm: v })} />
-              <div style={{ fontSize: 13, color: "#94a3b8", lineHeight: 1.5 }}>{t.expNote}</div>
-            </div>
-          ) : (
-            <>
-              <NumField label={t.altitude} value={inputs.altitudeFt} min={100} max={20000} step={100} unit="ft"
-                onChange={(v) => patch({ altitudeFt: v })} />
-              {altitudeLookupKind(inputs.altitudeFt) !== "tabulated" && (
-                <div style={{
-                  fontSize: 13, lineHeight: 1.5, paddingLeft: 2,
-                  color: altitudeLookupKind(inputs.altitudeFt) === "interpolated" ? "#94a3b8" : "#fed7aa",
-                }}>
-                  {t.altLookup[altitudeLookupKind(inputs.altitudeFt) as "interpolated" | "extrapolated_low" | "extrapolated_high"]}
-                </div>
-              )}
-            </>
-          )}
-          <div style={{
-            padding: "7px 9px", borderRadius: 4, marginTop: 2,
-            background: "rgba(30,41,59,0.5)", fontSize: 13, lineHeight: 1.6, color: "#94a3b8",
-          }}>
-            <div style={{ color: "#cbd5e1", fontWeight: 600, marginBottom: 2 }}>{t.rangeLimits}</div>
-            <div>{t.horizonRange}: <b style={{ color: "#e2e8f0" }}>{limits.horizonNm.toFixed(1)} nm</b></div>
-            <div>{t.resolutionRange}: <b style={{ color: "#e2e8f0" }}>
-              {limits.gsdLateralNm > 999 ? ">999" : limits.gsdLateralNm.toFixed(1)} nm</b></div>
-            <div style={{ color: "#cbd5e1" }}>
-              {t.maxLateral}: <b>{limits.maxLateralNm.toFixed(1)} nm</b>
-              {" "}({limits.limitedBy === "horizon" ? t.limitedByHorizon : t.limitedByResolution})
-              {" · "}{t.gsdAtMax} {limits.gsdAtMaxM.toFixed(2)} m/px
-            </div>
-            {sweepExceedsPhysics && (
-              <div style={{ color: "#fed7aa", marginTop: 3 }}>{useExperience ? t.expExceedsPhysics : t.sweepCapped}</div>
-            )}
-            <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>{t.rangeNote}</div>
-          </div>
-          <NumField label={t.eoirHfov} value={inputs.eoir.hfovDeg} min={0.5} max={30} step={0.5} unit="°"
-            onChange={(v) => patch({ eoir: { ...inputs.eoir, hfovDeg: v } })} />
-          <NumField label={t.eoirPixelsOnTarget} value={inputs.eoir.pixelsOnTarget} min={1} max={12} step={1} unit="px"
-            onChange={(v) => patch({ eoir: { ...inputs.eoir, pixelsOnTarget: v } })} />
-          <NumField label={t.visibility} value={inputs.visibilityKm} min={0.5} max={40} step={0.5} unit="km"
-            onChange={(v) => patch({ visibilityKm: v })} />
-          <NumField label={t.wind} value={inputs.windKn} min={0} max={50} step={1} unit="kn"
-            onChange={(v) => patch({ windKn: v })} />
-          <NumField label={t.seaState} value={inputs.seaStateM} min={0} max={6} step={0.1} unit="m"
-            onChange={(v) => patch({ seaStateM: v })} />
-          <div style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
-            <div style={{ flex: 1 }}>
-              <NumField label={t.weatherFactor} value={inputs.corrections.weather} min={0.1} max={1.5} step={0.05} unit=""
-                onChange={(v) => patch({ corrections: { ...inputs.corrections, weather: v } })} />
-            </div>
-            <button className="wg-btn" style={{ ...smallBtn, marginBottom: 6 }}
-              onClick={() => patch({ corrections: { ...inputs.corrections, weather: +suggestWeatherFactor(inputs.windKn, inputs.seaStateM).toFixed(2) } })}>
-              <Wand2 size={12} /> {t.suggest}
-            </button>
-          </div>
-          <NumField label={t.speedFactor} value={inputs.corrections.speed} min={0.1} max={2} step={0.05} unit=""
-            onChange={(v) => patch({ corrections: { ...inputs.corrections, speed: v } })} />
-          <label style={checkRow}>
-            <input type="checkbox" checked={inputs.corrections.fatigued}
-              onChange={(e) => patch({ corrections: { ...inputs.corrections, fatigued: e.target.checked } })} />
-            {t.fatigued}
-          </label>
-          {useExperience ? (
-            <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>{t.expNoDiscount}</div>
-          ) : (
-          <label style={checkRow}>
-            <input type="checkbox" checked={inputs.sensorTested}
-              onChange={(e) => patch({ sensorTested: e.target.checked })} />
-            {t.sensorTested}
-          </label>
-          )}
-          {!useExperience && !inputs.sensorTested && (
-            <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5, paddingLeft: 22 }}>
-              {t.sensorTestedNote}
-            </div>
-          )}
-        </Section>
-
-        {/* ④ 機隊性能 */}
+        {/* ② 無人機性能 */}
         <Section title={t.secAsset}>
           <NumField label={t.speed} value={inputs.speedKn} min={20} max={300} step={5} unit="kn"
             onChange={(v) => patch({ speedKn: v })} />
@@ -366,80 +203,6 @@ export function SearchPlannerPanel(
               })}
             </div>
           )}
-        </Section>
-
-        {/* ⑤ 航跡間距與圖形 */}
-        <Section title={t.secSpacing}>
-          <Row label={t.coverageChoice}>
-            <div style={{ display: "flex", gap: 4, flex: 1, flexWrap: "wrap" }}>
-              {([[null, t.coverageAuto], [0.75, t.coverageSparse], [1.0, t.coverageIdeal], [1.3, t.coverageDense]] as [number | null, string][])
-                .map(([v, label]) => {
-                  const active = inputs.coverageOverride === v;
-                  return (
-                    <button key={label} className="wg-btn"
-                      onClick={() => patch({ coverageOverride: v, trackSpacingOverrideNm: null })}
-                      style={{
-                        flex: 1, minWidth: 62, padding: "5px 6px", borderRadius: 4, fontSize: 14,
-                        cursor: "pointer", fontFamily: "inherit", fontWeight: active ? 700 : 400,
-                        border: `1px solid ${active ? "#facc15" : "rgba(148,163,184,0.25)"}`,
-                        background: active ? "rgba(250,204,21,0.2)" : "rgba(30,41,59,0.4)",
-                        color: active ? "#fef9c3" : "#cbd5e1",
-                      }}>{label}</button>
-                  );
-                })}
-            </div>
-          </Row>
-          <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>{t.coverageNote}</div>
-          <Row label={t.trackSpacing}>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", flex: 1 }}>
-              <input type="number" step={0.1} min={0.1}
-                value={inputs.trackSpacingOverrideNm ?? (sol?.trackSpacingNm.toFixed(2) ?? "")}
-                placeholder={t.auto} style={{ ...numInput, flex: 1 }}
-                onChange={(e) => {
-                  const v = e.target.value.trim();
-                  patch({ trackSpacingOverrideNm: v === "" ? null : Number(v) });
-                }} />
-              <span style={{ fontSize: 14, color: "#94a3b8" }}>nm</span>
-              {inputs.trackSpacingOverrideNm !== null && (
-                <button className="wg-btn" style={smallBtn}
-                  onClick={() => patch({ trackSpacingOverrideNm: null })}>{t.auto}</button>
-              )}
-            </div>
-          </Row>
-          <Row label={t.pattern}>
-            <select value={inputs.patternOverride ?? ""} style={select}
-              onChange={(e) => patch({ patternOverride: e.target.value === "" ? null : e.target.value as SearchPatternId })}>
-              <option value="">
-                {t.autoPattern}{pattern ? (lang === "en" ? ` (${SEARCH_PATTERNS[pattern].en.name})` : `（${SEARCH_PATTERNS[pattern].zh.name}）`) : ""}
-              </option>
-              {Object.values(SEARCH_PATTERNS).map((p) => (
-                <option key={p.id} value={p.id}>{patternLabel(p.id, lang)}</option>
-              ))}
-            </select>
-          </Row>
-          <Row label={t.podModel}>
-            <select value={inputs.podModel} style={select}
-              onChange={(e) => patch({ podModel: e.target.value as "iamsar_chart" | "random_search" })}>
-              <option value="iamsar_chart">{t.podModelChart}</option>
-              <option value="random_search">{t.podModelRandom}</option>
-            </select>
-          </Row>
-          <NumField label={t.navError} value={inputs.navErrorSigmaNm} min={0} max={5} step={0.05} unit="nm"
-            onChange={(v) => patch({ navErrorSigmaNm: v })} />
-          <NumField label={t.sweepSpread} value={Math.round(inputs.sweepWidthSpread * 100)} min={0} max={80} step={5} unit="%"
-            onChange={(v) => patch({ sweepWidthSpread: v / 100 })} />
-          <NumField label={t.datumUncertainty} value={inputs.datumUncertaintyNm} min={0} max={40} step={0.5} unit="nm"
-            onChange={(v) => patch({ datumUncertaintyNm: v })} />
-          <label style={checkRow}>
-            <input type="checkbox" checked={inputs.targetBiasedToOneEnd}
-              onChange={(e) => patch({ targetBiasedToOneEnd: e.target.checked })} />
-            {t.biasedToOneEnd}
-          </label>
-          <label style={checkRow}>
-            <input type="checkbox" checked={inputs.hasKnownTrackLine}
-              onChange={(e) => patch({ hasKnownTrackLine: e.target.checked })} />
-            {t.knownTrackLine}
-          </label>
         </Section>
 
         {/* 解算結果 */}
@@ -524,10 +287,6 @@ export function SearchPlannerPanel(
                       {t.rectLoss}: <b>{(sol.rectangle.userPlan.lossFraction * 100).toFixed(1)}%</b>
                       {sol.rectangle.userPlan.lossFraction <= 0.05 && ` — ${t.rectLossNone}`}
                     </div>
-                    <button className="wg-btn" style={{ ...smallBtn, marginTop: 6 }}
-                      onClick={() => searchPlannerStore.applyOptimalRectangle()}>
-                      {t.applyOptimalRect}
-                    </button>
                   </>
                 )}
               </div>
@@ -553,78 +312,7 @@ export function SearchPlannerPanel(
           </div>
         )}
 
-        {/* ⑦ 產生航線 */}
-        {sol && (
-          <Section title={t.secTracks}>
-            {!info?.autoRoutable ? (
-              <div style={warnBox}>{t.contourNotRoutable}</div>
-            ) : (
-              <>
-                <button className="wg-btn" style={primaryBtn} onClick={() => searchPlannerStore.generateTracks()}>
-                  <Wand2 size={13} /> {t.generateTracks} ({sol.droneCount})
-                </button>
-                {tracks.length > 0 && (
-                  <>
-                    <div style={readout}>
-                      {t.actualTrack} <b style={{ color: "#fef9c3" }}>{actualTrackNm.toFixed(0)} nm</b>
-                      {"  ·  "}{t.perAircraft} {fmtHr(actualHr)}
-                      <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 2 }}>
-                        {t.vsEstimate} {estTrackNm.toFixed(0)} nm: +{((actualTrackNm / estTrackNm - 1) * 100).toFixed(0)}%
-                      </div>
-                    </div>
-                    <button className="wg-btn" data-testid="tracks-launch"
-                      style={{ ...primaryBtn, marginTop: 8, background: "rgba(74,222,128,0.16)", borderColor: "rgba(74,222,128,0.5)", color: "#dcfce7" }}
-                      onClick={() => launchFromPlanner(standalone, embedded)}>
-                      <Send size={13} /> {lang === "en"
-                        ? `Auto-create ${tracks.length} drone(s) & fly${standalone ? " (opens wargame)" : ""}`
-                        : `自動產生 ${tracks.length} 架無人機並試飛${standalone ? "（開啟兵推）" : ""}`}
-                    </button>
-                    {units.length > 0 && (
-                      <>
-                        <div style={{ fontSize: 15, color: "#94a3b8", marginTop: 8, marginBottom: 4 }}>{t.assignTo}</div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                          {units.map((u) => {
-                            const i = assigned.indexOf(u.id);
-                            return (
-                              <label key={u.id} style={{
-                                ...checkRow,
-                                border: `1px solid ${i >= 0 ? TRACK_COLORS[i % TRACK_COLORS.length] : "rgba(148,163,184,0.2)"}`,
-                                borderRadius: 4, padding: "5px 8px",
-                              }}>
-                                <input type="checkbox" checked={i >= 0}
-                                  onChange={() => searchPlannerStore.toggleAssignedUnit(u.id)} />
-                                <span style={{ flex: 1 }}>{u.callsign} · {u.displayName}</span>
-                                {i >= 0 && (
-                                  <span style={{ fontSize: 13, color: TRACK_COLORS[i % TRACK_COLORS.length], fontWeight: 700 }}>
-                                    {t.trackLabel} #{(i % tracks.length) + 1}
-                                  </span>
-                                )}
-                              </label>
-                            );
-                          })}
-                        </div>
-                        <button className="wg-btn"
-                          style={{ ...primaryBtn, marginTop: 8, opacity: assigned.length === 0 ? 0.45 : 1 }}
-                          disabled={assigned.length === 0}
-                          onClick={() => {
-                            const n = searchPlannerStore.applyTracksToUnits();
-                            if (n > 0 && !standalone) searchPlannerStore.setOpen(false);
-                          }}>
-                          <Send size={13} /> {t.applyToUnits} {assigned.length}
-                        </button>
-                        {assigned.length > tracks.length && (
-                          <div style={warnBox}>{t.moreAssignedThanTracks}</div>
-                        )}
-                      </>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </Section>
-        )}
-
-        {/* ⑥ 蒙地卡羅 */}
+        {/* ⑤ 蒙地卡羅 */}
         {sol && (
           <Section title={t.secMonteCarlo}>
             <label style={checkRow}>
@@ -733,7 +421,15 @@ export function SearchPlannerPanel(
               </div>
               {inputs.priorFromLkp ? (
                 <>
-                  <LkpEditor t={t} fmtHr={fmtHr} shared />
+                  {inputs.mcLkp ? (
+                    <div style={{ fontSize: 13, color: "#94a3b8", lineHeight: 1.5, padding: "6px 8px", borderRadius: 4, background: "rgba(30,41,59,0.5)" }}>
+                      {lang === "en"
+                        ? "Linked to Section 0 LKP & motion/drift settings (edit in Section 0)."
+                        : "已連動 ⓪ 的最後已知位置與航向／漂流設定（請直接於 ⓪ 修改）。"}
+                    </div>
+                  ) : (
+                    <LkpEditor t={t} fmtHr={fmtHr} shared />
+                  )}
                   <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>
                     {t.midSearchNote} → T+{midSearchElapsedHr().toFixed(1)} hr
                   </div>
@@ -1909,7 +1605,7 @@ const warnBox: React.CSSProperties = {
 const MOB_TEXT = {
   zh: {
     title: "⓪ 落水（MOB）· 漂流推算",
-    intro: "點地圖標落水點，以 seacurrent 海流＋風場預報推算漂流，再一路排到派機。",
+    intro: "點地圖標落水點，以 seacurrent 海流＋風場預報推算漂流，再用四參數互解與 2 步驟產生搜索航線。",
     pick: "點地圖標落水位置", picking: "點地圖上的落水位置…", cancel: "取消",
     model: "漂流模型", linear: "直線（航向航速）", leeway: "Leeway（海流＋風）",
     lkp: "落水位置", object: "落水物", time: "落水時刻（台北）", now: "現在",
@@ -1921,14 +1617,10 @@ const MOB_TEXT = {
     drift: "質心漂移", stranded: "擱淺（觸岸）", spread: "散布 1σ（東 / 北）",
     strandedNote: "觸岸粒子（橘）代表可能已漂上岸，需另派岸際搜索。",
     windMissing: "部分粒子漂出風場範圍，該段只算海流",
-    next: "下一步",
-    step1: "以 95% 粒子設搜索區", step2: "套用最佳搜索矩形（依可用架數）", step3: "產生搜索航線",
-    step4: "派出無人機試飛（自動產生無人機單位）",
-    needArea: "先完成上一步",
   },
   en: {
     title: "⓪ Man overboard · drift",
-    intro: "Mark the MOB point; drift is computed from seacurrent's current + wind forecast, then carried through to tasking assets.",
+    intro: "Mark the MOB point; drift is computed from seacurrent's current + wind forecast, then solved in 2 steps to generate tracks.",
     pick: "Mark MOB position on map", picking: "Click the MOB position on the map…", cancel: "Cancel",
     model: "Drift model", linear: "Linear (course/speed)", leeway: "Leeway (current + wind)",
     lkp: "MOB position", object: "Object", time: "MOB time (Taipei)", now: "Now",
@@ -1940,10 +1632,6 @@ const MOB_TEXT = {
     drift: "Centroid drift", stranded: "Stranded (ashore)", spread: "Spread 1σ (E / N)",
     strandedNote: "Stranded particles (orange) may have washed ashore; consider a shoreline search.",
     windMissing: "Some particles left the wind grid; current only there",
-    next: "Next steps",
-    step1: "Set area to 95% of particles", step2: "Apply optimal rectangle (for available assets)", step3: "Generate search tracks",
-    step4: "Launch drones & fly (auto-create drone units)",
-    needArea: "Finish the previous step first",
   },
 } as const;
 
@@ -1977,7 +1665,7 @@ function driftStats(res: NonNullable<ReturnType<typeof searchPlannerStore.getDri
   };
 }
 
-function MobDriftSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string; standalone: boolean; embedded: boolean }) {
+function MobDriftSection({ t, lang, fmtHr }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string }) {
   const m = MOB_TEXT[lang];
   const inputs = searchPlannerStore.getInputs();
   const drift = searchPlannerStore.getDrift();
@@ -2004,10 +1692,6 @@ function MobDriftSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchSt
   }, [playing, ready, res]);
 
   const stats = ready && inputs.mcLkp ? driftStats(res!, Math.min(viewHour, res!.hours), inputs.mcLkp) : null;
-  const { a, b } = searchPlannerStore.getCorners();
-  const hasArea = !!(a && b);
-  const sol = ready ? solve() : null;
-  const hasTracks = searchPlannerStore.getTracks().length > 0;
 
   return (
     <Section title={m.title}>
@@ -2105,22 +1789,686 @@ function MobDriftSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchSt
                 <div style={warnBox}>{m.extrapolated}</div>
               )}
               {res.windMissingSteps > 0 && <div style={{ fontSize: 13, color: "#fdba74" }}>{m.windMissing}</div>}
-
-              {/* 下一步：落水 → 搜索區 → 最佳矩形 → 航線 → 派機 */}
-              <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 4 }}>{m.next}</div>
-              <MobStep n={1} done={hasArea} label={m.step1}
-                onClick={() => searchPlannerStore.setAreaFromDrift(0.95)} />
-              <MobStep n={2} done={false} label={m.step2} disabled={!sol?.rectangle} hint={!hasArea ? m.needArea : undefined}
-                onClick={() => searchPlannerStore.applyOptimalRectangle()} />
-              <MobStep n={3} done={hasTracks} label={m.step3} disabled={!sol} hint={!hasArea ? m.needArea : undefined}
-                onClick={() => searchPlannerStore.generateTracks()} />
-              <LaunchStep n={4} label={m.step4} disabled={!sol} hint={!hasArea ? m.needArea : undefined}
-                standalone={standalone} embedded={embedded} lang={lang} />
             </>
           )}
         </>
       )}
     </Section>
+  );
+}
+
+const FOUR_PARAM_TEXT = {
+  zh: {
+    hint: "四個參數擇一由系統計算（其餘由使用者輸入或在地圖點選區域）；完成後依 2 步驟產生航線。",
+    drones: "派出總架數",
+    dronesUnit: "架",
+    pod: "期望機率",
+    time: "所需時間",
+    area: "搜索區域面積",
+    pickArea: "滑鼠點選區域",
+    autoArea: "自動最佳矩形",
+    autoAreaNeedLkp: "需先於 ⓪ 標記目標位置並產生機率分布",
+    solveThis: "算這項",
+    solving: "系統計算",
+    autoOptimalTag: "最佳矩形",
+    maxFeasibleTag: "最大可行",
+    exactNote: "理論",
+    rect: "矩形",
+    spacing: "間距 S",
+    coverage: "覆蓋 C",
+    containment: "涵蓋 P_in",
+    condPod: "框內 POD",
+    overallPos: "整體機率",
+    optimalRef: "最佳矩形參考",
+    mapAreaLabel: "地圖搜索區",
+    sensorSub: "目標與感測細部條件",
+    spacingSub: "航跡間距、覆蓋與圖形細部",
+    step1Optimal: "套用最佳搜索矩形",
+    step1Fixed: "套用計算搜索區",
+    step1KeepMap: "確認套用目前搜索區參數",
+    step2: "產生搜索航線",
+    needAnchor: "請先於 ⓪ 標記目標位置，或點擊上方「滑鼠點選區域」定出搜索區位置",
+    needStep1: "請先完成步驟 1 套用搜索區",
+    warn: {
+      zero_effort_rate: "掃掠寬度或航速為 0，無法解算（請檢查上方目標與感測條件、② 無人機性能）。",
+      pod_capped: "期望機率上限為 95%，已自動限幅。",
+      pod_exceeds_containment: "鎖定面積僅涵蓋 {pin}% 目標機率，單靠加架數或時間無法達標；建議改用「自動最佳矩形」或加大面積。",
+      pod_unreachable_for_effort: "目前架數與時間下，即使最佳矩形最高僅可達 {maxPod}；已回傳最佳面積供參考。",
+      sorties_required: "單架需搜 {need}，超過單趟有效滯空 {onStation}（需輪替 {sorties} 趟，總歷時 {elapsed}）。",
+      transit_exceeds_endurance: "往返進場時間已超過單架滯空時數，請檢查 ② 無人機性能。",
+    },
+  },
+  en: {
+    hint: "Pick 1 of the 4 parameters for the system to solve (type values or click the map for search area), then generate tracks in 2 steps.",
+    drones: "Total aircraft",
+    dronesUnit: "uav",
+    pod: "Target POD",
+    time: "Required time",
+    area: "Search area",
+    pickArea: "Click area on map",
+    autoArea: "Auto optimal rect",
+    autoAreaNeedLkp: "Mark target position in Section 0 first",
+    solveThis: "Solve",
+    solving: "Solved",
+    autoOptimalTag: "Optimal",
+    maxFeasibleTag: "Max area",
+    exactNote: "exact",
+    rect: "Rect",
+    spacing: "Spacing S",
+    coverage: "Coverage C",
+    containment: "Contain P_in",
+    condPod: "In-box POD",
+    overallPos: "Overall POS",
+    optimalRef: "Optimal ref",
+    mapAreaLabel: "Map area",
+    sensorSub: "Target & sensor details",
+    spacingSub: "Track spacing, coverage & pattern details",
+    step1Optimal: "Apply optimal search rectangle",
+    step1Fixed: "Apply computed search area",
+    step1KeepMap: "Confirm map search area & params",
+    step2: "Generate search tracks",
+    needAnchor: "Mark target LKP in Section 0 or click 'Click area on map' above to set a location",
+    needStep1: "Complete Step 1 to apply the search area first",
+    warn: {
+      zero_effort_rate: "Sweep width or speed is 0; check target & sensor details above or 2. UAV performance.",
+      pod_capped: "Target POD is capped at 95%.",
+      pod_exceeds_containment: "Locked area only contains {pin}% of target probability; switch to Auto optimal rect or enlarge the area.",
+      pod_unreachable_for_effort: "Given aircraft & time can reach at most {maxPod} even with the optimal rectangle; showing optimal area.",
+      sorties_required: "Each aircraft needs {need}, exceeding on-station endurance {onStation} ({sorties} sorties, total {elapsed}).",
+      transit_exceeds_endurance: "Round-trip transit exceeds aircraft endurance; check 2. UAV performance.",
+    },
+  },
+} as const;
+
+function UnifiedSearchPlanSection({ t, lang, fmtHr, fmtPod, standalone, units }: {
+  t: SearchStrings;
+  lang: "zh" | "en";
+  fmtHr: (h: number) => string;
+  fmtPod: (p: number) => string;
+  standalone: boolean;
+  units: ReturnType<typeof eligibleSearchUnits>;
+}) {
+  const f = FOUR_PARAM_TEXT[lang];
+  const inputs = searchPlannerStore.getInputs();
+  const patch = searchPlannerStore.patch.bind(searchPlannerStore);
+  const [polyOpen, setPolyOpen] = useState(false);
+  const [sensorOpen, setSensorOpen] = useState(false);
+  const [spacingOpen, setSpacingOpen] = useState(false);
+  const { a, b } = searchPlannerStore.getCorners();
+  const polygon = searchPlannerStore.getPolygon();
+  const hasArea = !!(a && b);
+  const hasDist = searchPlannerStore.getParticles().length > 0
+    || (inputs.bayesEnabled && inputs.priorFromLkp && inputs.driftModel === "leeway"
+      && !!searchPlannerStore.getDrift().result && searchPlannerStore.isDriftCurrent());
+  const hasAnchor = hasArea || hasDist || !!inputs.mcLkp;
+  const plan = solveFourParamPlan();
+  const sol = solve();
+  const W = currentSweepWidth();
+  const limits = currentRangeLimits();
+  const useExperience = inputs.sweepSource === "experience";
+  const sweepExceedsPhysics = useExperience
+    ? W.uncorrectedNm > limits.sweepWidthCapNm + 1e-9
+    : W.capped === true;
+  const pattern: SearchPatternId | null = sol?.pattern ?? null;
+  const tracks = searchPlannerStore.getTracks();
+  const assigned = searchPlannerStore.getAssignedUnitIds();
+  const hasTracks = tracks.length > 0;
+  const zeroEffort = plan.warnings.includes("zero_effort_rate");
+  const info = sol ? SEARCH_PATTERNS[sol.pattern] : null;
+
+  const mapMatchesPlanArea = !!sol && !plan.usedOptimalArea
+    && Math.abs(sol.area.areaNm2 - plan.areaNm2) / Math.max(1, plan.areaNm2) < 0.02;
+
+  const step1Done = !!sol && !zeroEffort
+    && Math.abs(sol.area.areaNm2 - plan.areaNm2) / Math.max(1, plan.areaNm2) < 0.03
+    && sol.droneCount === plan.droneCount
+    && Math.abs(sol.trackSpacingNm - plan.trackSpacingNm) / Math.max(0.05, plan.trackSpacingNm) < 0.03;
+
+  const actualTrackNm = tracks.reduce((s, x) => s + x.trackNm, 0);
+  const estTrackNm = sol ? sol.area.areaNm2 / sol.trackSpacingNm : 0;
+  const actualHr = actualTrackNm > 0 && sol
+    ? actualTrackNm / Math.max(1, sol.droneCount) / Math.max(0.1, inputs.speedKn)
+    : 0;
+
+  const solvePill = (key: FourParamKey) => {
+    const active = inputs.fourParamSolveFor === key;
+    return (
+      <button
+        type="button"
+        className="wg-btn"
+        data-testid={`plan-solve-${key}`}
+        onClick={() => searchPlannerStore.setFourParamSolveFor(key)}
+        style={{
+          flexShrink: 0, padding: "3px 7px", borderRadius: 4, fontSize: 12,
+          fontFamily: "inherit", cursor: active ? "default" : "pointer",
+          fontWeight: active ? 700 : 500,
+          background: active ? "rgba(250,204,21,0.22)" : "rgba(30,41,59,0.7)",
+          border: `1px solid ${active ? "#facc15" : "rgba(148,163,184,0.28)"}`,
+          color: active ? "#fef08a" : "#94a3b8",
+        }}
+      >
+        {active ? f.solving : f.solveThis}
+      </button>
+    );
+  };
+
+  const rowStyle = (solved: boolean): React.CSSProperties => ({
+    display: "flex", alignItems: "center", gap: 6,
+    padding: "5px 7px", borderRadius: 4,
+    background: solved ? "rgba(250,204,21,0.09)" : "rgba(15,23,42,0.45)",
+    border: `1px solid ${solved ? "rgba(250,204,21,0.38)" : "rgba(148,163,184,0.16)"}`,
+  });
+
+  const fmtWarn = (code: FourParamWarning): string => {
+    const raw = f.warn[code];
+    return raw
+      .replace("{pin}", (plan.containment * 100).toFixed(0))
+      .replace("{maxPod}", fmtPod(plan.optimalRef?.pod ?? plan.pod))
+      .replace("{need}", fmtHr(plan.timeHr))
+      .replace("{onStation}", fmtHr(plan.onStationHr))
+      .replace("{sorties}", String(plan.sortiesPerDrone))
+      .replace("{elapsed}", fmtHr(plan.elapsedHr));
+  };
+
+  const step1Label = plan.usedOptimalArea
+    ? f.step1Optimal
+    : mapMatchesPlanArea
+      ? f.step1KeepMap
+      : f.step1Fixed;
+
+  return (
+    <div data-testid="unified-search-plan" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ fontSize: 12.5, color: "#94a3b8", lineHeight: 1.45 }}>{f.hint}</div>
+
+      {/* 1. 搜索區域面積（滑鼠點選區域 / 輸入數值 / 輸入經緯度 / 自動最佳矩形） */}
+      <div style={{ ...rowStyle(inputs.fourParamSolveFor === "area" || plan.usedOptimalArea), flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ flex: "0 0 88px", fontSize: 13.5, color: "#cbd5e1" }}>{f.area}</span>
+          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5 }}>
+            {inputs.fourParamSolveFor === "area" || plan.usedOptimalArea ? (
+              <span data-testid="plan-out-area" style={{ color: "#fef08a", fontWeight: 700, fontFamily: "ui-monospace, monospace", fontSize: 15 }}>
+                {plan.areaNm2.toFixed(0)} nm²
+                <span style={{ fontSize: 12, color: "#86efac", fontWeight: 500, marginLeft: 5 }}>
+                  {inputs.fourParamSolveFor === "area" ? f.maxFeasibleTag : f.autoOptimalTag}
+                </span>
+              </span>
+            ) : (
+              <>
+                <input type="number" min={1} max={50000} step={10} value={inputs.fourParamAreaNm2}
+                  data-testid="plan-in-area"
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (Number.isFinite(v) && v > 0) patch({ fourParamAutoArea: false, fourParamAreaNm2: v });
+                  }}
+                  style={{ ...numInput, width: 74 }} />
+                <span style={{ fontSize: 13, color: "#94a3b8" }}>nm²</span>
+              </>
+            )}
+          </div>
+          {solvePill("area")}
+        </div>
+
+        {/* 滑鼠點選區域 / 經緯度多邊形 / 自動最佳矩形 / 清除 */}
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="wg-btn" data-testid="plan-pick-area"
+            style={{ ...primaryBtn, padding: "4px 9px", fontSize: 13 }}
+            onClick={() => searchPlannerStore.startPickArea()}>
+            <Crosshair size={13} /> {f.pickArea}
+          </button>
+          <button type="button" className="wg-btn"
+            style={{ ...smallBtn, fontSize: 13, ...(polyOpen ? { borderColor: "#facc15", color: "#fef9c3" } : {}) }}
+            onClick={() => setPolyOpen((v) => !v)}>
+            <Hexagon size={12} /> {t.polyInput}
+          </button>
+          <button type="button" className="wg-btn" data-testid="plan-area-auto"
+            disabled={!hasDist}
+            title={!hasDist ? f.autoAreaNeedLkp : undefined}
+            onClick={() => searchPlannerStore.setFourParamAutoArea(!plan.usedOptimalArea)}
+            style={{
+              ...chip,
+              opacity: hasDist ? 1 : 0.45,
+              cursor: hasDist ? "pointer" : "default",
+              borderColor: plan.usedOptimalArea ? "#4ade80" : "rgba(148,163,184,0.28)",
+              background: plan.usedOptimalArea ? "rgba(74,222,128,0.16)" : "rgba(30,41,59,0.7)",
+              color: plan.usedOptimalArea ? "#bbf7d0" : "#94a3b8",
+            }}>
+            {f.autoArea}
+          </button>
+          {hasArea && (
+            <button type="button" className="wg-btn" style={{ ...smallBtn, fontSize: 12 }}
+              onClick={() => searchPlannerStore.clearArea()}>
+              <Trash2 size={12} /> {t.clear}
+            </button>
+          )}
+        </div>
+
+        {polyOpen && <PolygonEditor t={t} polygon={polygon} corners={a && b ? [a, b] : null} />}
+
+        {sol && (
+          <div style={{ fontSize: 12.5, color: "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>
+            {f.mapAreaLabel}：
+            {polygon
+              ? <>{t.polyArea} {polygon.length} {t.polyVertices}</>
+              : <>{sol.area.longSideNm.toFixed(1)} × {sol.area.shortSideNm.toFixed(1)} nm</>}
+            {" · "}<b style={{ color: "#fef9c3" }}>{sol.area.areaNm2.toFixed(0)} nm²</b>
+          </div>
+        )}
+      </div>
+
+      {/* 2. 派出總架數 */}
+      <div style={rowStyle(inputs.fourParamSolveFor === "drones")}>
+        <span style={{ flex: "0 0 88px", fontSize: 13.5, color: "#cbd5e1" }}>{f.drones}</span>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5 }}>
+          {inputs.fourParamSolveFor === "drones" ? (
+            <span data-testid="plan-out-drones" style={{ color: "#fef08a", fontWeight: 700, fontFamily: "ui-monospace, monospace", fontSize: 15 }}>
+              {plan.droneCount} {f.dronesUnit}
+              {Math.abs(plan.exactDrones - plan.droneCount) > 0.05 && (
+                <span style={{ fontSize: 12, color: "#94a3b8", fontWeight: 400 }}> ({f.exactNote} {plan.exactDrones.toFixed(1)})</span>
+              )}
+            </span>
+          ) : (
+            <>
+              <input type="number" min={1} max={48} step={1} value={inputs.droneCount}
+                data-testid="plan-in-drones"
+                onChange={(e) => { const v = Math.round(Number(e.target.value)); if (Number.isFinite(v) && v >= 1) patch({ droneCount: v }); }}
+                style={{ ...numInput, width: 64 }} />
+              <span style={{ fontSize: 13, color: "#94a3b8" }}>{f.dronesUnit}</span>
+            </>
+          )}
+        </div>
+        {solvePill("drones")}
+      </div>
+
+      {/* 3. 期望機率 */}
+      <div style={rowStyle(inputs.fourParamSolveFor === "pod")}>
+        <span style={{ flex: "0 0 88px", fontSize: 13.5, color: "#cbd5e1" }}>{f.pod}</span>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5 }}>
+          {inputs.fourParamSolveFor === "pod" ? (
+            <span data-testid="plan-out-pod" style={{ color: "#fef08a", fontWeight: 700, fontFamily: "ui-monospace, monospace", fontSize: 15 }}>
+              {fmtPod(plan.pod)}
+            </span>
+          ) : (
+            <>
+              <input type="number" min={5} max={95} step={1} value={Math.round(inputs.targetPod * 100)}
+                data-testid="plan-in-pod"
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) patch({ targetPod: Math.min(0.95, Math.max(0.05, v / 100)) });
+                }}
+                style={{ ...numInput, width: 64 }} />
+              <span style={{ fontSize: 13, color: "#94a3b8" }}>%</span>
+            </>
+          )}
+        </div>
+        {solvePill("pod")}
+      </div>
+
+      {/* 4. 所需時間 */}
+      <div style={rowStyle(inputs.fourParamSolveFor === "time")}>
+        <span style={{ flex: "0 0 88px", fontSize: 13.5, color: "#cbd5e1" }}>{f.time}</span>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 5 }}>
+          {inputs.fourParamSolveFor === "time" ? (
+            <span data-testid="plan-out-time" style={{ color: "#fef08a", fontWeight: 700, fontFamily: "ui-monospace, monospace", fontSize: 15 }}>
+              {fmtHr(plan.timeHr)}
+            </span>
+          ) : (
+            <>
+              <input type="number" min={0.1} max={72} step={0.5} value={inputs.availableHr}
+                data-testid="plan-in-time"
+                onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) patch({ availableHr: v }); }}
+                style={{ ...numInput, width: 64 }} />
+              <span style={{ fontSize: 13, color: "#94a3b8" }}>hr</span>
+            </>
+          )}
+        </div>
+        {solvePill("time")}
+      </div>
+
+      {/* 核心條件快捷選擇（搜索目標 · 搜索圖形） */}
+      <div style={{
+        padding: "6px 7px", borderRadius: 4, display: "flex", flexDirection: "column", gap: 5,
+        background: "rgba(15,23,42,0.45)", border: "1px solid rgba(148,163,184,0.16)",
+      }}>
+        <Row label={t.searchTarget}>
+          <select value={inputs.targetClass} style={select}
+            onChange={(e) => patch({ targetClass: e.target.value as SearchTargetClass })}>
+            <option value="ship_46_91m">{t.targetSmall}</option>
+            <option value="ship_over_91m">{t.targetLarge}</option>
+          </select>
+        </Row>
+        <Row label={t.pattern}>
+          <select value={inputs.patternOverride ?? ""} style={select}
+            onChange={(e) => patch({ patternOverride: e.target.value === "" ? null : e.target.value as SearchPatternId })}>
+            <option value="">
+              {t.autoPattern}{pattern ? (lang === "en" ? ` (${SEARCH_PATTERNS[pattern].en.name})` : `（${SEARCH_PATTERNS[pattern].zh.name}）`) : ""}
+            </option>
+            {Object.values(SEARCH_PATTERNS).map((p) => (
+              <option key={p.id} value={p.id}>{patternLabel(p.id, lang)}</option>
+            ))}
+          </select>
+        </Row>
+      </div>
+
+      {/* 可摺疊：目標與感測細部條件 */}
+      <div style={{
+        borderRadius: 4, overflow: "hidden",
+        border: "1px solid rgba(148,163,184,0.22)", background: "rgba(15,23,42,0.45)",
+      }}>
+        <button
+          type="button"
+          className="wg-btn"
+          data-testid="plan-toggle-sensor"
+          onClick={() => setSensorOpen((v) => !v)}
+          style={{
+            width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6,
+            padding: "6px 8px", background: "rgba(30,41,59,0.55)", border: "none",
+            color: "#e2e8f0", cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 600,
+          }}
+        >
+          <span>{f.sensorSub}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94a3b8", fontWeight: 400, fontFamily: "ui-monospace, monospace" }}>
+            {inputs.altitudeFt}ft · {inputs.visibilityKm}km · W {W.correctedNm.toFixed(1)}nm
+            {sensorOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </span>
+        </button>
+        {sensorOpen && (
+          <div style={{ padding: "8px 8px 6px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <Row label={t.sweepSource}>
+              <div style={{ display: "flex", gap: 6, flex: 1 }}>
+                <Toggle active={!useExperience} label={t.sweepSourceTable}
+                  onClick={() => patch({ sweepSource: "table" })} />
+                <Toggle active={useExperience} label={t.sweepSourceExperience}
+                  onClick={() => patch({ sweepSource: "experience" })} />
+              </div>
+            </Row>
+            {useExperience ? (
+              <div style={{
+                padding: "7px 9px", borderRadius: 4, display: "flex", flexDirection: "column", gap: 4,
+                background: "rgba(74,222,128,0.06)", border: "1px solid rgba(74,222,128,0.3)",
+              }}>
+                <Row label={t.expPlatform}>
+                  <input value={inputs.experiencePlatform} placeholder={t.expPlatformPlaceholder}
+                    onChange={(e) => patch({ experiencePlatform: e.target.value })}
+                    style={{ ...numInput, flex: 1, width: "auto", fontFamily: "inherit" }} />
+                </Row>
+                <NumField label={t.altitude} value={inputs.altitudeFt} min={100} max={20000} step={100} unit="ft"
+                  onChange={(v) => patch({ altitudeFt: v })} />
+                <NumField label={t.expRange} value={inputs.experienceRangeNm} min={0.5} max={40} step={0.5} unit="nm"
+                  onChange={(v) => patch({ experienceRangeNm: v })} />
+                <NumField label={t.expRefVisibility} value={inputs.experienceRefVisibilityKm} min={2} max={40} step={1} unit="km"
+                  onChange={(v) => patch({ experienceRefVisibilityKm: v })} />
+                <div style={{ fontSize: 13, color: "#94a3b8", lineHeight: 1.5 }}>{t.expNote}</div>
+              </div>
+            ) : (
+              <>
+                <NumField label={t.altitude} value={inputs.altitudeFt} min={100} max={20000} step={100} unit="ft"
+                  onChange={(v) => patch({ altitudeFt: v })} />
+                {altitudeLookupKind(inputs.altitudeFt) !== "tabulated" && (
+                  <div style={{
+                    fontSize: 13, lineHeight: 1.5, paddingLeft: 2,
+                    color: altitudeLookupKind(inputs.altitudeFt) === "interpolated" ? "#94a3b8" : "#fed7aa",
+                  }}>
+                    {t.altLookup[altitudeLookupKind(inputs.altitudeFt) as "interpolated" | "extrapolated_low" | "extrapolated_high"]}
+                  </div>
+                )}
+              </>
+            )}
+            <div style={{
+              padding: "7px 9px", borderRadius: 4, marginTop: 2,
+              background: "rgba(30,41,59,0.5)", fontSize: 13, lineHeight: 1.6, color: "#94a3b8",
+            }}>
+              <div style={{ color: "#cbd5e1", fontWeight: 600, marginBottom: 2 }}>{t.rangeLimits}</div>
+              <div>{t.horizonRange}: <b style={{ color: "#e2e8f0" }}>{limits.horizonNm.toFixed(1)} nm</b></div>
+              <div>{t.resolutionRange}: <b style={{ color: "#e2e8f0" }}>
+                {limits.gsdLateralNm > 999 ? ">999" : limits.gsdLateralNm.toFixed(1)} nm</b></div>
+              <div style={{ color: "#cbd5e1" }}>
+                {t.maxLateral}: <b>{limits.maxLateralNm.toFixed(1)} nm</b>
+                {" "}({limits.limitedBy === "horizon" ? t.limitedByHorizon : t.limitedByResolution})
+                {" · "}{t.gsdAtMax} {limits.gsdAtMaxM.toFixed(2)} m/px
+              </div>
+              {sweepExceedsPhysics && (
+                <div style={{ color: "#fed7aa", marginTop: 3 }}>{useExperience ? t.expExceedsPhysics : t.sweepCapped}</div>
+              )}
+              <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>{t.rangeNote}</div>
+            </div>
+            <NumField label={t.eoirHfov} value={inputs.eoir.hfovDeg} min={0.5} max={30} step={0.5} unit="°"
+              onChange={(v) => patch({ eoir: { ...inputs.eoir, hfovDeg: v } })} />
+            <NumField label={t.eoirPixelsOnTarget} value={inputs.eoir.pixelsOnTarget} min={1} max={12} step={1} unit="px"
+              onChange={(v) => patch({ eoir: { ...inputs.eoir, pixelsOnTarget: v } })} />
+            <NumField label={t.visibility} value={inputs.visibilityKm} min={0.5} max={40} step={0.5} unit="km"
+              onChange={(v) => patch({ visibilityKm: v })} />
+            <NumField label={t.wind} value={inputs.windKn} min={0} max={50} step={1} unit="kn"
+              onChange={(v) => patch({ windKn: v })} />
+            <NumField label={t.seaState} value={inputs.seaStateM} min={0} max={6} step={0.1} unit="m"
+              onChange={(v) => patch({ seaStateM: v })} />
+            <div style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
+              <div style={{ flex: 1 }}>
+                <NumField label={t.weatherFactor} value={inputs.corrections.weather} min={0.1} max={1.5} step={0.05} unit=""
+                  onChange={(v) => patch({ corrections: { ...inputs.corrections, weather: v } })} />
+              </div>
+              <button className="wg-btn" style={{ ...smallBtn, marginBottom: 6 }}
+                onClick={() => patch({ corrections: { ...inputs.corrections, weather: +suggestWeatherFactor(inputs.windKn, inputs.seaStateM).toFixed(2) } })}>
+                <Wand2 size={12} /> {t.suggest}
+              </button>
+            </div>
+            <NumField label={t.speedFactor} value={inputs.corrections.speed} min={0.1} max={2} step={0.05} unit=""
+              onChange={(v) => patch({ corrections: { ...inputs.corrections, speed: v } })} />
+            <label style={checkRow}>
+              <input type="checkbox" checked={inputs.corrections.fatigued}
+                onChange={(e) => patch({ corrections: { ...inputs.corrections, fatigued: e.target.checked } })} />
+              {t.fatigued}
+            </label>
+            {useExperience ? (
+              <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>{t.expNoDiscount}</div>
+            ) : (
+              <label style={checkRow}>
+                <input type="checkbox" checked={inputs.sensorTested}
+                  onChange={(e) => patch({ sensorTested: e.target.checked })} />
+                {t.sensorTested}
+              </label>
+            )}
+            {!useExperience && !inputs.sensorTested && (
+              <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5, paddingLeft: 22 }}>
+                {t.sensorTestedNote}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 可摺疊：航跡間距、覆蓋與圖形細部選項 */}
+      <div style={{
+        borderRadius: 4, overflow: "hidden",
+        border: "1px solid rgba(148,163,184,0.22)", background: "rgba(15,23,42,0.45)",
+      }}>
+        <button
+          type="button"
+          className="wg-btn"
+          data-testid="plan-toggle-spacing"
+          onClick={() => setSpacingOpen((v) => !v)}
+          style={{
+            width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6,
+            padding: "6px 8px", background: "rgba(30,41,59,0.55)", border: "none",
+            color: "#e2e8f0", cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 600,
+          }}
+        >
+          <span>{f.spacingSub}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94a3b8", fontWeight: 400, fontFamily: "ui-monospace, monospace" }}>
+            S {(sol?.trackSpacingNm ?? plan.trackSpacingNm).toFixed(2)}nm · {inputs.podModel === "iamsar_chart" ? "IAMSAR" : (lang === "en" ? "Random" : "隨機律")}
+            {spacingOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </span>
+        </button>
+        {spacingOpen && (
+          <div style={{ padding: "8px 8px 6px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <Row label={t.coverageChoice}>
+              <div style={{ display: "flex", gap: 4, flex: 1, flexWrap: "wrap" }}>
+                {([[null, t.coverageAuto], [0.75, t.coverageSparse], [1.0, t.coverageIdeal], [1.3, t.coverageDense]] as [number | null, string][])
+                  .map(([v, label]) => {
+                    const active = inputs.coverageOverride === v;
+                    return (
+                      <button key={label} className="wg-btn"
+                        onClick={() => patch({ coverageOverride: v, trackSpacingOverrideNm: null })}
+                        style={{
+                          flex: 1, minWidth: 62, padding: "5px 6px", borderRadius: 4, fontSize: 14,
+                          cursor: "pointer", fontFamily: "inherit", fontWeight: active ? 700 : 400,
+                          border: `1px solid ${active ? "#facc15" : "rgba(148,163,184,0.25)"}`,
+                          background: active ? "rgba(250,204,21,0.2)" : "rgba(30,41,59,0.4)",
+                          color: active ? "#fef9c3" : "#cbd5e1",
+                        }}>{label}</button>
+                    );
+                  })}
+              </div>
+            </Row>
+            <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>{t.coverageNote}</div>
+            <Row label={t.trackSpacing}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flex: 1 }}>
+                <input type="number" step={0.1} min={0.1}
+                  value={inputs.trackSpacingOverrideNm ?? (sol?.trackSpacingNm.toFixed(2) ?? "")}
+                  placeholder={t.auto} style={{ ...numInput, flex: 1 }}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    patch({ trackSpacingOverrideNm: v === "" ? null : Number(v) });
+                  }} />
+                <span style={{ fontSize: 14, color: "#94a3b8" }}>nm</span>
+                {inputs.trackSpacingOverrideNm !== null && (
+                  <button className="wg-btn" style={smallBtn}
+                    onClick={() => patch({ trackSpacingOverrideNm: null })}>{t.auto}</button>
+                )}
+              </div>
+            </Row>
+            <Row label={t.podModel}>
+              <select value={inputs.podModel} style={select}
+                onChange={(e) => patch({ podModel: e.target.value as "iamsar_chart" | "random_search" })}>
+                <option value="iamsar_chart">{t.podModelChart}</option>
+                <option value="random_search">{t.podModelRandom}</option>
+              </select>
+            </Row>
+            <NumField label={t.navError} value={inputs.navErrorSigmaNm} min={0} max={5} step={0.05} unit="nm"
+              onChange={(v) => patch({ navErrorSigmaNm: v })} />
+            <NumField label={t.sweepSpread} value={Math.round(inputs.sweepWidthSpread * 100)} min={0} max={80} step={5} unit="%"
+              onChange={(v) => patch({ sweepWidthSpread: v / 100 })} />
+            <NumField label={t.datumUncertainty} value={inputs.datumUncertaintyNm} min={0} max={40} step={0.5} unit="nm"
+              onChange={(v) => patch({ datumUncertaintyNm: v })} />
+            <label style={checkRow}>
+              <input type="checkbox" checked={inputs.targetBiasedToOneEnd}
+                onChange={(e) => patch({ targetBiasedToOneEnd: e.target.checked })} />
+              {t.biasedToOneEnd}
+            </label>
+            <label style={checkRow}>
+              <input type="checkbox" checked={inputs.hasKnownTrackLine}
+                onChange={(e) => patch({ hasKnownTrackLine: e.target.checked })} />
+              {t.knownTrackLine}
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* 即時幾何與覆蓋摘要 */}
+      {!zeroEffort && (
+        <div style={{
+          fontSize: 12.5, color: "#cbd5e1", lineHeight: 1.5, padding: "5px 7px",
+          borderRadius: 4, background: "rgba(30,41,59,0.5)", fontFamily: "ui-monospace, monospace",
+        }}>
+          {f.rect} {plan.length1Nm.toFixed(1)}×{plan.length2Nm.toFixed(1)} nm
+          {" · "}{f.spacing} {plan.trackSpacingNm.toFixed(2)} nm
+          {" · "}{f.coverage} {plan.coverage.toFixed(2)}
+          <div style={{ marginTop: 2, color: "#e2e8f0" }}>
+            {hasDist
+              ? <>{f.containment} {(plan.containment * 100).toFixed(0)}% × {f.condPod} {fmtPod(plan.conditionalPod)} = <b style={{ color: "#fef08a" }}>{f.overallPos} {fmtPod(plan.pod)}</b></>
+              : <>{f.condPod} <b style={{ color: "#fef08a" }}>{fmtPod(plan.conditionalPod)}</b> ({inputs.podModel === "iamsar_chart" ? "IAMSAR" : (lang === "en" ? "Random" : "隨機律")})</>}
+          </div>
+          {plan.optimalRef && !plan.usedOptimalArea && (
+            <div style={{ color: "#86efac", marginTop: 2 }}>
+              {f.optimalRef}: {plan.optimalRef.areaNm2.toFixed(0)} nm² → P_D {fmtPod(plan.optimalRef.pod)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {plan.warnings.map((w, i) => (
+        <div key={i} style={{ ...warnBox, marginTop: 0, fontSize: 13 }}>⚠ {fmtWarn(w)}</div>
+      ))}
+
+      {!hasAnchor && (
+        <div style={{ fontSize: 12.5, color: "#94a3b8", lineHeight: 1.45 }}>{f.needAnchor}</div>
+      )}
+
+      {/* 2 步驟操作：步驟 1 套用搜索區 → 步驟 2 產生搜索航線 */}
+      <MobStep
+        idPrefix="plan"
+        n={1}
+        done={step1Done}
+        disabled={zeroEffort || !hasAnchor}
+        hint={!hasAnchor ? f.needAnchor : undefined}
+        label={`${step1Label}（${plan.areaNm2.toFixed(0)} nm² · ${plan.droneCount} ${f.dronesUnit}）`}
+        onClick={() => searchPlannerStore.applyFourParamPlan()}
+      />
+
+      {sol && !info?.autoRoutable ? (
+        <div style={warnBox}>{t.contourNotRoutable}</div>
+      ) : (
+        <MobStep
+          idPrefix="plan"
+          n={2}
+          done={hasTracks && step1Done}
+          disabled={!hasArea || !sol || zeroEffort}
+          hint={!hasArea ? f.needStep1 : undefined}
+          label={`${f.step2}（${sol?.droneCount ?? plan.droneCount} ${f.dronesUnit}）`}
+          onClick={() => searchPlannerStore.generateTracks()}
+        />
+      )}
+
+      {/* 產生航線後的摘要與兵推單位指派（合併原區塊 ⑦） */}
+      {sol && tracks.length > 0 && (
+        <>
+          <div style={readout}>
+            {t.actualTrack} <b style={{ color: "#fef9c3" }}>{actualTrackNm.toFixed(0)} nm</b>
+            {"  ·  "}{t.perAircraft} {fmtHr(actualHr)}
+            <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 2 }}>
+              {t.vsEstimate} {estTrackNm.toFixed(0)} nm: +{((actualTrackNm / estTrackNm - 1) * 100).toFixed(0)}%
+            </div>
+          </div>
+          {units.length > 0 && (
+            <>
+              <div style={{ fontSize: 14, color: "#94a3b8", marginTop: 4 }}>{t.assignTo}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                {units.map((u) => {
+                  const i = assigned.indexOf(u.id);
+                  return (
+                    <label key={u.id} style={{
+                      ...checkRow,
+                      border: `1px solid ${i >= 0 ? TRACK_COLORS[i % TRACK_COLORS.length] : "rgba(148,163,184,0.2)"}`,
+                      borderRadius: 4, padding: "5px 8px",
+                    }}>
+                      <input type="checkbox" checked={i >= 0}
+                        onChange={() => searchPlannerStore.toggleAssignedUnit(u.id)} />
+                      <span style={{ flex: 1 }}>{u.callsign} · {u.displayName}</span>
+                      {i >= 0 && (
+                        <span style={{ fontSize: 13, color: TRACK_COLORS[i % TRACK_COLORS.length], fontWeight: 700 }}>
+                          {t.trackLabel} #{(i % tracks.length) + 1}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+              <button className="wg-btn"
+                style={{ ...primaryBtn, marginTop: 4, opacity: assigned.length === 0 ? 0.45 : 1 }}
+                disabled={assigned.length === 0}
+                onClick={() => {
+                  const n = searchPlannerStore.applyTracksToUnits();
+                  if (n > 0 && !standalone) searchPlannerStore.setOpen(false);
+                }}>
+                <Send size={13} /> {t.applyToUnits} {assigned.length}
+              </button>
+              {assigned.length > tracks.length && (
+                <div style={warnBox}>{t.moreAssignedThanTracks}</div>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -2148,53 +2496,6 @@ function MobStep({ n, label, done, disabled = false, hint, onClick, idPrefix = "
       </span>
       <span style={{ flex: 1 }}>{label}</span>
     </button>
-  );
-}
-
-/**
- * 步驟 4：依搜索航線自動產生無人機單位並試飛。
- *   - 兵推中：直接在目前戰場派機、時鐘開始走（Ctrl+Z 撤回）
- *   - 獨立規劃器：交接資料存 localStorage，開新分頁進兵推（空白戰場）再派機
- */
-export function launchFromPlanner(standalone: boolean, embedded: boolean): { ok: boolean; message: string; messageEn: string } {
-  if (standalone) {
-    const h = buildSearchHandoff();
-    if (!h) return { ok: false, message: "尚無搜索航線：請先設定搜索區並產生航線", messageEn: "No search tracks yet" };
-    try { localStorage.setItem(SEARCH_HANDOFF_KEY, JSON.stringify(h)); } catch {
-      return { ok: false, message: "瀏覽器不允許暫存資料，無法交接到兵推", messageEn: "Browser storage unavailable" };
-    }
-    const url = new URL(window.location.href);
-    url.search = `?${SEARCH_HANDOFF_PARAM}=1`;
-    url.hash = "";
-    window.open(url.toString(), "_blank");
-    return { ok: true, message: `已在新分頁開啟兵推，派出 ${h.tracks.length} 架無人機試飛`, messageEn: `Opened the wargame in a new tab with ${h.tracks.length} drones` };
-  }
-  const r = launchSearchDrones();
-  if (r.ok) {
-    noticeStore.set(r.message, r.messageEn);
-    if (!embedded) searchPlannerStore.setOpen(false);   // 收起面板看無人機飛
-  }
-  return r;
-}
-
-function LaunchStep({ n, label, disabled, hint, standalone, embedded, lang, idPrefix = "mob" }: {
-  n: number; label: string; disabled: boolean; hint?: string; standalone: boolean; embedded: boolean; lang: "zh" | "en"; idPrefix?: string;
-}) {
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const done = searchPlannerStore.getAssignedUnitIds().length > 0;
-  return (
-    <>
-      <MobStep idPrefix={idPrefix} n={n} done={done} label={label} disabled={disabled} hint={hint}
-        onClick={() => {
-          const r = launchFromPlanner(standalone, embedded);
-          setMsg({ ok: r.ok, text: lang === "en" ? r.messageEn : r.message });
-        }} />
-      {msg && (
-        <div data-testid={`${idPrefix}-launch-msg`} style={{ fontSize: 13, lineHeight: 1.5, color: msg.ok ? "#86efac" : "#fca5a5" }}>
-          {msg.text}
-        </div>
-      )}
-    </>
   );
 }
 
@@ -2249,12 +2550,8 @@ function TargetTypeSection({ lang }: { lang: "zh" | "en" }) {
 const VESSEL_TEXT = {
   zh: {
     title: "⓪ 船舶 / 船團 · 航向航速推算",
-    intro: "點地圖標最後已知位置（LKP），輸入估計航向 / 航速，推算目標機率分布，再一路排到派機。",
+    intro: "點地圖標最後已知位置（LKP），輸入估計航向 / 航速，再用四參數互解與 2 步驟產生搜索航線。",
     pick: "點地圖標最後已知位置", picking: "點地圖上的最後已知位置…", cancel: "取消",
-    next: "下一步",
-    step1: "以 95% 機率分布設搜索區", step2: "套用最佳搜索矩形（依可用架數）", step3: "產生搜索航線",
-    step4: "派出無人機試飛（自動產生無人機單位）",
-    needArea: "先完成上一步",
     pickArea: "點地圖畫最後已知區域", typeArea: "輸入經緯度（區域）",
     areaDrawing: "畫船舶最後已知區域",
     areaInfo: "最後已知區域：{n} 點 · {a} nm² — 目標起點在區域內均勻分布（再加下方位置誤差 σ）",
@@ -2264,12 +2561,8 @@ const VESSEL_TEXT = {
   },
   en: {
     title: "⓪ Vessel / fleet · course & speed",
-    intro: "Mark the last known position (LKP) and enter the estimated course / speed to project the target distribution, then carry it through to tasking assets.",
+    intro: "Mark the last known position (LKP) and enter the estimated course / speed, then solve in 2 steps to generate tracks.",
     pick: "Mark LKP on map", picking: "Click the last known position on the map…", cancel: "Cancel",
-    next: "Next steps",
-    step1: "Set area to 95% of the distribution", step2: "Apply optimal rectangle (for available assets)", step3: "Generate search tracks",
-    step4: "Launch drones & fly (auto-create drone units)",
-    needArea: "Finish the previous step first",
     pickArea: "Draw LKP area on map", typeArea: "Enter lat/lon (area)",
     areaDrawing: "Drawing the vessel's last known area",
     areaInfo: "Last known area: {n} points · {a} nm² — start positions are uniform inside it (plus the position σ below)",
@@ -2279,15 +2572,11 @@ const VESSEL_TEXT = {
   },
 } as const;
 
-function VesselSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string; standalone: boolean; embedded: boolean }) {
+function VesselSection({ t, lang, fmtHr }: { t: SearchStrings; lang: "zh" | "en"; fmtHr: (h: number) => string }) {
   const x = VESSEL_TEXT[lang];
   const inputs = searchPlannerStore.getInputs();
   const picking = searchPlannerStore.getLkpPickTarget()?.kind === "vessel";
   const active = inputs.bayesEnabled && inputs.priorFromLkp && !!inputs.mcLkp;
-  const { a, b } = searchPlannerStore.getCorners();
-  const hasArea = !!(a && b);
-  const sol = active ? solve() : null;
-  const hasTracks = searchPlannerStore.getTracks().length > 0;
   const lkpArea = inputs.mcLkpArea && inputs.mcLkpArea.length >= 3 ? inputs.mcLkpArea : null;
   const [areaOpen, setAreaOpen] = useState(false);
 
@@ -2336,20 +2625,7 @@ function VesselSection({ t, lang, fmtHr, standalone, embedded }: { t: SearchStri
         </div>
       )}
 
-      {active && (
-        <>
-          <LkpEditor t={t} fmtHr={fmtHr} shared />
-          <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 4 }}>{x.next}</div>
-          <MobStep idPrefix="vessel" n={1} done={hasArea} label={x.step1}
-            onClick={() => searchPlannerStore.setAreaFromPrior(0.95)} />
-          <MobStep idPrefix="vessel" n={2} done={false} label={x.step2} disabled={!sol?.rectangle} hint={!hasArea ? x.needArea : undefined}
-            onClick={() => searchPlannerStore.applyOptimalRectangle()} />
-          <MobStep idPrefix="vessel" n={3} done={hasTracks} label={x.step3} disabled={!sol} hint={!hasArea ? x.needArea : undefined}
-            onClick={() => searchPlannerStore.generateTracks()} />
-          <LaunchStep idPrefix="vessel" n={4} label={x.step4} disabled={!sol} hint={!hasArea ? x.needArea : undefined}
-            standalone={standalone} embedded={embedded} lang={lang} />
-        </>
-      )}
+      {active && <LkpEditor t={t} fmtHr={fmtHr} shared />}
     </Section>
   );
 }

@@ -32,11 +32,11 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { langStore } from "../wargame/i18n/lang";
 import { formatBearing, formatDistance, rulerStore } from "./rulerTool";
 import { formatDms } from "./parseDmsCoords";
-import { destination, parseGeoJson, minPtsOf, IMPORT_KINDS, type ImportedShape } from "../wargame/io/drawImport";
+import { destination, parseGeoJson, minPtsOf, IMPORT_KINDS, DRAW_FILL_STYLES, type DrawFillStyle, type ImportedShape } from "../wargame/io/drawImport";
 import { DRAW_SYMBOLS, drawSymbolLabel, parseDrawSymbol, type DrawSymbolId } from "../wargame/io/drawSymbols";
 
-export { destination, DRAW_SYMBOLS, drawSymbolLabel };
-export type { DrawSymbolId };
+export { destination, DRAW_SYMBOLS, drawSymbolLabel, DRAW_FILL_STYLES };
+export type { DrawSymbolId, DrawFillStyle };
 
 export type DrawKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point" | "symbol" | "text";
 const KINDS: readonly DrawKind[] = IMPORT_KINDS;
@@ -68,10 +68,18 @@ export interface DrawShape {
   size?: number;
   /** 戰術符號圖示 id（kind === "symbol" 時使用） */
   symbol?: DrawSymbolId;
+  /** 面狀圖形填滿樣式：實心 / 空心 / 斜線 / 網格 / 點狀 */
+  fillStyle?: DrawFillStyle;
+  /** 填滿不透明度（0..1） */
+  fillOpacity?: number;
+  /** 線條 / 外框 / 標記不透明度（0.1..1） */
+  opacity?: number;
+  /** 線條 / 外框粗細（px，1..8） */
+  strokeWidth?: number;
 }
 
 /** 可由屬性編輯器改的欄位 */
-export type ShapePatch = Partial<Pick<DrawShape, "name" | "cat" | "note" | "text" | "color" | "dash" | "size" | "innerKm" | "symbol">>;
+export type ShapePatch = Partial<Pick<DrawShape, "name" | "cat" | "note" | "text" | "color" | "dash" | "size" | "innerKm" | "symbol" | "fillStyle" | "fillOpacity" | "opacity" | "strokeWidth">>;
 export const TEXT_SIZES = [11, 14, 18, 24, 32] as const;
 
 export interface DrawLayer {
@@ -83,7 +91,16 @@ export interface DrawLayer {
   kind?: "hide";
 }
 
-export const DRAW_COLORS = ["#facc15", "#f87171", "#60a5fa", "#4ade80", "#e879f9", "#f8fafc"] as const;
+export const DRAW_COLORS = [
+  "#ef4444", "#f87171", "#fb923c", "#facc15",
+  "#a3e635", "#4ade80", "#2dd4bf", "#38bdf8",
+  "#3b82f6", "#a78bfa", "#f472b6", "#f8fafc",
+] as const;
+
+export const DEFAULT_DRAW_FILL_OPACITY = 0.2;
+export const DEFAULT_DRAW_PATTERN_OPACITY = 0.65;
+export const DEFAULT_DRAW_OPACITY = 0.95;
+export const DEFAULT_DRAW_STROKE_WIDTH = 2.4;
 
 type Listener = () => void;
 
@@ -92,8 +109,12 @@ const defaultLayer = (): DrawLayer => ({ id: newId("L"), name: "", visible: true
 
 let open = false;
 let tool: DrawKind | null = null;
-let color: string = DRAW_COLORS[0];
+let color: string = "#facc15";
 let dashMode = false;
+let fillStyle: DrawFillStyle = "solid";
+let fillOpacity = DEFAULT_DRAW_FILL_OPACITY;
+let strokeOpacity = DEFAULT_DRAW_OPACITY;
+let strokeWidth = DEFAULT_DRAW_STROKE_WIDTH;
 let layers: DrawLayer[] = [defaultLayer()];
 let activeLayer = layers[0]!.id;
 let shapes: DrawShape[] = [];
@@ -191,8 +212,14 @@ function ensureActiveVisible(): void {
 function commit(kind: DrawKind, pts: LngLat[], extra: Partial<DrawShape> = {}): string {
   ensureActiveVisible();
   const autoName = !("name" in extra) && kind !== "text" && tagDraft.trim() ? { name: tagDraft.trim() } : {};
+  const styleDefaults: Partial<DrawShape> = {
+    ...(fillStyle !== "solid" ? { fillStyle } : {}),
+    fillOpacity,
+    opacity: strokeOpacity,
+    strokeWidth,
+  };
   const id = newId("d");
-  shapes = [...shapes, { id, kind, pts, color, layer: activeLayer, ...(dashMode ? { dash: true } : {}), ...autoName, ...extra }];
+  shapes = [...shapes, { id, kind, pts, color, layer: activeLayer, ...(dashMode ? { dash: true } : {}), ...styleDefaults, ...autoName, ...extra }];
   draft = [];
   cursor = null;
   save();
@@ -207,6 +234,10 @@ export const drawStore = {
   getColor: () => color,
   /** 新畫的圖形用虛線外框 */
   getDash: () => dashMode,
+  getFillStyle: (): DrawFillStyle => fillStyle,
+  getFillOpacity: (): number => fillOpacity,
+  getOpacity: (): number => strokeOpacity,
+  getStrokeWidth: (): number => strokeWidth,
   /** 全部圖形（含隱藏圖層） */
   getShapes: () => shapes,
   getDraft: () => draft,
@@ -238,7 +269,7 @@ export const drawStore = {
     notify();
   },
 
-  /** 改圖形屬性（名稱 / 類別 / 備註 / 圖內文字 / 顏色 / 線型 / 字級 / 內半徑）；空字串 = 清除該欄 */
+  /** 改圖形屬性（名稱 / 類別 / 備註 / 圖內文字 / 顏色 / 線型 / 填滿樣式 / 透明度 / 線寬 / 字級 / 內半徑）；空字串 = 清除該欄 */
   updateShape(id: string, patch: ShapePatch): void {
     let hit = false;
     shapes = shapes.map((s) => {
@@ -248,8 +279,20 @@ export const drawStore = {
       const rec = next as unknown as Record<string, unknown>;
       for (const [k, v] of Object.entries(patch)) {
         const empty = v === undefined || v === "" || v === false || (k === "innerKm" && !(Number(v) > 0));
-        if (empty) delete rec[k];
-        else rec[k] = typeof v === "string" && k !== "color" ? v.trim() || undefined : v;
+        if (empty) {
+          delete rec[k];
+        } else if (k === "fillOpacity") {
+          const n = Number(v);
+          if (Number.isFinite(n)) rec[k] = Math.round(Math.min(1, Math.max(0, n)) * 100) / 100;
+        } else if (k === "opacity") {
+          const n = Number(v);
+          if (Number.isFinite(n)) rec[k] = Math.round(Math.min(1, Math.max(0.1, n)) * 100) / 100;
+        } else if (k === "strokeWidth") {
+          const n = Number(v);
+          if (Number.isFinite(n)) rec[k] = Math.round(Math.min(8, Math.max(1, n)) * 2) / 2;
+        } else {
+          rec[k] = typeof v === "string" && k !== "color" && k !== "fillStyle" ? v.trim() || undefined : v;
+        }
         if (rec[k] === undefined) delete rec[k];
       }
       return next;
@@ -301,6 +344,41 @@ export const drawStore = {
   setDash(on: boolean): void {
     if (dashMode === on) return;
     dashMode = on;
+    notify();
+  },
+
+  setFillStyle(next: DrawFillStyle): void {
+    if (fillStyle === next) return;
+    const prevPattern = fillStyle === "hatch" || fillStyle === "cross" || fillStyle === "dots";
+    const nextPattern = next === "hatch" || next === "cross" || next === "dots";
+    fillStyle = next;
+    // 切換到斜線／網格／點狀花紋時若透明度仍是實心預設值，自動提高到清晰可見的 65%；切回實心則還原 20%
+    if (nextPattern && !prevPattern && fillOpacity <= 0.25) fillOpacity = DEFAULT_DRAW_PATTERN_OPACITY;
+    else if (next === "solid" && prevPattern && Math.abs(fillOpacity - DEFAULT_DRAW_PATTERN_OPACITY) < 0.01) fillOpacity = DEFAULT_DRAW_FILL_OPACITY;
+    notify();
+  },
+
+  setFillOpacity(v: number): void {
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+    if (fillOpacity === clamped) return;
+    fillOpacity = clamped;
+    notify();
+  },
+
+  setOpacity(v: number): void {
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.round(Math.min(1, Math.max(0.1, v)) * 100) / 100;
+    if (strokeOpacity === clamped) return;
+    strokeOpacity = clamped;
+    notify();
+  },
+
+  setStrokeWidth(v: number): void {
+    if (!Number.isFinite(v)) return;
+    const clamped = Math.round(Math.min(8, Math.max(1, v)) * 2) / 2;
+    if (strokeWidth === clamped) return;
+    strokeWidth = clamped;
     notify();
   },
 
@@ -531,9 +609,16 @@ export const drawStore = {
           ...(s.note ? { description: s.note } : {}),
           layer: layer ? layerName(layer) : "",
           stroke: s.color, fill: s.color,
+          ...(s.fillOpacity !== undefined ? { "fill-opacity": s.fillOpacity } : {}),
+          ...(s.opacity !== undefined ? { "stroke-opacity": s.opacity } : {}),
+          ...(s.strokeWidth !== undefined ? { "stroke-width": s.strokeWidth } : {}),
           ...(s.symbol ? { symbol: s.symbol } : {}),
-          // 原始參數：再匯入時還原成可量測的圓 / 扇形 / 弧線 / 矩形 / 符號與名稱、虛線、內半徑
-          wg: { kind: s.kind, pts: s.pts, name: s.name, cat: s.cat, note: s.note, dash: s.dash, innerKm: s.innerKm, text: s.text, size: s.size, symbol: s.symbol },
+          // 原始參數：再匯入時還原成可量測的圓 / 扇形 / 弧線 / 矩形 / 符號與名稱、虛線、內半徑、填滿樣式與透明度
+          wg: {
+            kind: s.kind, pts: s.pts, name: s.name, cat: s.cat, note: s.note,
+            dash: s.dash, innerKm: s.innerKm, text: s.text, size: s.size, symbol: s.symbol,
+            fillStyle: s.fillStyle, fillOpacity: s.fillOpacity, opacity: s.opacity, strokeWidth: s.strokeWidth,
+          },
         },
         geometry: shapeGeometry(s),
       })),
@@ -560,6 +645,10 @@ export const drawStore = {
         ...(it.dash || opts.hide ? { dash: true } : {}), ...(it.innerKm && it.innerKm > 0 ? { innerKm: it.innerKm } : {}),
         ...(it.text ? { text: it.text } : {}), ...(it.size && it.size > 0 ? { size: it.size } : {}),
         ...(it.symbol ? { symbol: parseDrawSymbol(it.symbol) ?? "star" } : it.kind === "symbol" ? { symbol: "star" as DrawSymbolId } : {}),
+        ...(it.fillStyle ? { fillStyle: it.fillStyle } : {}),
+        ...(it.fillOpacity !== undefined ? { fillOpacity: it.fillOpacity } : {}),
+        ...(it.opacity !== undefined ? { opacity: it.opacity } : {}),
+        ...(it.strokeWidth !== undefined ? { strokeWidth: it.strokeWidth } : {}),
       };
       if (validShape(cand)) added.push(cand);
     }
@@ -703,9 +792,39 @@ function shapeGeometry({ kind, pts, innerKm }: ShapeGeom): GeoJSON.Geometry {
 }
 
 /** 一個圖形 → 地圖 features（ls = 虛線外框；named = 標籤顯示名稱、置於圖形上緣） */
-function shapeFeatures(sh: ShapeGeom & Partial<Pick<DrawShape, "id" | "name" | "cat" | "dash" | "text" | "size">>, col: string, isDraft: boolean, sel = false): GeoJSON.Feature[] {
+function shapeFeatures(
+  sh: ShapeGeom & Partial<Pick<DrawShape, "id" | "name" | "cat" | "dash" | "text" | "size" | "fillStyle" | "fillOpacity" | "opacity" | "strokeWidth">>,
+  col: string,
+  isDraft: boolean,
+  sel = false,
+): GeoJSON.Feature[] {
   const { kind, pts } = sh;
-  const props = { color: col, draft: isDraft ? 1 : 0, ...(sh.dash ? { ls: 1 } : {}), ...(sh.id ? { sid: sh.id } : {}), ...(sel ? { sel: 1 } : {}) };
+  const fs: DrawFillStyle = sh.fillStyle ?? "solid";
+  const isPat = fs === "hatch" || fs === "cross" || fs === "dots";
+  const fo = fs === "outline"
+    ? 0
+    : sh.fillOpacity !== undefined
+      ? sh.fillOpacity
+      : isPat
+        ? DEFAULT_DRAW_PATTERN_OPACITY
+        : sh.dash
+          ? 0.06
+          : isDraft
+            ? 0.1
+            : 0.18;
+  const op = sh.opacity !== undefined ? sh.opacity : (isDraft ? 0.78 : DEFAULT_DRAW_OPACITY);
+  const sw = sh.strokeWidth !== undefined ? sh.strokeWidth : (sh.dash ? 2.2 : DEFAULT_DRAW_STROKE_WIDTH);
+  const props: Record<string, unknown> = {
+    color: col,
+    draft: isDraft ? 1 : 0,
+    fo,
+    op,
+    sw,
+    ...(isPat ? { pat: fillPatternImageId(fs, col) } : {}),
+    ...(sh.dash ? { ls: 1 } : {}),
+    ...(sh.id ? { sid: sh.id } : {}),
+    ...(sel ? { sel: 1 } : {}),
+  };
   const out: GeoJSON.Feature[] = [];
   const a = pts[0], b = pts[1];
   const named = !isDraft && !!sh.name;
@@ -792,12 +911,73 @@ function buildData(): GeoJSON.FeatureCollection {
   for (const s of shapes) if (shown.has(s.layer)) features.push(...shapeFeatures(s, s.color, false, s.id === selected));
   if (tool && draft.length > 0) {
     const live = cursor ? [...draft, cursor] : draft;
-    features.push(...shapeFeatures({ kind: tool, pts: live, dash: dashMode }, color, true));
+    features.push(...shapeFeatures({
+      kind: tool, pts: live, dash: dashMode,
+      fillStyle, fillOpacity, opacity: strokeOpacity, strokeWidth,
+    }, color, true));
     draft.forEach((p) => features.push({
       type: "Feature", properties: { color, kind: "vertex" }, geometry: { type: "Point", coordinates: p },
     }));
   }
   return { type: "FeatureCollection", features };
+}
+
+// ── 面狀圖形花紋填滿（斜線 / 網格 / 點狀；依顏色即時產 24×24 無縫圖磚）──
+type PatternFillStyle = "hatch" | "cross" | "dots";
+const PAT_PREFIX = "wg-draw-pat-";
+
+function normHex6(col: string): string {
+  const m6 = col.trim().match(/^#([0-9a-f]{6})$/i);
+  if (m6) return m6[1]!.toLowerCase();
+  const m3 = col.trim().match(/^#([0-9a-f]{3})$/i);
+  if (m3) return m3[1]!.split("").map((ch) => ch + ch).join("").toLowerCase();
+  return "facc15";
+}
+
+function fillPatternImageId(style: PatternFillStyle, col: string): string {
+  return `${PAT_PREFIX}${style}-${normHex6(col)}`;
+}
+
+function renderFillPatternImage(style: PatternFillStyle, hex: string): { width: number; height: number; data: Uint8ClampedArray } {
+  const S = 24;
+  const c = document.createElement("canvas");
+  c.width = S; c.height = S;
+  const g = c.getContext("2d")!;
+  g.strokeStyle = hex;
+  g.fillStyle = hex;
+  g.lineCap = "square";
+  if (style === "hatch" || style === "cross") {
+    g.lineWidth = style === "cross" ? 2.2 : 3;
+    // 45° 斜線（前後延伸 1 格確保無縫平鋪）
+    for (let x = -S; x <= S * 2; x += 12) {
+      g.beginPath(); g.moveTo(x, S); g.lineTo(x + S, 0); g.stroke();
+    }
+    if (style === "cross") {
+      for (let x = -S; x <= S * 2; x += 12) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + S, S); g.stroke();
+      }
+    }
+  } else if (style === "dots") {
+    for (const [x, y] of [[6, 6], [18, 18]] as const) {
+      g.beginPath(); g.arc(x, y, 3.1, 0, Math.PI * 2); g.fill();
+    }
+  }
+  return { width: S, height: S, data: g.getImageData(0, 0, S, S).data };
+}
+
+function ensureFillPatterns(map: MapboxMap, fc: GeoJSON.FeatureCollection): void {
+  for (const f of fc.features) {
+    const pat = f.properties?.pat;
+    if (typeof pat !== "string" || !pat.startsWith(PAT_PREFIX) || map.hasImage(pat)) continue;
+    const rest = pat.slice(PAT_PREFIX.length);
+    const dash = rest.indexOf("-");
+    if (dash <= 0) continue;
+    const style = rest.slice(0, dash) as PatternFillStyle;
+    const hex6 = rest.slice(dash + 1);
+    if ((style === "hatch" || style === "cross" || style === "dots") && /^[0-9a-f]{6}$/.test(hex6)) {
+      map.addImage(pat, renderFillPatternImage(style, `#${hex6}`), { pixelRatio: 2 });
+    }
+  }
 }
 
 // ── 戰術符號 Canvas SDF 圖示（48×48，pixelRatio: 2 → 24px 基準）──
@@ -930,6 +1110,7 @@ function ensureSymbolImages(map: MapboxMap): void {
 // ── 地圖圖層 ──────────────────────────────────────────────
 const SRC = "wg-draw-src";
 const L_FILL = "wg-draw-fill";
+const L_FILL_PAT = "wg-draw-fill-pat";
 const L_LINE = "wg-draw-line";
 const L_PTS = "wg-draw-pts";
 const L_LABEL = "wg-draw-label";
@@ -938,9 +1119,9 @@ const L_MARK = "wg-draw-mark";
 const L_SYM = "wg-draw-sym";
 const L_TEXT = "wg-draw-text";
 const L_SEL = "wg-draw-sel";
-const LAYERS = [L_TEXT, L_LABEL, L_SYM, L_PTS, L_MARK, L_DASH, L_LINE, L_SEL, L_FILL];
-/** 點選命中用的圖層（填色 / 線 / 標記 / 符號 / 文字 / 標籤） */
-const HIT_LAYERS = [L_TEXT, L_LABEL, L_SYM, L_MARK, L_LINE, L_DASH, L_FILL];
+const LAYERS = [L_TEXT, L_LABEL, L_SYM, L_PTS, L_MARK, L_DASH, L_LINE, L_SEL, L_FILL_PAT, L_FILL];
+/** 點選命中用的圖層（填色 / 花紋填滿 / 線 / 標記 / 符號 / 文字 / 標籤） */
+const HIT_LAYERS = [L_TEXT, L_LABEL, L_SYM, L_MARK, L_LINE, L_DASH, L_FILL_PAT, L_FILL];
 
 export function attachDrawLayer(map: MapboxMap): () => void {
   for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
@@ -948,13 +1129,23 @@ export function attachDrawLayer(map: MapboxMap): () => void {
   ensureSymbolImages(map);
   syncScenario();
 
-  map.addSource(SRC, { type: "geojson", data: buildData() });
+  const initData = buildData();
+  ensureFillPatterns(map, initData);
+  map.addSource(SRC, { type: "geojson", data: initData });
   map.addLayer({
     id: L_FILL, type: "fill", source: SRC,
-    filter: ["==", ["geometry-type"], "Polygon"],
+    filter: ["all", ["==", ["geometry-type"], "Polygon"], ["!", ["has", "pat"]]],
     paint: {
       "fill-color": ["get", "color"],
-      "fill-opacity": ["case", ["==", ["get", "ls"], 1], 0.05, ["==", ["get", "draft"], 1], 0.08, 0.14],
+      "fill-opacity": ["coalesce", ["get", "fo"], 0.18],
+    },
+  });
+  map.addLayer({
+    id: L_FILL_PAT, type: "fill", source: SRC,
+    filter: ["all", ["==", ["geometry-type"], "Polygon"], ["has", "pat"]],
+    paint: {
+      "fill-pattern": ["get", "pat"],
+      "fill-opacity": ["coalesce", ["get", "fo"], 0.65],
     },
   });
   // 選取中的圖形：底下墊一條白色粗光暈
@@ -970,8 +1161,8 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": ["get", "color"],
-      "line-width": ["case", ["==", ["get", "dash"], 1], 1.2, 2.4],
-      "line-opacity": ["case", ["==", ["get", "draft"], 1], 0.75, 0.95],
+      "line-width": ["case", ["==", ["get", "dash"], 1], 1.2, ["coalesce", ["get", "sw"], 2.4]],
+      "line-opacity": ["coalesce", ["get", "op"], 0.95],
     },
   });
   // 虛線外框（潛在隱蔽地點 / 線型選虛線）：line-dasharray 不吃資料驅動 → 獨立一層
@@ -979,15 +1170,23 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     id: L_DASH, type: "line", source: SRC,
     filter: ["all", ["in", ["geometry-type"], ["literal", ["LineString", "Polygon"]]], ["==", ["get", "ls"], 1]],
     layout: { "line-join": "round" },
-    paint: { "line-color": ["get", "color"], "line-width": 2.2, "line-dasharray": [2.2, 1.6], "line-opacity": 0.95 },
+    paint: {
+      "line-color": ["get", "color"],
+      "line-width": ["coalesce", ["get", "sw"], 2.2],
+      "line-dasharray": [2.2, 1.6],
+      "line-opacity": ["coalesce", ["get", "op"], 0.95],
+    },
   });
   map.addLayer({
     id: L_MARK, type: "circle", source: SRC,
     filter: ["==", ["get", "kind"], "marker"],
     paint: {
-      "circle-radius": 5.5, "circle-color": ["case", ["==", ["get", "ls"], 1], "rgba(0,0,0,0)", ["get", "color"]],
+      "circle-radius": 5.5,
+      "circle-color": ["case", ["==", ["get", "ls"], 1], "rgba(0,0,0,0)", ["get", "color"]],
+      "circle-opacity": ["coalesce", ["get", "op"], 0.95],
       "circle-stroke-color": ["case", ["==", ["get", "sel"], 1], "#f8fafc", ["==", ["get", "ls"], 1], ["get", "color"], "#0f172a"],
       "circle-stroke-width": ["case", ["==", ["get", "sel"], 1], 3.5, 2],
+      "circle-stroke-opacity": ["coalesce", ["get", "op"], 0.95],
     },
   });
   map.addLayer({
@@ -1006,6 +1205,7 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     },
     paint: {
       "icon-color": ["get", "color"],
+      "icon-opacity": ["coalesce", ["get", "op"], 0.95],
       "icon-halo-color": ["case", ["==", ["get", "sel"], 1], "rgba(244,114,182,0.95)", "rgba(15,23,42,0.95)"],
       "icon-halo-width": ["case", ["==", ["get", "sel"], 1], 3, 1.8],
     },
@@ -1025,7 +1225,12 @@ export function attachDrawLayer(map: MapboxMap): () => void {
       "text-allow-overlap": true, "text-ignore-placement": true,
       "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
     },
-    paint: { "text-color": ["get", "color"], "text-halo-color": "rgba(15,23,42,0.95)", "text-halo-width": 2 },
+    paint: {
+      "text-color": ["get", "color"],
+      "text-opacity": ["coalesce", ["get", "op"], 0.95],
+      "text-halo-color": "rgba(15,23,42,0.95)",
+      "text-halo-width": 2,
+    },
   });
   // 文字（純文字 / 圖形內文字）：置中、字級可調；選取中 → 桃紅光暈
   map.addLayer({
@@ -1041,6 +1246,7 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     },
     paint: {
       "text-color": ["get", "color"],
+      "text-opacity": ["coalesce", ["get", "op"], 0.95],
       "text-halo-color": ["case", ["==", ["get", "sel"], 1], "rgba(190,24,93,0.95)", "rgba(15,23,42,0.95)"],
       "text-halo-width": ["case", ["==", ["get", "sel"], 1], 3, 2],
     },
@@ -1049,7 +1255,9 @@ export function attachDrawLayer(map: MapboxMap): () => void {
   let cursorOwned = false;
   let wasCapturing = false;
   const refresh = () => {
-    (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(buildData());
+    const data = buildData();
+    ensureFillPatterns(map, data);
+    (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(data);
     const cap = tool !== null;
     const canvas = map.getCanvas();
     if (cap) { canvas.style.cursor = "crosshair"; cursorOwned = true; }
@@ -1078,7 +1286,7 @@ export function attachDrawLayer(map: MapboxMap): () => void {
       { layers: HIT_LAYERS.filter((id) => map.getLayer(id)) },
     );
     // 線 / 文字 / 標記優先於大面積填色（小圖形疊在大圓上也點得到）
-    const rank = (id: string) => (id === L_FILL ? 1 : 0);
+    const rank = (id: string) => (id === L_FILL || id === L_FILL_PAT ? 1 : 0);
     const hit = hits.filter((f) => f.properties?.sid).sort((x, y) => rank(x.layer?.id ?? "") - rank(y.layer?.id ?? ""))[0];
     if (hit) { consumeMapClick(e); drawStore.select(String(hit.properties!.sid)); }
     else if (selected) drawStore.select(null);

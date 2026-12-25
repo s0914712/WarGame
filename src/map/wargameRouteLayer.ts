@@ -79,15 +79,18 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   }
 
-  // ── current route（淡藍） ──
+  const initColor = autoRouteStore.getPlannedRouteColor();
+  const initWidth = autoRouteStore.getPlannedRouteWidth();
+
+  // ── current route（淡藍，可由規劃路徑設定自訂顏色與粗細） ──
   map.addLayer({
     id: LAYER_CURRENT_LINE,
     type: "line",
     source: SRC_CURRENT_LINE,
     paint: {
-      "line-color": "#60a5fa",
-      "line-width": 2,
-      "line-opacity": 0.7,
+      "line-color": initColor ?? "#60a5fa",
+      "line-width": initWidth,
+      "line-opacity": 0.78,
       "line-dasharray": [2, 2],
     },
   });
@@ -96,7 +99,7 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     type: "circle",
     source: SRC_CURRENT_PTS,
     paint: {
-      "circle-color": "#60a5fa",
+      "circle-color": initColor ?? "#60a5fa",
       "circle-radius": ["case", ["get", "auto"], 3, 8],
       "circle-stroke-color": "#0f172a",
       "circle-stroke-width": 2,
@@ -116,14 +119,14 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     paint: { "text-color": "#0f172a" },
   });
 
-  // ── pending route（亮橘） ──
+  // ── pending route（亮橘，可隨規劃路徑設定調整顏色與粗細） ──
   map.addLayer({
     id: LAYER_PENDING_LINE,
     type: "line",
     source: SRC_PENDING_LINE,
     paint: {
-      "line-color": "#fb923c",
-      "line-width": 3,
+      "line-color": initColor ?? "#fb923c",
+      "line-width": Math.min(12, initWidth + 1),
       "line-opacity": 0.9,
       "line-dasharray": [1.5, 1.5],
     },
@@ -133,12 +136,12 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     type: "circle",
     source: SRC_PENDING_PTS,
     paint: {
-      // 違規 waypoint 顯示紅色，其他維持橘色
+      // 違規 waypoint 顯示紅色，其他維持橘色或自訂色
       "circle-color": [
         "case",
         ["==", ["get", "invalid"], true],
         "#ef4444",
-        "#fb923c",
+        initColor ?? "#fb923c",
       ],
       "circle-radius": ["case", ["get", "auto"], 3.5, 9],
       "circle-stroke-color": "#0f172a",
@@ -158,7 +161,32 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     paint: { "text-color": "#0f172a" },
   });
 
+  const applyRouteStyle = () => {
+    const customColor = autoRouteStore.getPlannedRouteColor();
+    const width = autoRouteStore.getPlannedRouteWidth();
+    if (map.getLayer(LAYER_CURRENT_LINE)) {
+      map.setPaintProperty(LAYER_CURRENT_LINE, "line-color", customColor ?? "#60a5fa");
+      map.setPaintProperty(LAYER_CURRENT_LINE, "line-width", width);
+    }
+    if (map.getLayer(LAYER_CURRENT_PTS)) {
+      map.setPaintProperty(LAYER_CURRENT_PTS, "circle-color", customColor ?? "#60a5fa");
+    }
+    if (map.getLayer(LAYER_PENDING_LINE)) {
+      map.setPaintProperty(LAYER_PENDING_LINE, "line-color", customColor ?? "#fb923c");
+      map.setPaintProperty(LAYER_PENDING_LINE, "line-width", Math.min(12, width + 1));
+    }
+    if (map.getLayer(LAYER_PENDING_PTS)) {
+      map.setPaintProperty(LAYER_PENDING_PTS, "circle-color", [
+        "case",
+        ["==", ["get", "invalid"], true],
+        "#ef4444",
+        customColor ?? "#fb923c",
+      ]);
+    }
+  };
+
   const refresh = () => {
+    applyRouteStyle();
     const state = scenarioStore.getState();
     // 規劃模式時，current 線改畫「規劃中那個 unit」的 current waypoints；否則畫全部已選中單位（含蜂群）
     const planningId = editorStore.getPlanningUnitId();

@@ -177,7 +177,7 @@ function boundsFor(
   return { ...b, sweepWidthUncertain: spread > 0 };
 }
 
-function computeSweepWidth(cond: SensorConditions): SweepWidthBreakdown {
+export function computeSweepWidth(cond: SensorConditions): SweepWidthBreakdown {
   if (cond.experience) {
     const x = experienceSweepWidthNm({
       rangeNm: cond.experience.rangeNm,

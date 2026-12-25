@@ -9,7 +9,11 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Ruler, Undo2, Trash2, Check, X, Spline, Square, Circle, Pentagon, Radar, Eye, EyeOff, Plus, Upload, Download, Pencil, Layers, MapPin, Tent, FileSpreadsheet, FolderOpen, ChevronDown, Type, Copy, Star } from "lucide-react";
 import { formatBearing, formatDistance, rulerStore, KM_PER_NM, type RulerUnit } from "../map/rulerTool";
-import { drawStore, describeShape, layerName, DRAW_COLORS, DRAW_SYMBOLS, drawSymbolLabel, TEXT_SIZES, type DrawKind, type DrawLayer, type DrawShape, type DrawSymbolId } from "../map/drawTool";
+import {
+  drawStore, describeShape, layerName, DRAW_COLORS, DRAW_FILL_STYLES, DRAW_SYMBOLS, drawSymbolLabel, TEXT_SIZES,
+  DEFAULT_DRAW_FILL_OPACITY, DEFAULT_DRAW_PATTERN_OPACITY, DEFAULT_DRAW_OPACITY, DEFAULT_DRAW_STROKE_WIDTH,
+  type DrawFillStyle, type DrawKind, type DrawLayer, type DrawShape, type DrawSymbolId,
+} from "../map/drawTool";
 import { parseCoordList, formatDms } from "../map/parseDmsCoords";
 import {
   parseDrawFile, parseHideSiteCsv, formatHideSiteCsv, hideSiteCsvTemplate, shapeCsvTemplate,
@@ -26,6 +30,9 @@ const TEXT = {
     hintDone: "已結束 —— 再點地圖開始新的量測",
     measure: "量測", line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", sector: "扇形", arc: "弧線", point: "點", symbol: "符號", text: "文字", layersMode: "圖層",
     solid: "實線", dashed: "虛線", lineStyle: "線型",
+    customColor: "自訂", fillMode: "填滿樣式",
+    fillStyles: { solid: "實心", outline: "空心", hatch: "斜線", cross: "網格", dots: "點狀" } as Record<DrawFillStyle, string>,
+    fillOpacity: "填滿不透明度", strokeOpacity: "線條不透明度", strokeWidth: "線條粗細",
     tagLabel: "TAG 名稱（選填）", tagPh: "留空 = 自動顯示座標 / 量測值；填寫後點地圖或建立皆帶此標籤",
     drawHint: {
       line: "點地圖加點，雙擊或 Enter 完成 · 右鍵退一點 · Esc 取消；或於下方輸入多點座標（可切虛線）",
@@ -80,6 +87,9 @@ const TEXT = {
     hintDone: "Finished — click the map to start a new measurement",
     measure: "Measure", line: "Line", rect: "Rect", circle: "Circle", polygon: "Polygon", sector: "Sector", arc: "Arc", point: "Point", symbol: "Symbol", text: "Text", layersMode: "Layers",
     solid: "Solid", dashed: "Dashed", lineStyle: "Line",
+    customColor: "Custom", fillMode: "Fill",
+    fillStyles: { solid: "Solid", outline: "Outline", hatch: "Hatch", cross: "Cross", dots: "Dots" } as Record<DrawFillStyle, string>,
+    fillOpacity: "Fill opacity", strokeOpacity: "Stroke opacity", strokeWidth: "Stroke width",
     tagLabel: "TAG name (optional)", tagPh: "Blank = coordinates / measurements; applied to new items",
     drawHint: {
       line: "Click to add points, double-click or Enter to finish · right-click undo · Esc cancel; or enter coordinates below (toggle dashed above)",
@@ -299,38 +309,216 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
 
 type T = (typeof TEXT)[keyof typeof TEXT];
 
+function FillStyleIcon({ styleId, color, size = 14 }: { styleId: DrawFillStyle; color: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden style={{ flexShrink: 0 }}>
+      {styleId === "solid" && <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill={color} fillOpacity="0.45" stroke={color} strokeWidth="1.5" />}
+      {styleId === "outline" && <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke={color} strokeWidth="1.6" />}
+      {styleId === "hatch" && <>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke={color} strokeWidth="1.3" />
+        <path d="M2 10 L10 2 M3 14 L14 3 M8 14 L14 8" stroke={color} strokeWidth="1.4" />
+      </>}
+      {styleId === "cross" && <>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke={color} strokeWidth="1.3" />
+        <path d="M2 10 L10 2 M3 14 L14 3 M2 6 L10 14 M6 2 L14 10" stroke={color} strokeWidth="1.15" />
+      </>}
+      {styleId === "dots" && <>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="none" stroke={color} strokeWidth="1.3" />
+        <circle cx="5" cy="5.5" r="1.4" fill={color} />
+        <circle cx="11" cy="5.5" r="1.4" fill={color} />
+        <circle cx="8" cy="8.5" r="1.4" fill={color} />
+        <circle cx="5" cy="11.5" r="1.4" fill={color} />
+        <circle cx="11" cy="11.5" r="1.4" fill={color} />
+      </>}
+    </svg>
+  );
+}
+
+/** 尺規繪圖色票、填滿樣式、透明度與線條控制（供新建圖形與屬性編輯器共用） */
+function DrawStyleControls({
+  t, iconBtn, color, dash, fillStyle, fillOpacity, opacity, strokeWidth,
+  showFill = true, showStrokeControls = true, testPrefix = "draw",
+  onColor, onDash, onFillStyle, onFillOpacity, onOpacity, onStrokeWidth,
+}: {
+  t: T;
+  iconBtn: React.CSSProperties;
+  color: string;
+  dash: boolean;
+  fillStyle: DrawFillStyle;
+  fillOpacity: number;
+  opacity: number;
+  strokeWidth: number;
+  showFill?: boolean;
+  showStrokeControls?: boolean;
+  testPrefix?: string;
+  onColor: (c: string) => void;
+  onDash: (d: boolean) => void;
+  onFillStyle: (fs: DrawFillStyle) => void;
+  onFillOpacity: (v: number) => void;
+  onOpacity: (v: number) => void;
+  onStrokeWidth: (v: number) => void;
+}) {
+  const safeHex = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#facc15";
+  return (
+    <div data-testid={`${testPrefix}-style-panel`} style={{
+      display: "flex", flexDirection: "column", gap: 6,
+      padding: "6px 7px", borderRadius: 5,
+      background: "rgba(30,41,59,0.45)", border: "1px solid rgba(148,163,184,0.2)",
+    }}>
+      {/* 12 色色票 + 自訂調色盤 */}
+      <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+        {DRAW_COLORS.map((c) => {
+          const active = c.toLowerCase() === color.toLowerCase();
+          return (
+            <button key={c} type="button" aria-label={c} data-testid={`${testPrefix}-color`} onClick={() => onColor(c)}
+              style={{
+                width: 19, height: 19, borderRadius: "50%", cursor: "pointer", background: c, padding: 0,
+                border: active ? "2px solid #f8fafc" : "2px solid rgba(15,23,42,0.9)",
+                boxShadow: active ? `0 0 0 2px ${c}88` : "none",
+              }} />
+          );
+        })}
+        <label title={t.customColor} style={{
+          display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer",
+          padding: "1px 5px", borderRadius: 4, fontSize: 11, color: "#cbd5e1",
+          border: "1px solid rgba(148,163,184,0.35)", background: "rgba(15,23,42,0.7)",
+        }}>
+          <input
+            type="color"
+            data-testid={`${testPrefix}-color-custom`}
+            value={safeHex}
+            onChange={(e) => onColor(e.target.value)}
+            style={{ width: 16, height: 16, border: "none", padding: 0, background: "transparent", cursor: "pointer" }}
+          />
+          <span>{t.customColor}</span>
+        </label>
+      </div>
+
+      {/* 填滿樣式（實心 / 空心 / 斜線 / 網格 / 點狀）+ 填滿不透明度 */}
+      {showFill && (
+        <>
+          <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: "#94a3b8" }}>
+            <span>{t.fillMode}</span>
+            {DRAW_FILL_STYLES.map((fs) => {
+              const on = fillStyle === fs;
+              return (
+                <button key={fs} type="button" className="wg-btn" data-testid={`${testPrefix}-fill-${fs}`} aria-pressed={on}
+                  onClick={() => onFillStyle(fs)}
+                  style={{
+                    ...iconBtn, padding: "2px 6px", fontSize: 11.5, fontWeight: on ? 700 : 400,
+                    border: `1px solid ${on ? "#f472b6" : "rgba(148,163,184,0.3)"}`,
+                    background: on ? "rgba(244,114,182,0.18)" : "rgba(15,23,42,0.55)",
+                    color: on ? "#fce7f3" : "#cbd5e1",
+                  }}>
+                  <FillStyleIcon styleId={fs} color={safeHex} size={13} />
+                  {t.fillStyles[fs]}
+                </button>
+              );
+            })}
+          </div>
+          <label style={{
+            display: "flex", alignItems: "center", gap: 6, fontSize: 11.5,
+            color: fillStyle === "outline" ? "#64748b" : "#94a3b8",
+            opacity: fillStyle === "outline" ? 0.55 : 1,
+          }}>
+            <span style={{ flex: "0 0 82px" }}>{t.fillOpacity}</span>
+            <input
+              type="range"
+              data-testid={`${testPrefix}-fill-opacity`}
+              min={0} max={100} step={5}
+              disabled={fillStyle === "outline"}
+              value={fillStyle === "outline" ? 0 : Math.round(fillOpacity * 100)}
+              onChange={(e) => onFillOpacity(Number(e.target.value) / 100)}
+              style={{ flex: 1, minWidth: 0, accentColor: safeHex, margin: 0, cursor: fillStyle === "outline" ? "default" : "pointer" }}
+            />
+            <span style={{ width: 34, textAlign: "right", fontFamily: "ui-monospace, monospace", color: "#e2e8f0" }}>
+              {fillStyle === "outline" ? "0%" : `${Math.round(fillOpacity * 100)}%`}
+            </span>
+          </label>
+        </>
+      )}
+
+      {/* 線條 / 整體不透明度 */}
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "#94a3b8" }}>
+        <span style={{ flex: "0 0 82px" }}>{t.strokeOpacity}</span>
+        <input
+          type="range"
+          data-testid={`${testPrefix}-opacity`}
+          min={10} max={100} step={5}
+          value={Math.round(opacity * 100)}
+          onChange={(e) => onOpacity(Number(e.target.value) / 100)}
+          style={{ flex: 1, minWidth: 0, accentColor: safeHex, margin: 0, cursor: "pointer" }}
+        />
+        <span style={{ width: 34, textAlign: "right", fontFamily: "ui-monospace, monospace", color: "#e2e8f0" }}>
+          {Math.round(opacity * 100)}%
+        </span>
+      </label>
+
+      {/* 線型（實線 / 虛線）+ 線條粗細 */}
+      {showStrokeControls && (
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 11.5, color: "#94a3b8" }}>
+          <span>{t.lineStyle}</span>
+          {([false, true] as const).map((d) => {
+            const on = dash === d;
+            return (
+              <button key={String(d)} type="button" className="wg-btn" data-testid={`${testPrefix}-dash-${d ? "on" : "off"}`} aria-pressed={on}
+                onClick={() => onDash(d)}
+                style={{
+                  ...iconBtn, padding: "2px 6px", fontSize: 11.5, fontWeight: on ? 700 : 400,
+                  border: `1px solid ${on ? "#f472b6" : "rgba(148,163,184,0.3)"}`,
+                  color: on ? "#fce7f3" : "#cbd5e1",
+                }}>
+                <svg width="18" height="6" aria-hidden><line x1="1" y1="3" x2="17" y2="3" stroke="currentColor" strokeWidth="2" strokeDasharray={d ? "4 3" : undefined} /></svg>
+                {d ? t.dashed : t.solid}
+              </button>
+            );
+          })}
+          <span style={{ marginLeft: 2 }}>{t.strokeWidth}</span>
+          <input
+            type="range"
+            data-testid={`${testPrefix}-stroke-width`}
+            min={1} max={8} step={0.5}
+            value={strokeWidth}
+            onChange={(e) => onStrokeWidth(Number(e.target.value))}
+            style={{ width: 62, accentColor: safeHex, margin: 0, cursor: "pointer" }}
+          />
+          <span style={{ width: 32, textAlign: "right", fontFamily: "ui-monospace, monospace", color: "#e2e8f0" }}>
+            {strokeWidth.toFixed(1)}px
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
   const tool = drawStore.getTool();
   const color = drawStore.getColor();
   const active = drawStore.getActiveLayer();
   const inLayer = drawStore.getShapes().some((s) => s.layer === active);
+  const toolNeedsFill = tool === null || tool === "rect" || tool === "circle" || tool === "polygon" || tool === "sector";
+  const toolNeedsStroke = tool !== "text" && tool !== "symbol" && tool !== "point";
   return (
     <>
-      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        {DRAW_COLORS.map((c) => (
-          <button key={c} aria-label={c} onClick={() => drawStore.setColor(c)}
-            style={{
-              width: 20, height: 20, borderRadius: "50%", cursor: "pointer", background: c, padding: 0,
-              border: c === color ? "2px solid #f8fafc" : "2px solid rgba(15,23,42,0.9)",
-              boxShadow: c === color ? `0 0 0 2px ${c}66` : "none",
-            }} />
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 4, alignItems: "center", fontSize: 12, color: "#94a3b8" }}>
-        {t.lineStyle}
-        {([false, true] as const).map((d) => {
-          const on = drawStore.getDash() === d;
-          return (
-            <button key={String(d)} className="wg-btn" data-testid={`draw-dash-${d ? "on" : "off"}`} aria-pressed={on}
-              onClick={() => drawStore.setDash(d)}
-              style={{ ...iconBtn, padding: "2px 7px", fontWeight: on ? 700 : 400,
-                border: `1px solid ${on ? "#f472b6" : "rgba(148,163,184,0.3)"}`, color: on ? "#fce7f3" : "#cbd5e1" }}>
-              <svg width="22" height="6" aria-hidden><line x1="1" y1="3" x2="21" y2="3" stroke="currentColor" strokeWidth="2" strokeDasharray={d ? "4 3" : undefined} /></svg>
-              {d ? t.dashed : t.solid}
-            </button>
-          );
-        })}
-      </div>
+      <DrawStyleControls
+        t={t}
+        iconBtn={iconBtn}
+        color={color}
+        dash={drawStore.getDash()}
+        fillStyle={drawStore.getFillStyle()}
+        fillOpacity={drawStore.getFillOpacity()}
+        opacity={drawStore.getOpacity()}
+        strokeWidth={drawStore.getStrokeWidth()}
+        showFill={toolNeedsFill}
+        showStrokeControls={toolNeedsStroke}
+        testPrefix="draw"
+        onColor={(c) => drawStore.setColor(c)}
+        onDash={(d) => drawStore.setDash(d)}
+        onFillStyle={(fs) => drawStore.setFillStyle(fs)}
+        onFillOpacity={(v) => drawStore.setFillOpacity(v)}
+        onOpacity={(v) => drawStore.setOpacity(v)}
+        onStrokeWidth={(v) => drawStore.setStrokeWidth(v)}
+      />
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.45 }}>{t.drawHint[tool ?? "none"]}</div>
       {tool && tool !== "text" && <TagDraftInput t={t} />}
       {tool === "text" && <TextToolInput t={t} />}
@@ -560,11 +748,13 @@ function ShapeList({ t, iconBtn, onlyActive = false }: { t: T; iconBtn: React.CS
           style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer", borderRadius: 3, padding: "0 2px",
             background: drawStore.getSelected() === s.id ? "rgba(244,114,182,0.18)" : undefined }}>
           {s.kind === "symbol" ? (
-            <span style={{ display: "inline-flex", flexShrink: 0, color: s.color }} title={drawSymbolLabel(s.symbol ?? "star", isEn(t))}>
+            <span style={{ display: "inline-flex", flexShrink: 0, color: s.color, opacity: s.opacity ?? 0.95 }} title={drawSymbolLabel(s.symbol ?? "star", isEn(t))}>
               <SymbolSvgIcon id={s.symbol ?? "star"} size={13} />
             </span>
+          ) : (s.kind === "rect" || s.kind === "circle" || s.kind === "polygon" || s.kind === "sector") ? (
+            <FillStyleIcon styleId={s.fillStyle ?? "solid"} color={s.color} size={13} />
           ) : (
-            <span style={{ width: 10, height: 10, borderRadius: 2, flexShrink: 0, boxSizing: "border-box",
+            <span style={{ width: 10, height: 10, borderRadius: 2, flexShrink: 0, boxSizing: "border-box", opacity: s.opacity ?? 0.95,
               ...(s.dash ? { border: `1.5px dashed ${s.color}` } : { background: s.color }) }} />
           )}
           {editing === s.id ? (
@@ -631,6 +821,13 @@ function ShapeEditor({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
   const isText = s.kind === "text";
   const isSymbol = s.kind === "symbol";
   const hasArea = s.kind !== "line" && s.kind !== "arc";
+  const isPolygonLike = s.kind === "rect" || s.kind === "circle" || s.kind === "polygon" || s.kind === "sector";
+  const hasStroke = !isText && !isSymbol && s.kind !== "point";
+  const curFillStyle: DrawFillStyle = s.fillStyle ?? "solid";
+  const curIsPat = curFillStyle === "hatch" || curFillStyle === "cross" || curFillStyle === "dots";
+  const curFillOpacity = s.fillOpacity ?? (curFillStyle === "outline" ? 0 : curIsPat ? DEFAULT_DRAW_PATTERN_OPACITY : DEFAULT_DRAW_FILL_OPACITY);
+  const curOpacity = s.opacity ?? DEFAULT_DRAW_OPACITY;
+  const curStrokeWidth = s.strokeWidth ?? DEFAULT_DRAW_STROKE_WIDTH;
   // 文字欄位在離開 / Enter 時才寫回（避免每個字都存 localStorage 與重繪）
   const [name, setName] = useState(s.name ?? "");
   const [text, setText] = useState(s.text ?? "");
@@ -641,11 +838,6 @@ function ShapeEditor({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
   const put = (patch: Parameters<typeof drawStore.updateShape>[1]) => drawStore.updateShape(id, patch);
   const stop = (ev: React.KeyboardEvent) => { ev.stopPropagation(); if (ev.key === "Escape") drawStore.select(null); };
   const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "#94a3b8" };
-  const swatch = (c: string) => (
-    <button key={c} aria-label={c} data-testid="draw-ed-color" onClick={() => put({ color: c })}
-      style={{ width: 18, height: 18, borderRadius: "50%", cursor: "pointer", background: c, padding: 0,
-        border: c === s.color ? "2px solid #f8fafc" : "2px solid rgba(15,23,42,0.9)" }} />
-  );
   return (
     <div data-testid="draw-shape-editor" style={{ border: "1px solid rgba(244,114,182,0.5)", borderRadius: 6, padding: "7px 8px",
       display: "flex", flexDirection: "column", gap: 6, background: "rgba(30,41,59,0.55)" }}>
@@ -681,19 +873,31 @@ function ShapeEditor({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
             onKeyDown={(ev) => { stop(ev); if (ev.key === "Enter") put({ note }); }} style={fieldStyle} />
         </label>
       </div>
-      <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: "#94a3b8" }}>
-        {e.color} {DRAW_COLORS.map(swatch)}
-        {!isText && !isSymbol && s.kind !== "point" && ([false, true] as const).map((d) => {
-          const on = !!s.dash === d;
-          return (
-            <button key={String(d)} className="wg-btn" aria-pressed={on} data-testid={`draw-ed-dash-${d ? "on" : "off"}`} onClick={() => put({ dash: d })}
-              style={{ ...iconBtn, padding: "1px 6px", fontWeight: on ? 700 : 400, border: `1px solid ${on ? "#f472b6" : "rgba(148,163,184,0.3)"}` }}>
-              <svg width="18" height="6" aria-hidden><line x1="1" y1="3" x2="17" y2="3" stroke="currentColor" strokeWidth="2" strokeDasharray={d ? "4 3" : undefined} /></svg>
-              {d ? t.dashed : t.solid}
-            </button>
-          );
-        })}
-      </div>
+      <DrawStyleControls
+        t={t}
+        iconBtn={iconBtn}
+        color={s.color}
+        dash={!!s.dash}
+        fillStyle={curFillStyle}
+        fillOpacity={curFillOpacity}
+        opacity={curOpacity}
+        strokeWidth={curStrokeWidth}
+        showFill={isPolygonLike}
+        showStrokeControls={hasStroke}
+        testPrefix="draw-ed"
+        onColor={(c) => put({ color: c })}
+        onDash={(d) => put({ dash: d })}
+        onFillStyle={(fs) => {
+          const nextPat = fs === "hatch" || fs === "cross" || fs === "dots";
+          const nextFo = nextPat && curFillOpacity <= 0.25 ? DEFAULT_DRAW_PATTERN_OPACITY
+            : fs === "solid" && curIsPat && Math.abs(curFillOpacity - DEFAULT_DRAW_PATTERN_OPACITY) < 0.01 ? DEFAULT_DRAW_FILL_OPACITY
+            : undefined;
+          put({ fillStyle: fs === "solid" ? undefined : fs, ...(nextFo !== undefined ? { fillOpacity: nextFo } : {}) });
+        }}
+        onFillOpacity={(v) => put({ fillOpacity: v })}
+        onOpacity={(v) => put({ opacity: v })}
+        onStrokeWidth={(v) => put({ strokeWidth: v })}
+      />
       {isSymbol && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontSize: 12, color: "#94a3b8" }}>{e.symbol}</span>

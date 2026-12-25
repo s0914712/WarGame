@@ -42,6 +42,7 @@ function effectiveWaypoints(u: Unit, state: SimulationState): LngLat[] {
 
 function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: GeoJSON.FeatureCollection } {
   const showRoutes = autoRouteStore.isShowPlannedRoutes();
+  const customColor = autoRouteStore.getPlannedRouteColor();
   const colors = new Map(state.scenario.sides.map((s) => [s.id, s.colorPrimary]));
   const pts: GeoJSON.Feature[] = [];
   const lns: GeoJSON.Feature[] = [];
@@ -51,7 +52,8 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
   for (const u of Object.values(state.units)) {
     if (u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
     if (draftIdSet.has(u.id)) continue;   // 編輯中 → 只畫草稿
-    const color = colors.get(u.sideId) ?? "#94a3b8";
+    const sideColor = colors.get(u.sideId) ?? "#94a3b8";
+    const lineColor = customColor ?? sideColor;
     const sched = effectiveSchedule(u, state.pendingCommands);
     const wps = effectiveWaypoints(u, state);
 
@@ -60,14 +62,14 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
         // 優先畫實際展開的規劃路徑（沿道路 / 繞陸 / BFS 航點曲線）
         lns.push({
           type: "Feature",
-          properties: { color, draft: 0 },
+          properties: { color: lineColor, draft: 0 },
           geometry: { type: "LineString", coordinates: [[u.position.lng, u.position.lat], ...wps] },
         });
       } else if (sched && sched.length > 0) {
         const line: [number, number][] = [[u.position.lng, u.position.lat]];
         for (const s of sched) if (s.reachedSimSec === undefined) line.push([s.lng, s.lat]);
         if (line.length >= 2) {
-          lns.push({ type: "Feature", properties: { color, draft: 0 }, geometry: { type: "LineString", coordinates: line } });
+          lns.push({ type: "Feature", properties: { color: lineColor, draft: 0 }, geometry: { type: "LineString", coordinates: line } });
         }
       }
       if (sched && sched.length > 0) {
@@ -76,7 +78,7 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
           pts.push({
             type: "Feature",
             properties: {
-              color, done: done ? 1 : 0, num: String(s.seq),
+              color: lineColor, done: done ? 1 : 0, num: String(s.seq),
               label: `${u.callsign} #${s.seq}${s.name ? " " + s.name : ""}\n${formatSimClock(s.arriveSimSec)}${done ? " ✓" : ""}`,
             },
             geometry: { type: "Point", coordinates: [s.lng, s.lat] },
@@ -87,11 +89,12 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
   }
 
   if (draft.unitId) {
+    const draftColor = customColor ?? DRAFT;
     const draftIds = draft.unitIds.length > 0 ? draft.unitIds : [draft.unitId];
     for (const d of draft.stops) {
       pts.push({
         type: "Feature",
-        properties: { color: DRAFT, done: 0, num: d.label.split(" ")[0] ?? "", label: d.label },
+        properties: { color: draftColor, done: 0, num: d.label.split(" ")[0] ?? "", label: d.label },
         geometry: { type: "Point", coordinates: [d.lng, d.lat] },
       });
     }
@@ -99,7 +102,7 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
       if (draft.routeLines && draft.routeLines.length > 0) {
         for (const line of draft.routeLines) {
           if (line.length >= 2) {
-            lns.push({ type: "Feature", properties: { color: DRAFT, draft: 1 }, geometry: { type: "LineString", coordinates: line } });
+            lns.push({ type: "Feature", properties: { color: draftColor, draft: 1 }, geometry: { type: "LineString", coordinates: line } });
           }
         }
       } else {
@@ -107,7 +110,7 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
           const u = state.units[id];
           if (!u) continue;
           const line: [number, number][] = [[u.position.lng, u.position.lat], ...draft.stops.map((d): [number, number] => [d.lng, d.lat])];
-          if (line.length >= 2) lns.push({ type: "Feature", properties: { color: DRAFT, draft: 1 }, geometry: { type: "LineString", coordinates: line } });
+          if (line.length >= 2) lns.push({ type: "Feature", properties: { color: draftColor, draft: 1 }, geometry: { type: "LineString", coordinates: line } });
         }
       }
     }
@@ -123,13 +126,14 @@ export function attachWargameScheduleLayer(map: MapboxMap): () => void {
   map.addSource(SRC_PT, { type: "geojson", data: empty });
   map.addSource(SRC_LN, { type: "geojson", data: empty });
 
+  const initW = autoRouteStore.getPlannedRouteWidth();
   map.addLayer({
     id: L_LINE, type: "line", source: SRC_LN,
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": ["get", "color"],
-      "line-width": ["case", ["==", ["get", "draft"], 1], 2.8, 2],
-      "line-opacity": ["case", ["==", ["get", "draft"], 1], 0.9, 0.65],
+      "line-width": ["case", ["==", ["get", "draft"], 1], Math.min(12, initW + 0.8), initW],
+      "line-opacity": ["case", ["==", ["get", "draft"], 1], 0.9, 0.72],
       "line-dasharray": [2, 1.5],
     },
   });
@@ -158,6 +162,12 @@ export function attachWargameScheduleLayer(map: MapboxMap): () => void {
     paint: { "text-color": "#e2e8f0", "text-halo-color": "rgba(2, 6, 23, 0.9)", "text-halo-width": 1.4 },
   });
 
+  const applyLineWidth = () => {
+    if (!map.getLayer(L_LINE)) return;
+    const w = autoRouteStore.getPlannedRouteWidth();
+    map.setPaintProperty(L_LINE, "line-width", ["case", ["==", ["get", "draft"], 1], Math.min(12, w + 0.8), w]);
+  };
+
   let last = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const refresh = (force = false) => {
@@ -167,6 +177,7 @@ export function attachWargameScheduleLayer(map: MapboxMap): () => void {
       return;
     }
     last = now;
+    applyLineWidth();
     const { pts, lns } = build(scenarioStore.getState());
     (map.getSource(SRC_PT) as mapboxgl.GeoJSONSource | undefined)?.setData(pts);
     (map.getSource(SRC_LN) as mapboxgl.GeoJSONSource | undefined)?.setData(lns);

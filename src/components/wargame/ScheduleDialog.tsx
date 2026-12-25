@@ -20,7 +20,7 @@ import { formatDms, parseLngLatLine } from "../../wargame/search/dms";
 import { haversineKm, knotsToKmPerSec } from "../../wargame/sim/geo";
 import { formatSimClock, parseSimClock, requiredKnots, effectiveSchedule, withPendingSchedule } from "../../wargame/sim/schedule";
 import { autoRouteStore, previewRouteLeg } from "../../map/autoRoute";
-import { RouteAlgorithmPills } from "./AutoRouteToggle";
+import { PlannedRouteStyleControls, RouteAlgorithmPills } from "./AutoRouteToggle";
 import { FloatingWindow } from "./FloatingWindow";
 
 export const dialogBox: React.CSSProperties = {
@@ -467,6 +467,11 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
           {routedPreview.totalKm > 0 && ` · ${routedPreview.totalKm.toFixed(1)} km`}
           {autoOn && routedPreview.totalVisited > 0 && ` · ${routedPreview.totalVisited.toLocaleString()} ${domain === "land" && (roadSource === "pack" || roadSource === "builtin") ? (en ? "nodes" : "節點") : (en ? "cells" : "格")} · ${routedPreview.totalMs < 0.1 ? "<0.1" : routedPreview.totalMs.toFixed(1)} ms`}
         </span>
+        {showRoutes && (
+          <div style={{ flexBasis: "100%", paddingTop: 4, borderTop: "1px solid rgba(148, 163, 184, 0.16)" }}>
+            <PlannedRouteStyleControls compact />
+          </div>
+        )}
       </div>
 
       <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 10, lineHeight: 1.5 }}>

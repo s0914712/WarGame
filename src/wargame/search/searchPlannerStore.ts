@@ -15,10 +15,13 @@ import { viewStore } from "../viewStore";
 import { wargameClock } from "../clock";
 import { UNIT_CATALOG } from "../catalog/units";
 import {
-  solveForAssets, solveForTime,
+  computeSweepWidth, solveForAssets, solveForTime,
   type AssetProfile, type SearchAreaGeometry, type SensorConditions,
   type SolveForAssetsResult, type SolveForTimeResult,
 } from "./planner";
+import {
+  solveFourParam, type FourParamKey, type FourParamResult,
+} from "./fourParamSolver";
 import type { SearchTargetClass, SweepWidthCorrections } from "./sweepWidth";
 import type { PodModel } from "./pod";
 import type { SearchPatternId } from "./patterns";
@@ -59,6 +62,12 @@ export interface PlannerInputs {
   // 反解用
   availableHr: number;
   targetPod: number;
+  // 四參數互解（面積 / 派出總架數 / 期望機率 / 所需時間）
+  fourParamSolveFor: FourParamKey;
+  /** true = 有目標分布時面積由 Stone 最佳搜索矩形自動決定 */
+  fourParamAutoArea: boolean;
+  /** 手動鎖定搜索區域面積（nm²） */
+  fourParamAreaNm2: number;
   // 感測
   targetClass: SearchTargetClass;
   visibilityKm: number;
@@ -221,6 +230,9 @@ const DEFAULT_INPUTS: PlannerInputs = {
   droneCount: 2,
   availableHr: 4,
   targetPod: 0.78,
+  fourParamSolveFor: "pod",
+  fourParamAutoArea: true,
+  fourParamAreaNm2: 400,
   targetClass: "ship_over_91m",
   visibilityKm: 10,
   altitudeFt: 500,
@@ -734,7 +746,7 @@ function rectanglePlan(area: SearchAreaGeometry, W: number, totalAircraftHours: 
   const E = searchEffortNm2(W, inputs.speedKn, totalAircraftHours);
   // 軸對齊矩形 → 用邊際標準差（工具只能畫正矩形；主軸方位另外回報給使用者）
   const rect = optimalRectangle(
-    { sigma1Nm: st.sigmaEastNm, sigma2Nm: st.sigmaNorthNm, effortNm2: E },
+    { sigma1Nm: st.sigmaEastNm, sigma2Nm: st.sigmaNorthNm, effortNm2: E, podModel: inputs.podModel },
     area.areaNm2,
   );
   return { rectangle: rect, stats: st };
@@ -810,6 +822,43 @@ export function solve(): PlannerSolution | null {
     droneCount: inverse.recommendedDrones,
     ...rp,
   };
+}
+
+function solveFourParamWithParticles(ps: Particle[]): FourParamResult {
+  const W = computeSweepWidth(sensor()).correctedNm;
+  const st = distributionStats(ps);
+  const boxArea = geometry()?.areaNm2;
+  const areaNm2 = inputs.fourParamAreaNm2 > 0 ? inputs.fourParamAreaNm2 : (boxArea ?? 400);
+  return solveFourParam({
+    solveFor: inputs.fourParamSolveFor,
+    autoOptimalArea: inputs.fourParamAutoArea,
+    areaNm2,
+    droneCount: inputs.droneCount,
+    targetPod: inputs.targetPod,
+    timeHr: inputs.availableHr,
+    sweepWidthNm: W,
+    speedKn: inputs.speedKn,
+    enduranceHr: inputs.enduranceHr,
+    transitHrOneWay: inputs.transitHrOneWay,
+    sigma1Nm: st?.sigmaEastNm,
+    sigma2Nm: st?.sigmaNorthNm,
+    podModel: inputs.podModel,
+  });
+}
+
+/** 目前感測條件對應的掃掠寬度明細（無須先畫搜索區即可查得） */
+export function currentSweepWidth() {
+  return computeSweepWidth(sensor());
+}
+
+/**
+ * 四參數即時互解結果（不需先畫搜索框也能算；有目標分布時預設自動求最佳矩形）。
+ */
+export function solveFourParamPlan(): FourParamResult {
+  const ps = particles.length > 0
+    ? particles
+    : (usesLeeway() && driftUsable() ? particlesFromDrift(drift.result!, midSearchElapsedHr()) : []);
+  return solveFourParamWithParticles(ps);
 }
 
 /**
@@ -1000,6 +1049,15 @@ export const searchPlannerStore = {
     polygon = null;
     cornerA = [a[0], a[1]];
     cornerB = [b[0], b[1]];
+    const m = measureBox(boxFromCorners(cornerA, cornerB));
+    if (m.areaNm2 > 0) {
+      inputs = {
+        ...inputs,
+        fourParamAutoArea: false,
+        fourParamAreaNm2: Math.max(1, Math.round(m.areaNm2 * 10) / 10),
+        ...(inputs.fourParamSolveFor === "area" ? { fourParamSolveFor: "pod" as const } : {}),
+      };
+    }
     picking = false;
     draftPoints = [];
     tracks = [];
@@ -1010,6 +1068,7 @@ export const searchPlannerStore = {
   /**
    * 以經緯度頂點（3–10 點，依序連成封閉多邊形）設定搜索區。
    * 不合法時不變更狀態，回傳問題代碼；成功回傳 null。
+   * 完成後自動把實際面積同步進四參數「搜索區域面積」並切為鎖定面積。
    */
   setPolygon(points: LngLat[]): PolygonIssue | null {
     const pts = points.map(([lng, lat]) => [lng, lat] as LngLat);
@@ -1019,6 +1078,15 @@ export const searchPlannerStore = {
     const box = boxFromPolygon(pts);
     cornerA = [box.west, box.south];
     cornerB = [box.east, box.north];
+    const aNm2 = polygonAreaNm2(pts);
+    if (aNm2 > 0) {
+      inputs = {
+        ...inputs,
+        fourParamAutoArea: false,
+        fourParamAreaNm2: Math.max(1, Math.round(aNm2 * 10) / 10),
+        ...(inputs.fourParamSolveFor === "area" ? { fourParamSolveFor: "pod" as const } : {}),
+      };
+    }
     picking = false;
     tracks = [];
     mcResult = null; transitResult = null;
@@ -1030,6 +1098,9 @@ export const searchPlannerStore = {
     cornerA = null;
     cornerB = null;
     polygon = null;
+    if (particles.length > 0 && inputs.fourParamSolveFor !== "area") {
+      inputs = { ...inputs, fourParamAutoArea: true };
+    }
     tracks = [];
     mcResult = null; transitResult = null;
     notify();
@@ -1266,6 +1337,111 @@ export const searchPlannerStore = {
     cornerB = [cLng + dLng, cLat + dLat];
     tracks = [];
     mcResult = null; transitResult = null;
+    notify();
+    return true;
+  },
+
+  /** 切換四參數中由系統計算的那一項，並把原本計算出來的數值帶回欄位，讓四個數字無縫銜接 */
+  setFourParamSolveFor(next: FourParamKey): void {
+    const prev = inputs.fourParamSolveFor;
+    if (prev === next) return;
+    const plan = solveFourParamPlan();
+    const p: Partial<PlannerInputs> = { fourParamSolveFor: next };
+    if (prev === "pod") p.targetPod = Math.min(0.95, Math.max(0.05, Math.round(plan.pod * 1000) / 1000));
+    else if (prev === "time") p.availableHr = Math.max(0.1, Math.round(plan.timeHr * 100) / 100);
+    else if (prev === "drones") p.droneCount = plan.droneCount;
+    else if (prev === "area") p.fourParamAreaNm2 = Math.max(1, Math.round(plan.areaNm2 * 10) / 10);
+    if (next === "area") p.fourParamAutoArea = false;
+    this.patch(p);
+  },
+
+  /** 切換搜索面積為「自動最佳矩形」或「手動指定面積」 */
+  setFourParamAutoArea(auto: boolean): void {
+    if (inputs.fourParamAutoArea === auto && !(auto && inputs.fourParamSolveFor === "area")) return;
+    const plan = solveFourParamPlan();
+    const p: Partial<PlannerInputs> = { fourParamAutoArea: auto };
+    if (!auto) {
+      p.fourParamAreaNm2 = Math.max(1, Math.round(plan.areaNm2 * 10) / 10);
+    } else if (inputs.fourParamSolveFor === "area") {
+      p.fourParamSolveFor = "pod";
+    }
+    this.patch(p);
+  },
+
+  /** 把目前地圖上框選 / 多邊形搜索區的面積帶入四參數面積欄位並切為指定面積 */
+  syncFourParamAreaFromMap(): boolean {
+    const g = geometry();
+    if (!g) return false;
+    this.patch({
+      fourParamAutoArea: false,
+      fourParamAreaNm2: Math.max(1, Math.round(g.areaNm2 * 10) / 10),
+      ...(inputs.fourParamSolveFor === "area" ? { fourParamSolveFor: "pod" as const } : {}),
+    });
+    return true;
+  },
+
+  /**
+   * 步驟 1：依四參數互解結果直接套用搜索區（免先設 95% 框）。
+   * 會以「LKP→開始搜索 + 掃區時間 ÷ 2」的中點目標分布對齊矩形中心與尺寸，
+   * 並同步總架數與航跡間距，讓步驟 2 產生的航線 100% 對應解算結果。
+   */
+  applyFourParamPlan(): boolean {
+    const initialPs = particles.length > 0
+      ? particles
+      : (usesLeeway() && driftUsable() ? particlesFromDrift(drift.result!, midSearchElapsedHr()) : []);
+    const plan0 = solveFourParamWithParticles(initialPs);
+    if (plan0.warnings.includes("zero_effort_rate")) return false;
+
+    const tMid = priorElapsedHr() + (Number.isFinite(plan0.timeHr) ? plan0.timeHr / 2 : 0);
+    let alignedPs = initialPs;
+    if (inputs.bayesEnabled) {
+      if (usesLeeway()) {
+        if (driftUsable()) alignedPs = particlesFromDrift(drift.result!, tMid);
+      } else {
+        const raw = sampleParticles(priorScenarios(), inputs.particleCount, inputs.mcSeed);
+        alignedPs = tMid > 0 ? propagate(raw, tMid) : raw;
+      }
+    }
+    const plan = solveFourParamWithParticles(alignedPs);
+    const st = distributionStats(alignedPs);
+    const existingBox = areaBox();
+    const existingGeo = geometry();
+    const keepExistingShape = !plan.usedOptimalArea && !!existingGeo
+      && Math.abs(existingGeo.areaNm2 - plan.areaNm2) / Math.max(1, plan.areaNm2) < 0.02;
+
+    if (!keepExistingShape) {
+      const center: LngLat | null = st?.meanLngLat
+        ?? inputs.mcLkp
+        ?? (existingBox ? [(existingBox.west + existingBox.east) / 2, (existingBox.south + existingBox.north) / 2] : null);
+      if (!center) return false;
+      const [cLng, cLat] = center;
+      const dLat = ((plan.length2Nm / 2) * 1.852) / 111.32;
+      const dLng = ((plan.length1Nm / 2) * 1.852) / (111.32 * Math.cos((cLat * Math.PI) / 180));
+      polygon = null;
+      cornerA = [cLng - dLng, cLat - dLat];
+      cornerB = [cLng + dLng, cLat + dLat];
+    }
+
+    const nextSpacing = Math.max(0.05, Math.round(plan.trackSpacingNm * 1000) / 1000);
+    inputs = {
+      ...inputs,
+      direction: "given_assets",
+      droneCount: plan.droneCount,
+      ...(plan.solveFor === "time" ? { availableHr: Math.max(0.05, Math.round(plan.timeHr * 100) / 100) } : {}),
+      trackSpacingOverrideNm: nextSpacing,
+      coverageOverride: null,
+    };
+
+    if (inputs.bayesEnabled) {
+      particles = alignedPs;
+      sortiePos = [];
+      if (usesLeeway() && drift.result) {
+        driftViewHour = Math.min(drift.result.hours, Math.round(tMid));
+      }
+    }
+    tracks = [];
+    mcResult = null;
+    transitResult = null;
     notify();
     return true;
   },

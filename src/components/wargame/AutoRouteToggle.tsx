@@ -5,7 +5,14 @@
  */
 import { useSyncExternalStore } from "react";
 import { Eye, Route } from "lucide-react";
-import { autoRouteStore, type RouteAlgorithm, type RouteSearchStats } from "../../map/autoRoute";
+import {
+  autoRouteStore,
+  MAX_PLANNED_ROUTE_WIDTH,
+  MIN_PLANNED_ROUTE_WIDTH,
+  PLANNED_ROUTE_COLOR_PRESETS,
+  type RouteAlgorithm,
+  type RouteSearchStats,
+} from "../../map/autoRoute";
 import { useLang } from "../../wargame/i18n/lang";
 
 function formatStatsLine(s: RouteSearchStats, en: boolean): string {
@@ -79,6 +86,111 @@ export function RouteAlgorithmPills({ compact = false }: { compact?: boolean }) 
       {pill("bfs", "BFS", en ? "BFS: breadth-first search (shows visited nodes & time)" : "BFS：廣度優先搜尋（顯示走訪格數與耗時）", "#38bdf8")}
       {pill("off", en ? "Off" : "直線", en ? "Disable auto routing (straight line)" : "關閉自動路徑（直線）", "#94a3b8")}
     </span>
+  );
+}
+
+/** 規劃路徑樣式控制（顏色色票 + 自訂調色盤 + 線條粗細拉桿） */
+export function PlannedRouteStyleControls({ compact = false }: { compact?: boolean }) {
+  const color = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getPlannedRouteColor);
+  const width = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getPlannedRouteWidth);
+  const en = useLang() === "en";
+  const dotSize = compact ? 15 : 17;
+  const activeHex = color ?? "#38bdf8";
+
+  return (
+    <div
+      data-testid="planned-route-style-controls"
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        display: "flex", alignItems: "center", gap: compact ? 6 : 8, flexWrap: "wrap",
+        fontSize: compact ? 11.5 : 12, color: "#cbd5e1",
+      }}
+    >
+      {/* 顏色選擇：依陣營自動 + 預設色票 + 自訂調色盤 */}
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+        <span style={{ color: "#94a3b8" }}>{en ? "Color" : "顏色"}</span>
+        <button
+          type="button"
+          className="wg-btn"
+          data-testid="planned-route-color-auto"
+          title={en ? "Use side / default color" : "還原為陣營／預設配色"}
+          onClick={() => autoRouteStore.setPlannedRouteColor(null)}
+          style={{
+            padding: compact ? "1px 5px" : "2px 6px",
+            borderRadius: 4,
+            fontSize: compact ? 11 : 11.5,
+            fontFamily: "inherit",
+            cursor: "pointer",
+            fontWeight: color === null ? 700 : 400,
+            border: `1px solid ${color === null ? "#38bdf8" : "rgba(148, 163, 184, 0.3)"}`,
+            background: color === null ? "rgba(56, 189, 248, 0.2)" : "rgba(15, 23, 42, 0.55)",
+            color: color === null ? "#e0f2fe" : "#94a3b8",
+          }}
+        >
+          {en ? "Auto" : "自動"}
+        </button>
+        {PLANNED_ROUTE_COLOR_PRESETS.map((hex) => {
+          const active = color?.toLowerCase() === hex.toLowerCase();
+          return (
+            <button
+              key={hex}
+              type="button"
+              data-testid={`planned-route-color-${hex.slice(1)}`}
+              title={hex}
+              onClick={() => autoRouteStore.setPlannedRouteColor(hex)}
+              style={{
+                width: dotSize, height: dotSize, borderRadius: "50%", padding: 0, cursor: "pointer",
+                background: hex,
+                border: active ? "2px solid #ffffff" : "1px solid rgba(15, 23, 42, 0.85)",
+                boxShadow: active ? "0 0 0 1.5px #38bdf8" : "none",
+              }}
+            />
+          );
+        })}
+        <label
+          title={en ? "Custom route color" : "自訂路徑顏色"}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer",
+            padding: "1px 4px", borderRadius: 4,
+            border: "1px solid rgba(148, 163, 184, 0.3)",
+            background: "rgba(15, 23, 42, 0.55)",
+          }}
+        >
+          <input
+            type="color"
+            data-testid="planned-route-color-picker"
+            value={activeHex}
+            onChange={(e) => autoRouteStore.setPlannedRouteColor(e.target.value)}
+            style={{ width: dotSize, height: dotSize, border: "none", padding: 0, background: "transparent", cursor: "pointer" }}
+          />
+          <span style={{ fontSize: 10.5, color: "#94a3b8" }}>{en ? "Custom" : "自訂"}</span>
+        </label>
+      </span>
+
+      {/* 線條粗細拉桿 + 預覽 */}
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+        <span style={{ color: "#94a3b8" }}>{en ? "Width" : "粗細"}</span>
+        <input
+          type="range"
+          data-testid="planned-route-width-slider"
+          min={MIN_PLANNED_ROUTE_WIDTH}
+          max={MAX_PLANNED_ROUTE_WIDTH}
+          step={0.5}
+          value={width}
+          onChange={(e) => autoRouteStore.setPlannedRouteWidth(Number(e.target.value))}
+          style={{ width: compact ? 68 : 78, accentColor: activeHex, cursor: "pointer", margin: 0 }}
+        />
+        <span
+          data-testid="planned-route-width-value"
+          style={{
+            minWidth: 34, textAlign: "right", fontFamily: "ui-monospace, monospace",
+            fontSize: compact ? 11 : 11.5, color: "#e2e8f0",
+          }}
+        >
+          {width.toFixed(1)}px
+        </span>
+      </span>
+    </div>
   );
 }
 
@@ -159,7 +271,7 @@ export function AutoRouteToggle() {
         {algoBtn("bfs", "BFS", en ? "Breadth-first" : "廣度優先搜尋", "#38bdf8")}
       </div>
 
-      {/* 地圖上顯示已規劃路徑開關 */}
+      {/* 地圖上顯示已規劃路徑開關 + 顏色與線條粗細 */}
       <label data-testid="autoroute-show-routes" style={{
         display: "flex", alignItems: "center", gap: 6, paddingLeft: 22, fontSize: 12.5,
         color: "#cbd5e1", cursor: "pointer", userSelect: "none",
@@ -173,6 +285,11 @@ export function AutoRouteToggle() {
         <Eye size={13} color={showRoutes ? "#38bdf8" : "#64748b"} />
         {en ? "Show planned routes on map" : "在地圖顯示規劃路徑"}
       </label>
+      {showRoutes && (
+        <div style={{ paddingLeft: 22 }}>
+          <PlannedRouteStyleControls compact />
+        </div>
+      )}
 
       {/* 最近一次路徑規劃搜尋統計 */}
       {on && stats && (

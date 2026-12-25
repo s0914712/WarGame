@@ -12,17 +12,16 @@ import { availableMapStyles } from "../map/offlineBasemap";
 import { mapPackStore } from "../map/mapPack";
 import { useLang } from "../wargame/i18n/lang";
 import { OFFLINE_SAT_STYLE_ID } from "../wargame/mapStyles";
-import { GridLayerToggles } from "./wargame/GridLayerToggles";
 
 interface Props {
   selectedId: string;
   onChange: (id: string) => void;
   embedded?: boolean;
-  /** 附座標格線開關（搜索規劃器用；兵推的格線開關在 ⬡ 格線面板） */
+  /** 相容保留（3′ / 2′ 格線已取消） */
   gridToggles?: boolean;
 }
 
-export function MapStyleSwitcher({ selectedId, onChange, embedded = false, gridToggles = false }: Props) {
+export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Props) {
   const pack = useSyncExternalStore(mapPackStore.subscribe, mapPackStore.get);
   const en = useLang() === "en";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -140,7 +139,6 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false, gridT
           {statusText}
         </span>
       </div>
-      {gridToggles && <GridLayerToggles showHex={false} />}
     </div>
   );
 }

@@ -42,8 +42,23 @@ export type RoadSource = "pack" | "builtin" | "loading" | "none";
 const STORAGE_KEY = "wargame.autoRoute.v1";
 const ALGO_STORAGE_KEY = "wargame.autoRoute.algo.v1";
 const SHOW_ROUTES_KEY = "wargame.showPlannedRoutes.v1";
+const ROUTE_COLOR_KEY = "wargame.plannedRouteColor.v1";
+const ROUTE_WIDTH_KEY = "wargame.plannedRouteWidth.v1";
 const BUILTIN_ROADS_URL = `${import.meta.env.BASE_URL}geo/taiwan_roads.geojson.gz`;
 const USV_KINDS = new Set(["usv", "usv_recon", "usv_decoy", "usv_mine"]);
+
+export const PLANNED_ROUTE_COLOR_PRESETS = [
+  "#38bdf8", // 天藍
+  "#facc15", // 亮黃
+  "#fb923c", // 亮橘
+  "#4ade80", // 螢光綠
+  "#f43f5e", // 玫紅
+  "#ffffff", // 純白
+] as const;
+
+export const DEFAULT_PLANNED_ROUTE_WIDTH = 2.5;
+export const MIN_PLANNED_ROUTE_WIDTH = 1;
+export const MAX_PLANNED_ROUTE_WIDTH = 8;
 
 let enabled = true;
 try { enabled = localStorage.getItem(STORAGE_KEY) !== "off"; } catch { /* ignore */ }
@@ -56,6 +71,21 @@ try {
 
 let showPlannedRoutes = true;
 try { showPlannedRoutes = localStorage.getItem(SHOW_ROUTES_KEY) !== "off"; } catch { /* ignore */ }
+
+/** null = 依陣營 / 預設配色；非 null = 使用者自選 hex 色碼 */
+let plannedRouteColor: string | null = null;
+try {
+  const savedColor = localStorage.getItem(ROUTE_COLOR_KEY);
+  if (savedColor && /^#[0-9a-fA-F]{6}$/.test(savedColor)) plannedRouteColor = savedColor;
+} catch { /* ignore */ }
+
+let plannedRouteWidth = DEFAULT_PLANNED_ROUTE_WIDTH;
+try {
+  const savedW = Number(localStorage.getItem(ROUTE_WIDTH_KEY));
+  if (Number.isFinite(savedW) && savedW >= MIN_PLANNED_ROUTE_WIDTH && savedW <= MAX_PLANNED_ROUTE_WIDTH) {
+    plannedRouteWidth = Math.round(savedW * 2) / 2;
+  }
+} catch { /* ignore */ }
 
 let lastStats: RouteSearchStats | null = null;
 const listeners = new Set<() => void>();
@@ -160,6 +190,28 @@ export const autoRouteStore = {
     if (showPlannedRoutes === show) return;
     showPlannedRoutes = show;
     try { localStorage.setItem(SHOW_ROUTES_KEY, show ? "on" : "off"); } catch { /* ignore */ }
+    notify();
+  },
+  /** 規劃路徑自訂顏色（null = 依陣營／預設配色） */
+  getPlannedRouteColor(): string | null { return plannedRouteColor; },
+  setPlannedRouteColor(color: string | null): void {
+    const next = color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
+    if (plannedRouteColor === next) return;
+    plannedRouteColor = next;
+    try {
+      if (next) localStorage.setItem(ROUTE_COLOR_KEY, next);
+      else localStorage.removeItem(ROUTE_COLOR_KEY);
+    } catch { /* ignore */ }
+    notify();
+  },
+  /** 規劃路徑線條粗細（px，1–8） */
+  getPlannedRouteWidth(): number { return plannedRouteWidth; },
+  setPlannedRouteWidth(width: number): void {
+    if (!Number.isFinite(width)) return;
+    const clamped = Math.round(Math.min(MAX_PLANNED_ROUTE_WIDTH, Math.max(MIN_PLANNED_ROUTE_WIDTH, width)) * 2) / 2;
+    if (plannedRouteWidth === clamped) return;
+    plannedRouteWidth = clamped;
+    try { localStorage.setItem(ROUTE_WIDTH_KEY, String(clamped)); } catch { /* ignore */ }
     notify();
   },
   /** 最近一次自動路徑規劃的搜尋統計（演算法 / 走訪格數或節點數 / 耗時） */

@@ -21,6 +21,7 @@
  * 純函式、語言中立。
  */
 import { KM_PER_NM } from "./patterns";
+import { podFromCoverage, type PodModel } from "./pod";
 
 /** 標準常態 CDF（用 erf 的 Abramowitz–Stegun 近似，絕對誤差 < 1.5e-7） */
 export function normalCdf(x: number): number {
@@ -50,6 +51,8 @@ export interface RectanglePlanInput {
   sigma2Nm: number;
   /** 可投入的搜索努力 E = W·v·t（掃掠面積，浬²） */
   effortNm2: number;
+  /** POD 偵測模型（預設 random_search 維持 Stone 1983 原式；規劃器傳入使用者所選模型） */
+  podModel?: PodModel;
 }
 
 export interface RectanglePlanPoint {
@@ -71,7 +74,7 @@ export function evaluateRectangle(input: RectanglePlanInput, K: number): Rectang
   const { sigma1Nm: s1, sigma2Nm: s2, effortNm2: E } = input;
   const containment = containmentProbability(K);
   const area = 4 * K * K * s1 * s2;
-  const conditional = area > 0 && E > 0 ? 1 - Math.exp(-E / area) : 0;
+  const conditional = area > 0 && E > 0 ? podFromCoverage(E / area, input.podModel ?? "random_search") : 0;
   return {
     K,
     length1Nm: 2 * K * s1,
