@@ -41,6 +41,7 @@ import { applyGrg, grgFireMission } from "../../wargame/sim/grgFire";
 import { grgLocationCell, grgLocationRing, grgRefAt, hasTargetCells, parseGrgRef } from "../../wargame/grid/grg";
 import { GrgView } from "./GrgView";
 import { TotView } from "./TotView";
+import { FloatingWindow } from "./FloatingWindow";
 
 const ACCENT = "#f97316";
 
@@ -263,21 +264,17 @@ function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: Ma
 
   const seenTarget = new Set<UnitId>();
 
-  return (
-    <div data-testid="fire-panel" className="wg-fade-in" style={{
-      position: "absolute", top, right: isMobile ? 8 : 12, left: isMobile ? 8 : undefined, zIndex: 35,
-      width: isMobile ? undefined : 960, maxWidth: isMobile ? undefined : "calc(100vw - 24px)",
-      maxHeight: `calc(100vh - ${top + (isMobile ? 90 : 230)}px)`,
-      display: "flex", flexDirection: "column", boxSizing: "border-box",
-      borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: `1px solid ${ACCENT}88`,
-      boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-      ...(picking ? { opacity: 0.22, pointerEvents: "none" as const } : {}),
-    }}>
-      {/* 標題列 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 4px", flexWrap: "wrap" }}>
-        <Crosshair size={17} color={ACCENT} />
-        <span style={{ fontSize: 17, fontWeight: 700 }}>{L("火力", "Fires")}</span>
-        <span role="tablist" style={{ display: "inline-flex", gap: 4 }}>
+  const content = (
+    <>
+      {/* 分頁與陣營控制列 */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: isMobile ? "10px 12px 4px" : "8px 12px 4px", flexWrap: "wrap", flexShrink: 0 }}>
+        {isMobile && (
+          <>
+            <Crosshair size={17} color={ACCENT} />
+            <span style={{ fontSize: 17, fontWeight: 700 }}>{L("火力", "Fires")}</span>
+          </>
+        )}
+        <span role="tablist" style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
           <button type="button" role="tab" aria-selected={tab === "cycle"} className="wg-btn" data-testid="fire-tab-cycle" style={tabBtn(tab === "cycle")}
             onClick={() => targetingStore.setTab("cycle")}>{isMobile ? L("火協流程", "Targeting") : L("火協流程（目標作業循環）", "Targeting cycle")}</button>
           <button type="button" role="tab" aria-selected={tab === "wta"} className="wg-btn" data-testid="fire-tab-wta" style={tabBtn(tab === "wta")}
@@ -295,9 +292,11 @@ function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: Ma
             </select>
           )}
         <span style={{ flex: 1 }} />
-        <button type="button" className="wg-btn" onClick={() => firePlanStore.setOpen(false)} title={L("關閉", "Close")} style={{ ...btn(), padding: "4px 6px" }}>
-          <X size={14} />
-        </button>
+        {isMobile && (
+          <button type="button" className="wg-btn" onClick={() => firePlanStore.setOpen(false)} title={L("關閉", "Close")} style={{ ...btn(), padding: "4px 6px" }}>
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       {tab === "cycle" && (
@@ -565,6 +564,48 @@ function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: Ma
         </button>
       </div>
       </>}
-    </div>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <div data-testid="fire-panel" className="wg-fade-in" style={{
+        position: "absolute", top, right: 8, left: 8, zIndex: 35,
+        maxHeight: `calc(100vh - ${top + 90}px)`,
+        display: "flex", flexDirection: "column", boxSizing: "border-box",
+        borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: `1px solid ${ACCENT}88`,
+        boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
+        ...(picking ? { opacity: 0.22, pointerEvents: "none" as const } : {}),
+      }}>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <FloatingWindow
+      id="fire-panel"
+      dataTestId="fire-panel"
+      accent={ACCENT}
+      borderColor={`${ACCENT}88`}
+      background="rgba(15, 23, 42, 0.97)"
+      baseZ={35}
+      minW={460}
+      minH={260}
+      containerStyle={picking ? { opacity: 0.22, pointerEvents: "none" } : undefined}
+      defaultRect={(vw, vh) => {
+        const w = Math.min(960, vw - 24);
+        return { x: Math.max(12, vw - w - 12), y: top, w, h: Math.max(380, Math.min(640, vh - top - 230)) };
+      }}
+      onClose={() => firePlanStore.setOpen(false)}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>
+          <Crosshair size={15} color={ACCENT} />
+          {L("火力", "Fires")}
+        </span>
+      }
+    >
+      {content}
+    </FloatingWindow>
   );
 }

@@ -10,6 +10,7 @@ import { scenarioStore } from "../../wargame/scenarioStore";
 import { wargameClock, formatTPlus } from "../../wargame/clock";
 import { useLang } from "../../wargame/i18n/lang";
 import { describeCommand } from "../../wargame/llm/adversary";
+import { FloatingWindow } from "./FloatingWindow";
 import type { Command, SideId } from "../../wargame/types";
 
 const ACCENT = "#a78bfa";
@@ -43,24 +44,58 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
   useSyncExternalStore(scenarioStore.subscribe, () => scenarioStore.getState().pendingCommands);
   const s = turnStore.get();
 
-  return (
-    <div data-testid="turn-panel" style={{
-      position: "absolute", top, right: isMobile ? 8 : 12, left: isMobile ? 8 : undefined, zIndex: 36,
-      width: isMobile ? undefined : 440, maxWidth: isMobile ? undefined : "calc(100vw - 24px)",
-      maxHeight: `calc(100vh - ${top + (isMobile ? 90 : 230)}px)`, overflowY: "auto",
-      display: "flex", flexDirection: "column", gap: 10, boxSizing: "border-box", padding: "10px 12px 12px",
-      borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: `1px solid ${ACCENT}88`,
-      boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 13,
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Swords size={17} color={ACCENT} />
-        <span style={{ fontSize: 17, fontWeight: 700 }}>{L("回合制", "Turn-based")}</span>
-        <span style={{ fontSize: 12, color: "#94a3b8" }}>{L("計畫卡 / 狀態檔 交換", "Plan cards / state files")}</span>
-        <span style={{ flex: 1 }} />
-        <button className="wg-btn" style={iconBtn} title={L("關閉面板（回合制繼續）", "Close panel (turn mode keeps running)")} onClick={() => turnPanelStore.setOpen(false)}><X size={14} /></button>
+  if (isMobile) {
+    return (
+      <div data-testid="turn-panel" style={{
+        position: "absolute", top, right: 8, left: 8, zIndex: 36,
+        maxHeight: `calc(100vh - ${top + 90}px)`, overflowY: "auto",
+        display: "flex", flexDirection: "column", gap: 10, boxSizing: "border-box", padding: "10px 12px 12px",
+        borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: `1px solid ${ACCENT}88`,
+        boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 13,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Swords size={17} color={ACCENT} />
+          <span style={{ fontSize: 17, fontWeight: 700 }}>{L("回合制", "Turn-based")}</span>
+          <span style={{ fontSize: 12, color: "#94a3b8" }}>{L("計畫卡 / 狀態檔 交換", "Plan cards / state files")}</span>
+          <span style={{ flex: 1 }} />
+          <button className="wg-btn" style={iconBtn} title={L("關閉面板（回合制繼續）", "Close panel (turn mode keeps running)")} onClick={() => turnPanelStore.setOpen(false)}><X size={14} /></button>
+        </div>
+        {s ? <Session L={L} en={en} /> : <Setup L={L} en={en} />}
       </div>
+    );
+  }
+
+  return (
+    <FloatingWindow
+      id="turn-panel"
+      dataTestId="turn-panel"
+      scrollBody
+      bodyPadding="10px 12px 12px"
+      bodyStyle={{ gap: 10, fontSize: 13 }}
+      accent={ACCENT}
+      borderColor={`${ACCENT}88`}
+      background="rgba(15, 23, 42, 0.97)"
+      baseZ={36}
+      minW={320}
+      minH={220}
+      defaultRect={(vw, vh) => {
+        const w = Math.min(440, vw - 24);
+        return { x: Math.max(12, vw - w - 12), y: top, w, h: Math.max(360, Math.min(600, vh - top - 230)) };
+      }}
+      onClose={() => turnPanelStore.setOpen(false)}
+      closeTitle={L("關閉面板（回合制繼續）", "Close panel (turn mode keeps running)")}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <Swords size={15} color={ACCENT} style={{ flexShrink: 0 }} />
+          <span style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>{L("回合制", "Turn-based")}</span>
+          <span style={{ fontSize: 11.5, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {L("計畫卡 / 狀態檔 交換", "Plan cards / state files")}
+          </span>
+        </span>
+      }
+    >
       {s ? <Session L={L} en={en} /> : <Setup L={L} en={en} />}
-    </div>
+    </FloatingWindow>
   );
 }
 

@@ -533,15 +533,15 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     defaultAltitudeM: 300,
     iconShape: "triangle_inverted",
     defaultCore: {
-      rangeKm: 20,
+      rangeKm: 1,
       speedKnots: 60,
       movementRangeKm: 40,
-      detectionRangeKm: 8,
+      detectionRangeKm: 10,
       hpMax: 3,
     },
     defaultExtensions: { stealth: 0.6 },   // 小型機體雷達截面極小
     uiRanges: {
-      rangeKm:          { min: 0,  max: 60,   step: 5,  unit: "km" },
+      rangeKm:          { min: 1,  max: 60,   step: 1,  unit: "km" },
       speedKnots:       { min: 20, max: 150,  step: 5,  unit: "kn" },
       movementRangeKm:  { min: 10, max: 200,  step: 5,  unit: "km" },
       detectionRangeKm: { min: 1,  max: 40,   step: 1,  unit: "km" },
@@ -562,7 +562,7 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     defaultAltitudeM: 1000,
     iconShape: "triangle_inverted",
     defaultCore: {
-      rangeKm: 150,
+      rangeKm: 1,
       speedKnots: 100,
       movementRangeKm: 300,
       detectionRangeKm: 15,
@@ -570,7 +570,7 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
     },
     defaultExtensions: { stealth: 0.4 },
     uiRanges: {
-      rangeKm:          { min: 0,  max: 400,  step: 10, unit: "km" },
+      rangeKm:          { min: 1,  max: 400,  step: 5,  unit: "km" },
       speedKnots:       { min: 40, max: 250,  step: 5,  unit: "kn" },
       movementRangeKm:  { min: 50, max: 1000, step: 25, unit: "km" },
       detectionRangeKm: { min: 1,  max: 80,   step: 1,  unit: "km" },
@@ -810,7 +810,7 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
   },
 
   // 護衛艦：解放軍 054A 江凱 II 級（~40 艘）。公開資料：排水量 ~4,000 t、最大航速 27 kn、
-  // 續航 ~4,000 浬 / 18 kn；HHQ-16 垂直發射 32 管（~50 km）、YJ-83 反艦 ×8（~180 km）、
+  // 續航 ~4,000 浬 / 18 kn；HHQ-16 艦載防空飛彈 24 發（~50 km）、YJ-83 反艦 ×8（~180 km）、
   // 730 型近迫 ×2、Yu-7 輕型魚雷 ×6；艦艏聲納 + 拖曳 / 變深聲納（反潛為主力任務之一）。
   frigate: {
     kind: "frigate",
@@ -838,9 +838,9 @@ export const UNIT_CATALOG: Record<UnitKind, UnitCatalogEntry> = {
       forbidDomains: ["land"],
       defaultPlanTimeLimitSec: 14400,
     },
-    defaultAmmoMax: 48,
+    defaultAmmoMax: 238,
     defaultLoadout: [
-      { weaponId: "sam_ship", ammoMax: 32, rangeKm: 50 },
+      { weaponId: "sam_ship", ammoMax: 24, rangeKm: 50 },
       { weaponId: "ciws", ammoMax: 200 },
       { weaponId: "asm", ammoMax: 8, rangeKm: "core" },
       { weaponId: "torpedo", ammoMax: 6, rangeKm: 10 },

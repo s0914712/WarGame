@@ -1,5 +1,6 @@
 /**
- * 地圖選單：預設海域參考圖層開關（領海基線 / 12 浬 / 24 浬 / 海底電纜）+ 線型圖例。
+ * 格線 · 六角格面板（HexToolbar）與手機設定頁「格線 / 六角格」區：
+ * 預設海域參考圖層開關（領海基線 / 12 浬 / 24 浬 / 海底電纜）+ 線型圖例。
  * 狀態見 src/wargame/maritime/maritimeLayerStore.ts，地圖圖層見 src/map/maritimeRefLayer.ts。
  */
 import { useSyncExternalStore } from "react";
@@ -19,7 +20,7 @@ function LineSample({ color, dash }: { color: string; dash?: number[] }) {
   );
 }
 
-export function MaritimeLayerControls() {
+export function MaritimeLayerControls({ marginTop = 10 }: { marginTop?: number } = {}) {
   const st = useSyncExternalStore(maritimeLayerStore.subscribe, maritimeLayerStore.get);
   const en = useLang() === "en";
 
@@ -35,7 +36,7 @@ export function MaritimeLayerControls() {
   );
 
   return (
-    <div data-testid="maritime-layers" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+    <div data-testid="maritime-layers" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94a3b8" }}>
         <Anchor size={13} color={MARITIME_COLORS.baseline} />
         {en ? "Maritime boundaries / cables" : "海域界線 / 海底電纜"}

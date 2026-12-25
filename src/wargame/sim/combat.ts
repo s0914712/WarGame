@@ -27,6 +27,7 @@ import { UNIT_CATALOG } from "../catalog/units";
 import { apparentKind } from "./deception";
 import { cargoNote } from "./mines";
 import { loadoutOf, consumeAmmo, specOf, weaponCanHit, isEmitting, PROFILE_SPEED_KNOTS, type LoadedWeapon } from "../catalog/weapons";
+import { isSuicideSwarmKind } from "../editor/swarmCluster";
 
 /** 英文戰報用：來襲 / 落空武器名（未知 → "missile"） */
 function threatNameEn(weaponId: string | undefined): string {
@@ -144,10 +145,22 @@ function spawnOffenseMissile(attacker: Unit, target: Unit, lw: LoadedWeapon, sim
 }
 
 const MISSILE_ARRIVE_THRESHOLD_KM = 1.0;
-/** 自殺無人艇自動偵敵加速衝撞距離（km）：10 km 內即脫離巡航／行程表，全速 42 kn 直衝敵艦 */
-export const USV_CHARGE_DETECT_KM = 10;
-/** 自殺無人艇面對遠距火砲 / 飛彈的閃避機率（70%）；近迫 CIWS 攔截不適用 */
-export const USV_EVASION_PROB = 0.7;
+/** 自殺無人載具（USV 無人艇 / SOWA・MOWA 無人機）自動偵敵加速衝撞基準距離（km） */
+export const SUICIDE_CHARGE_DETECT_KM = 10;
+/** 向後相容別名 */
+export const USV_CHARGE_DETECT_KM = SUICIDE_CHARGE_DETECT_KM;
+/** 空中自殺無人機（SOWA / MOWA）面對遠距防空 / 火力的閃避機率（10%） */
+export const SUICIDE_AIR_EVASION_PROB = 0.1;
+/** 水面自殺無人艇（USV）面對遠距火砲 / 飛彈的閃避機率（30%）；近迫 CIWS 攔截不適用 */
+export const SUICIDE_SEA_EVASION_PROB = 0.3;
+/** 向後相容別名（水面 USV 閃避機率） */
+export const USV_EVASION_PROB = SUICIDE_SEA_EVASION_PROB;
+
+/** 依自殺載具所屬域回傳閃避機率（空中 10%、水面 30%，其餘單位 0） */
+export function suicideEvasionProb(kind: Unit["kind"]): number {
+  if (!isSuicideSwarmKind(kind)) return 0;
+  return UNIT_CATALOG[kind].domain === "air" ? SUICIDE_AIR_EVASION_PROB : SUICIDE_SEA_EVASION_PROB;
+}
 /** 特戰開火後暴露時間（秒） */
 export const SOF_EXPOSE_SEC = 600;
 /** 反輻射飛彈：目標在命中前關機 → 命中率倍數 */
@@ -309,28 +322,29 @@ export function runCombat(
       }
     }
 
-    // ── 1b. 自殺無人艇（usv）10 km 自動加速衝撞：進入 10 km 即脫離行程表，全速直衝敵艦 ──
+    // ── 1b. 自殺無人艇 / 自殺無人機（usv / sowa / mowa）自動偵敵加速衝撞：進入 10 km 即脫離行程表，全速撲擊敵方 ──
     for (const u of Object.values(units)) {
-      if (u.kind !== "usv" || u.hpCurrent <= 0 || u.hiding || u.engagingTargetId) continue;
+      if (!isSuicideSwarmKind(u.kind) || u.hpCurrent <= 0 || u.hiding || u.engagingTargetId) continue;
       const mySide = sideMap.get(u.sideId);
       if (!mySide || mySide.isHostileTo.length === 0) continue;
       const roe = effectiveRoe(u.roe, mySide.roe);
       if (roe === "weapons_hold") continue;
       const chargeLw = loadoutOf(u).find((lw) => lw.mag.ammoCurrent > 0 && lw.spec.oneWay === true);
       if (!chargeLw) continue;
+      const detectKm = SUICIDE_CHARGE_DETECT_KM;
       const priority = mySide.targetPriority;
       let best: { target: Unit; dist: number; score: number } | null = null;
       for (const o of Object.values(units)) {
         if (!mySide.isHostileTo.includes(o.sideId) || o.hpCurrent <= 0) continue;
         if (!weaponCanHit(chargeLw.spec, o)) continue;
         const d = haversineKm([u.position.lng, u.position.lat], [o.position.lng, o.position.lat]);
-        if (d > USV_CHARGE_DETECT_KM) continue;
+        if (d > detectKm) continue;
         const det = o.detectedBy[u.sideId];
         // 須已發現（不限分類，避免等 20s）或 2 km 內目視直見
         if ((!det || det === "hidden") && d > 2) continue;
         if (roe === "defensive_only" && !isShootingAtSide(o, u.sideId, missiles, units)) continue;
         if (priority) {
-          const score = targetScore(priority, apparentKind(o, u.sideId), d, USV_CHARGE_DETECT_KM, u.kind);
+          const score = targetScore(priority, apparentKind(o, u.sideId), d, detectKm, u.kind);
           if (score === null) continue;
           if (!best || score > best.score || (score === best.score && d < best.dist)) best = { target: o, dist: d, score };
         } else if (!best || d < best.dist) {
@@ -470,8 +484,9 @@ export function runCombat(
     const from: LngLat = [mi.position.lng, mi.position.lat];
     const aim: LngLat = [threat.position.lng, threat.position.lat];
     const dist = haversineKm(from, aim);
-    // 近迫砲攔截貼水面衝刺的無人艇（射程 1 km）不可沿用 1 km 的飛彈抵達門檻，否則會在發射當下 0 秒瞬中
-    const arriveKm = (threat.profile === "surface_run" || mi.weaponId === "ciws") ? 0.1 : MISSILE_ARRIVE_THRESHOLD_KM;
+    // 近迫砲 / 防空攔截 1 km 內衝刺中的一次性自殺無人艇或無人機，不可沿用 1 km 的抵達門檻，否則會 0 秒瞬中
+    const threatOneWay = specOf(threat.weaponId ?? "")?.oneWay === true;
+    const arriveKm = (threat.profile === "surface_run" || mi.weaponId === "ciws" || threatOneWay) ? 0.1 : MISSILE_ARRIVE_THRESHOLD_KM;
 
     if (dist <= arriveKm || stepKm >= dist) {
       // 抵達 → 擲骰判定攔截
@@ -636,8 +651,9 @@ export function runCombat(
         const rng = makeRng(seedFromStrings(m.id, simSec, state.rngSeed ?? ""));
         // 反輻射飛彈：目標已關機 → 失去歸向訊號，只能飛向最後位置
         const armBlind = specOf(m.weaponId ?? "")?.antiRadiation === true && !isEmitting(target);
-        // 自殺無人艇高速低矮小目標：對遠距火砲 / 飛彈有 70% 閃避機率（近迫 CIWS 攔截另由 airDefense 判定）
-        const usvEvaded = target.kind === "usv" && rng() < USV_EVASION_PROB;
+        // 自殺無人載具低小目標閃避：空中（SOWA/MOWA）10%、水面（USV）30%（終端防空攔截另由 airDefense 判定）
+        const evadeProb = suicideEvasionProb(target.kind);
+        const usvEvaded = evadeProb > 0 && rng() < evadeProb;
         const outcome = usvEvaded
           ? { hit: false, damageFrac: 0 }
           : ruleSet.resolveImpact(armBlind ? { ...m, pKill: (m.pKill ?? 0.6) * ARM_SHUTDOWN_PK_MULT } : m, target, rng);

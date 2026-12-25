@@ -148,13 +148,15 @@ export function ConsoleUnitInfo() {
           }}>
             {lang === "en" ? `Swarm ×${swarmIds.length}` : `蜂群 ×${swarmIds.length}`}
             <button type="button" className="wg-btn" data-testid="swarm-single-btn"
-              title={lang === "en" ? "Select only this boat (or Alt+click)" : "只選此單艘（或 Alt+點擊）"}
+              title={cat.domain === "air"
+                ? (lang === "en" ? "Select only this drone (or Alt+click)" : "只選此單架（或 Alt+點擊）")
+                : (lang === "en" ? "Select only this boat (or Alt+click)" : "只選此單艘（或 Alt+點擊）")}
               onClick={() => scenarioStore.setSelectedUnitId(unit.id)}
               style={{
                 padding: "0 5px", borderRadius: 4, border: "1px solid rgba(251, 146, 60, 0.5)",
                 background: "rgba(15, 23, 42, 0.5)", color: "#fed7aa", fontSize: 11, cursor: "pointer", fontFamily: "inherit",
               }}>
-              {lang === "en" ? "Single" : "單艘"}
+              {lang === "en" ? "Single" : (cat.domain === "air" ? "單架" : "單艘")}
             </button>
           </span>
         )}
@@ -176,7 +178,9 @@ export function ConsoleUnitInfo() {
               <ClipboardList size={14} />
             </button>
             {unit.core.speedKnots > 0 && <button className="wg-btn" data-testid="unit-schedule-btn" title={swarmIds
-                ? (lang === "en" ? `Schedule for all ${swarmIds.length} boats` : `行程表（一次套用至全部 ${swarmIds.length} 艘無人艇）`)
+                ? (cat.domain === "air"
+                  ? (lang === "en" ? `Schedule for all ${swarmIds.length} drones` : `行程表（一次套用至全部 ${swarmIds.length} 架無人機）`)
+                  : (lang === "en" ? `Schedule for all ${swarmIds.length} boats` : `行程表（一次套用至全部 ${swarmIds.length} 艘無人艇）`))
                 : (lang === "en" ? "Schedule (seq / arrival / location) — or right-click the unit" : "行程表（項次 / 到達時間 / 地點）— 也可在地圖上對單位按右鍵")}
               style={{ ...iconBtn(!!swarmIds), width: "auto", padding: "0 8px", gap: 4 }}
               onClick={() => unitMenuStore.openDialog("schedule", unit.id, swarmIds ?? undefined)}>
@@ -202,7 +206,9 @@ export function ConsoleUnitInfo() {
             style={{ ...iconBtn(false), width: "auto", padding: "0 8px", gap: 4, color: "#fca5a5", borderColor: "rgba(239,68,68,0.5)" }}
             onClick={() => {
               const msg = swarmIds
-                ? (lang === "en" ? `Delete all ${swarmIds.length} USVs in this swarm?` : `刪除這群全部 ${swarmIds.length} 艘無人艇？`)
+                ? (cat.domain === "air"
+                  ? (lang === "en" ? `Delete all ${swarmIds.length} drones in this swarm?` : `刪除這群全部 ${swarmIds.length} 架自殺無人機？`)
+                  : (lang === "en" ? `Delete all ${swarmIds.length} USVs in this swarm?` : `刪除這群全部 ${swarmIds.length} 艘無人艇？`))
                 : (lang === "en" ? `Delete unit "${unit.callsign}"?` : `刪除單位「${unit.callsign}」？`);
               if (confirm(msg)) {
                 if (swarmIds) editorStore.deleteUnits(swarmIds);

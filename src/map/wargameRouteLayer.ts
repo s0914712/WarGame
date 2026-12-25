@@ -165,28 +165,35 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
     const planningUnit = planningId ? state.units[planningId] ?? null : null;
     const currentUnits = planningUnit ? [planningUnit] : scenarioStore.getSelectedUnits();
 
+    const showRoutes = autoRouteStore.isShowPlannedRoutes();
     const currentSrc = map.getSource(SRC_CURRENT_LINE) as mapboxgl.GeoJSONSource | undefined;
     const currentPtsSrc = map.getSource(SRC_CURRENT_PTS) as mapboxgl.GeoJSONSource | undefined;
     if (currentSrc && currentPtsSrc) {
-      const lineFeatures: GeoJSON.Feature[] = [];
-      let primaryWps: LngLat[] = [];
-      for (let idx = 0; idx < currentUnits.length; idx++) {
-        const u = currentUnits[idx]!;
-        let wps = u.waypoints;
-        for (const c of state.pendingCommands) {
-          if (c.unitId === u.id && c.kind === "set_waypoints") wps = c.waypoints;
+      if (!showRoutes && !planningUnit) {
+        currentSrc.setData({ type: "FeatureCollection", features: [] });
+        currentPtsSrc.setData({ type: "FeatureCollection", features: [] });
+      } else {
+        const lineFeatures: GeoJSON.Feature[] = [];
+        let primaryWps: LngLat[] = [];
+        for (let idx = 0; idx < currentUnits.length; idx++) {
+          const u = currentUnits[idx]!;
+          let wps = u.waypoints;
+          for (const c of state.pendingCommands) {
+            if (c.unitId === u.id && (c.kind === "set_waypoints" || c.kind === "relocate")) wps = c.waypoints;
+            else if (c.unitId === u.id && c.kind === "hold") wps = [];
+          }
+          if (idx === 0) primaryWps = wps;
+          if (wps.length > 0) {
+            lineFeatures.push({
+              type: "Feature",
+              properties: {},
+              geometry: { type: "LineString", coordinates: [[u.position.lng, u.position.lat], ...wps] },
+            });
+          }
         }
-        if (idx === 0) primaryWps = wps;
-        if (wps.length > 0) {
-          lineFeatures.push({
-            type: "Feature",
-            properties: {},
-            geometry: { type: "LineString", coordinates: [[u.position.lng, u.position.lat], ...wps] },
-          });
-        }
+        currentSrc.setData({ type: "FeatureCollection", features: lineFeatures });
+        currentPtsSrc.setData(ptFC(primaryWps));
       }
-      currentSrc.setData({ type: "FeatureCollection", features: lineFeatures });
-      currentPtsSrc.setData(ptFC(primaryWps));
     }
 
     // pending route：editorStore.pendingWaypoints（+ 驗證標紅）
@@ -205,10 +212,12 @@ export function attachWargameRouteLayer(map: MapboxMap): () => void {
   refresh();
   const unsubScenario = scenarioStore.subscribe(refresh);
   const unsubEditor = editorStore.subscribe(refresh);
+  const unsubRoute = autoRouteStore.subscribe(refresh);
 
   return () => {
     unsubScenario();
     unsubEditor();
+    unsubRoute();
     for (const id of [
       LAYER_CURRENT_LABELS, LAYER_CURRENT_PTS, LAYER_CURRENT_LINE,
       LAYER_PENDING_LABELS, LAYER_PENDING_PTS, LAYER_PENDING_LINE,

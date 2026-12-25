@@ -41,6 +41,7 @@ export type RoadSource = "pack" | "builtin" | "loading" | "none";
 
 const STORAGE_KEY = "wargame.autoRoute.v1";
 const ALGO_STORAGE_KEY = "wargame.autoRoute.algo.v1";
+const SHOW_ROUTES_KEY = "wargame.showPlannedRoutes.v1";
 const BUILTIN_ROADS_URL = `${import.meta.env.BASE_URL}geo/taiwan_roads.geojson.gz`;
 const USV_KINDS = new Set(["usv", "usv_recon", "usv_decoy", "usv_mine"]);
 
@@ -52,6 +53,9 @@ try {
   const saved = localStorage.getItem(ALGO_STORAGE_KEY);
   if (saved === "bfs" || saved === "astar") algorithm = saved;
 } catch { /* ignore */ }
+
+let showPlannedRoutes = true;
+try { showPlannedRoutes = localStorage.getItem(SHOW_ROUTES_KEY) !== "off"; } catch { /* ignore */ }
 
 let lastStats: RouteSearchStats | null = null;
 const listeners = new Set<() => void>();
@@ -148,6 +152,14 @@ export const autoRouteStore = {
     if (algorithm === algo) return;
     algorithm = algo;
     try { localStorage.setItem(ALGO_STORAGE_KEY, algo); } catch { /* ignore */ }
+    notify();
+  },
+  /** 是否在地圖上顯示規劃好的路徑（行程表預覽 + 各單位已規劃航線） */
+  isShowPlannedRoutes(): boolean { return showPlannedRoutes; },
+  setShowPlannedRoutes(show: boolean): void {
+    if (showPlannedRoutes === show) return;
+    showPlannedRoutes = show;
+    try { localStorage.setItem(SHOW_ROUTES_KEY, show ? "on" : "off"); } catch { /* ignore */ }
     notify();
   },
   /** 最近一次自動路徑規劃的搜尋統計（演算法 / 走訪格數或節點數 / 耗時） */
@@ -271,6 +283,47 @@ function landLeg(from: LngLat, to: LngLat): LandLeg | null {
   });
   if (!res) return null;
   return { pts: res.path, blockedStop: res.blockedStop, stats: res.stats };
+}
+
+export interface RouteLegPreview {
+  pts: LngLat[];
+  blockedStop: boolean;
+  stats?: RouteSearchStats;
+}
+
+/**
+ * 靜默預覽一段 from → to 的實際規劃航線（不寫入全域 autoKeys、不發提示橫幅），
+ * 供行程表即時顯示實際道路 / 海上 / BFS 路徑與距離。
+ */
+export function previewRouteLeg(unit: Unit, from: LngLat, to: LngLat): RouteLegPreview {
+  if (!enabled) return { pts: [to], blockedStop: false };
+  const domain = UNIT_CATALOG[unit.kind].domain;
+  if (domain === "land") {
+    const leg = landLeg(from, to);
+    if (!leg) return { pts: [to], blockedStop: false };
+    if (leg.blockedStop) {
+      return { pts: leg.pts.length > 0 ? leg.pts : [from], blockedStop: true, stats: leg.stats };
+    }
+    const pts = leg.pts.length > 0 ? [...leg.pts] : [to];
+    pts[pts.length - 1] = to;
+    return { pts, blockedStop: false, stats: leg.stats };
+  }
+  if (domain === "sea" || domain === "subsurface") {
+    const probe = getTerrainProbe();
+    const avoidZones = visibleHostileMineZones(unit);
+    const res = routeAtSeaDetailed(landIdx, from, to, {
+      algorithm,
+      extraLand: (lng, lat) => probe.isLand(lng, lat),
+      avoidZones,
+      forceSearch: algorithm === "bfs",
+    });
+    if (res && res.path.length > 0) {
+      const pts = [...res.path];
+      pts[pts.length - 1] = to;
+      return { pts, blockedStop: false, stats: res.stats };
+    }
+  }
+  return { pts: [to], blockedStop: false };
 }
 
 /**

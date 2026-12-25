@@ -7,10 +7,11 @@
  * - 場景中既有單位：點選後可在 UnitEditorPanel 按「刪除」（Plan Mode 才出現）
  * - [💾 Export]：當前場景下載為 JSON
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, X, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Minus, Plus, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower, Grip, ScanSearch, Target, Users, Cross } from "lucide-react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { ClipboardList, Rocket, Plane, Ship, Anchor, PlaneTakeoff, Radio, Download, Shield, ShieldCheck, Radar, Truck, Building2, Wind, Bird, Send, Crosshair, Bomb, ShipWheel, ScanEye, Waves, Swords, Sailboat, Flame, Navigation, Boxes, Warehouse, Upload, Footprints, Zap, Eye, Copy, CircleDot, RadioTower, Grip, ScanSearch, Target, Users, Cross } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { editorStore, SWARM_SIZES } from "../wargame/editor/editorStore";
+import { isSuicideSwarmKind } from "../wargame/editor/swarmCluster";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { isKindAllowed, kindLabel } from "../wargame/catalog/sideCatalog";
 import type { SideId, UnitKind } from "../wargame/types";
@@ -26,6 +27,7 @@ import { wargameClock } from "../wargame/clock";
 import { undoStore } from "../wargame/editor/undoStore";
 import { useLang } from "../wargame/i18n/lang";
 import { scenarioName, sideName } from "../wargame/i18n/names";
+import { FloatingWindow } from "./wargame/FloatingWindow";
 
 function isMultiplayer() { return netStore.isMultiplayer(); }
 
@@ -132,19 +134,7 @@ const KIND_OPTIONS: { kind: UnitKind; Icon: LucideIcon; cat: KindCategory }[] = 
 ];
 const catOf = (k: UnitKind): KindCategory => KIND_OPTIONS.find((o) => o.kind === k)?.cat ?? "ground";
 
-// 桌面版面板尺寸（右下角拖拉縮放）+ 摺疊狀態，記在 localStorage
-const SIZE_KEY = "wargame.paletteSize.v1";
 const CAT_KEY = "wargame.paletteCat.v1";
-function readSize(): { w: number; h: number | null; min: boolean } {
-  try {
-    const v = JSON.parse(localStorage.getItem(SIZE_KEY) ?? "null") as { w?: number; h?: number | null; min?: boolean } | null;
-    if (v && typeof v.w === "number") return { w: v.w, h: typeof v.h === "number" ? v.h : null, min: v.min === true };
-  } catch { /* ignore */ }
-  return { w: 300, h: null, min: false };
-}
-function writeSize(v: { w: number; h: number | null; min: boolean }) {
-  try { localStorage.setItem(SIZE_KEY, JSON.stringify(v)); } catch { /* ignore */ }
-}
 
 /** 多人模式隱藏（換場景 / 放單位 / replay seek 會破壞 host 權威同步） */
 export function UnitPalette(props: { embedded?: boolean; hideLauncher?: boolean } = {}) {
@@ -175,30 +165,6 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
       if (first) editorStore.setPlacingKind(first.kind);
     }
   };
-  const [size, setSize] = useState(readSize);
-  const rootRef = useRef<HTMLDivElement>(null);
-  // 使用者拖拉右下角 → 記住寬高（摺疊時不記）
-  useEffect(() => {
-    const el = rootRef.current;
-    if (embedded || !el || size.min || typeof ResizeObserver === "undefined") return;
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const ro = new ResizeObserver(() => {
-      if (t) clearTimeout(t);
-      t = setTimeout(() => {
-        const w = Math.round(el.offsetWidth);
-        const h = el.style.height ? Math.round(el.offsetHeight) : null;
-        setSize((prev) => {
-          if (prev.w === w && prev.h === h) return prev;
-          const next = { ...prev, w, h };
-          writeSize(next);
-          return next;
-        });
-      }, 150);
-    });
-    ro.observe(el);
-    return () => { ro.disconnect(); if (t) clearTimeout(t); };
-  }, [embedded, size.min, isPlanning]);
-  const toggleMin = () => setSize((prev) => { const next = { ...prev, min: !prev.min }; writeSize(next); return next; });
 
   const handleExport = () => {
     const json = scenarioStore.exportScenarioJson(roadblockStore.getBlocks(), flagStore.getFlags());
@@ -253,39 +219,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
     );
   }
 
-  return (
-    <div
-      ref={rootRef}
-      data-testid="unit-palette"
-      style={embedded ? embeddedRoot : {
-        ...containerExpanded,
-        width: size.w,
-        ...(size.min ? { height: "auto", minHeight: 0, resize: "none", overflowY: "hidden" } : size.h ? { height: size.h } : {}),
-      }}
-    >
-      {/* 標題 + Exit（embedded 時 tab 自身即入口，免標題列） */}
-      {!embedded && (
-      <div style={{
-        display: "flex", justifyContent: "space-between", alignItems: "center",
-        padding: "10px 14px",
-        borderBottom: "1px solid rgba(251, 146, 60, 0.3)",
-        background: "rgba(251, 146, 60, 0.15)",
-      }}>
-        <div style={{ fontWeight: 700, fontSize: 19, color: "#fed7aa", display: "flex", alignItems: "center", gap: 6 }}>
-          <ClipboardList size={16} /> Plan Mode
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button onClick={toggleMin} className="wg-btn" style={exitBtn} title={size.min ? (en ? "Expand panel" : "展開面板") : (en ? "Collapse panel" : "摺疊面板")} data-testid="palette-min">
-            {size.min ? <Plus size={11} /> : <Minus size={11} />}
-          </button>
-          <button onClick={() => editorStore.exitPlaceMode()} className="wg-btn" style={exitBtn}>
-            <X size={11} /> {en ? "Exit" : "退出"}
-          </button>
-        </div>
-      </div>
-      )}
-
-      {!(size.min && !embedded) && (
+  const paletteBody = (
       <div style={{ padding: embedded ? "4px 0 12px" : 12, display: "flex", flexDirection: "column", gap: 12 }}>
         {/* 陣營選擇 */}
         <div>
@@ -377,7 +311,7 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
               );
             })}
           </div>
-          {s.placingKind === "usv" && !rbPlacing && (
+          {isSuicideSwarmKind(s.placingKind) && !rbPlacing && (
             <div data-testid="palette-swarm" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 14, color: "#cbd5e1" }}>
               <span>{en ? "Swarm size" : "蜂群數量"}</span>
               {SWARM_SIZES.map((n) => (
@@ -392,7 +326,11 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
                   {n}
                 </button>
               ))}
-              <span style={{ color: "#94a3b8", fontSize: 13 }}>{en ? "boats per click" : "艘 / 每次點擊"}</span>
+              <span style={{ color: "#94a3b8", fontSize: 13 }}>
+                {s.placingKind === "usv"
+                  ? (en ? "boats per click" : "艘 / 每次點擊")
+                  : (en ? "drones per click" : "架 / 每次點擊")}
+              </span>
             </div>
           )}
         </div>
@@ -458,12 +396,45 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
             </div>
           )}
         </div>
-        {!embedded && (
-          <div style={{ fontSize: 13, color: "#64748b", textAlign: "right" }}>{en ? "Drag the bottom-right corner to resize ⤡" : "拖拉右下角可縮放面板 ⤡"}</div>
-        )}
       </div>
-      )}
-    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div data-testid="unit-palette" style={embeddedRoot}>
+        {paletteBody}
+      </div>
+    );
+  }
+
+  return (
+    <FloatingWindow
+      id="unit-palette"
+      dataTestId="unit-palette"
+      scrollBody
+      accent="#fb923c"
+      borderColor="rgba(251, 146, 60, 0.6)"
+      background="rgba(15, 23, 42, 0.95)"
+      headerBg="rgba(251, 146, 60, 0.16)"
+      baseZ={28}
+      minW={260}
+      minH={220}
+      defaultRect={(_vw, vh) => ({
+        x: 16,
+        y: 68,
+        w: 320,
+        h: Math.max(380, vh - 84),
+      })}
+      onClose={() => editorStore.exitPlaceMode()}
+      closeTitle={en ? "Exit Plan Mode" : "退出 Plan Mode"}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 15, color: "#fed7aa", whiteSpace: "nowrap" }}>
+          <ClipboardList size={15} /> Plan Mode
+        </span>
+      }
+    >
+      {paletteBody}
+    </FloatingWindow>
   );
 }
 
@@ -478,29 +449,6 @@ const containerCollapsed: React.CSSProperties = {
   top: 220,
   left: 16,
   zIndex: 22,
-};
-
-const containerExpanded: React.CSSProperties = {
-  position: "absolute",
-  top: 68,                 // 桌面頂部列下方
-  left: 16,
-  zIndex: 24,              // 蓋過任務目標 HUD（23）：Plan Mode 時面板優先
-  width: 300,
-  minWidth: 240,
-  maxWidth: "min(720px, calc(100vw - 32px))",
-  minHeight: 120,
-  resize: "both",          // 桌面版：右下角拖拉縮放（寬度 / 高度記在 localStorage）
-  // 單位種類 + 道路阻絕 + CSV 超過一個螢幕高 → 面板內捲動（否則整頁被捲走、地圖錯位）
-  maxHeight: "calc(100vh - 84px)",
-  overflowY: "auto",
-  overscrollBehavior: "contain",
-  background: "rgba(15, 23, 42, 0.94)",
-  backdropFilter: "blur(8px)",
-  border: "2px solid #fb923c",
-  borderRadius: 8,
-  color: "#e2e8f0",
-  fontFamily: "ui-sans-serif, system-ui, sans-serif",
-  boxShadow: "0 10px 30px rgba(0,0,0,0.4)",
 };
 
 const primaryBtn: React.CSSProperties = {
@@ -524,16 +472,6 @@ const secondaryBtn: React.CSSProperties = {
   fontSize: 16, cursor: "pointer",
   fontFamily: "inherit",
   display: "flex", alignItems: "center", gap: 6, justifyContent: "center",
-};
-
-const exitBtn: React.CSSProperties = {
-  padding: "4px 10px",
-  background: "transparent",
-  color: "#94a3b8",
-  border: "1px solid rgba(148, 163, 184, 0.3)",
-  borderRadius: 4,
-  fontSize: 15, cursor: "pointer", fontFamily: "inherit",
-  display: "flex", alignItems: "center", gap: 4,
 };
 
 const labelStyle: React.CSSProperties = {

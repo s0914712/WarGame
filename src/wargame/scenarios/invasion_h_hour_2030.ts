@@ -22,6 +22,7 @@
 import { mineFieldRadiusKm } from "../sim/commands";
 import type { Scenario, Side, Unit } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
+import { PLA_052_SAM_AMMO, shipSamLoadout } from "../editor/unitFactory";
 import { SIDE_COLORS } from "../symbology/sideColors";
 
 const SIDES: Side[] = [
@@ -390,18 +391,22 @@ const RED_UNITS: Unit[] = [
     waypoints: [[119.50, 23.90], [120.20, 23.80]],
   }),
 
-  // 052D 型
+  // 052D 型（艦載 SAM 48 發）
   mkUnit("RED-052D-01", "red", "ship_surface", "052D-201", "052D 昆明級 - A", 119.95, 25.30, {
     speedKnots: 26, waypoints: [[120.40, 25.15], [120.70, 25.00]],
+    loadout: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
   mkUnit("RED-052D-02", "red", "ship_surface", "052D-202", "052D 昆明級 - B", 118.98, 24.65, {
     speedKnots: 26, waypoints: [[119.40, 24.50], [120.20, 24.40]],
+    loadout: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
   mkUnit("RED-052D-03", "red", "ship_surface", "052D-203", "052D 昆明級 - C", 117.95, 23.60, {
     speedKnots: 26, waypoints: [[119.40, 23.60], [120.00, 23.50]],
+    loadout: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
   mkUnit("RED-052D-04", "red", "ship_surface", "052D-204", "052D 昆明級 - C 後衛", 118.00, 23.42, {
     speedKnots: 26, waypoints: [[119.40, 23.05], [120.10, 23.00]],
+    loadout: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
 
   // 901 型綜合補給艦（中線後方）

@@ -6,6 +6,7 @@
  */
 import type { Scenario, Side, Unit } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
+import { PLA_052_SAM_AMMO, PLA_054_SAM_AMMO, shipSamLoadout } from "../editor/unitFactory";
 
 const SIDES: Side[] = [
   {
@@ -239,10 +240,12 @@ const RED_UNITS: Unit[] = [
   mkUnit("RED-SH-01", "red", "ship_surface", "052D-101", "052D 型驅逐艦", 119.50, 24.00, {
     speedKnots: 22,
     waypoints: [[120.00, 24.00], [120.25, 24.00]],
+    loadout: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
   mkUnit("RED-SH-02", "red", "ship_surface", "054A-579", "054A 型護衛艦", 119.30, 23.60, {
     speedKnots: 22,
     waypoints: [[119.80, 23.60], [120.05, 23.60]],
+    loadout: shipSamLoadout("ship_surface", PLA_054_SAM_AMMO),
   }),
   mkUnit("RED-SH-03", "red", "ship_surface", "055-103", "055 型驅逐艦", 119.40, 24.50, {
     speedKnots: 22,

@@ -1,20 +1,19 @@
 /**
- * 任務目標追蹤 HUD（桌面：地圖左下、控制台上方）。
+ * 任務目標追蹤 HUD（桌面：地圖左下、控制台上方，可自由移動／調整大小／收合／縮放）。
  *
  * 每條勝負條件一列：圖示 + 名稱 + 進度條 + 狀態文字；己方目標在上、敵方目標（威脅）在下。
- * 點有定位的目標 → 鏡頭飛過去。可摺疊（記在 localStorage）。
+ * 點有定位的目標 → 鏡頭飛過去。
  */
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import type { LucideIcon } from "lucide-react";
-import { Flag, Target, ShieldCheck, MapPin, Skull, Clock, ChevronDown, ChevronUp, CheckCircle2, XCircle, Swords, TrendingDown, ListChecks, Scale } from "lucide-react";
+import { Flag, Target, ShieldCheck, MapPin, Skull, Clock, CheckCircle2, XCircle, Swords, TrendingDown, ListChecks, Scale } from "lucide-react";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
 import { wargameClock } from "../../wargame/clock";
 import { computeObjectives, type ObjectiveStatus } from "../../wargame/objectives";
 import { langStore, useLang } from "../../wargame/i18n/lang";
-
-const COLLAPSE_KEY = "wargame.objectives.collapsed.v1";
+import { FloatingWindow } from "./FloatingWindow";
 
 const ICON: Record<ObjectiveStatus["kind"], LucideIcon> = {
   preserve_unit: ShieldCheck,
@@ -45,9 +44,6 @@ function subscribe(cb: () => void): () => void {
 export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: number }) {
   useSyncExternalStore(subscribe, sig, sig);
   const en = useLang() === "en";
-  const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
-  });
   const objs = current();
   if (objs.length === 0) return null;
 
@@ -59,60 +55,61 @@ export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: 
   const neutral = objs.filter((o) => o.sideId == null);
   const doneCount = mine.filter((o) => o.state === "done").length;
 
-  const toggle = () => {
-    const next = !collapsed;
-    setCollapsed(next);
-    try { localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0"); } catch { /* ignore */ }
-  };
-
   const fly = (o: ObjectiveStatus) => {
     if (!map || !o.focus) return;
     map.flyTo({ center: o.focus, zoom: Math.max(map.getZoom(), o.radiusKm ? 9 : 10), duration: 900 });
   };
 
   return (
-    <div style={{
-      position: "absolute", left: 12, bottom, zIndex: 23, width: 300,
-      background: "rgba(15, 23, 42, 0.9)", backdropFilter: "blur(6px)",
-      border: "1px solid rgba(148, 163, 184, 0.28)", borderRadius: 10,
-      color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-      boxShadow: "0 8px 24px rgba(0,0,0,0.4)", overflow: "hidden",
-    }}>
-      <button onClick={toggle} className="wg-btn" style={{
-        width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "8px 12px",
-        background: "transparent", border: "none", color: "inherit", cursor: "pointer", fontFamily: "inherit",
-      }}>
-        <Flag size={14} color="#fbbf24" />
-        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1 }}>{en ? "Objectives" : "任務目標"}</span>
-        {mine.length > 0 && (
-          <span style={{ fontSize: 12, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}>{doneCount}/{mine.length}</span>
-        )}
-        <span style={{ flex: 1 }} />
-        {neutral[0] && <span style={{ fontSize: 12, color: "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>{neutral[0].detail}</span>}
-        {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </button>
-
-      {!collapsed && (
-        <div style={{ padding: "0 10px 10px", display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto" }}>
-          {mine.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} en={en} />)}
-          {theirs.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#f87171", letterSpacing: 1, marginTop: 2 }}>
-              <Swords size={11} /> {en ? "Enemy objectives (deny)" : "敵方目標（阻止）"}
-            </div>
+    <FloatingWindow
+      id="objectives-hud"
+      dataTestId="objectives-hud"
+      collapseAnchor="bottom"
+      scrollBody
+      bodyPadding="8px 10px 10px"
+      bodyStyle={{ gap: 6 }}
+      accent="#fbbf24"
+      borderColor="rgba(148, 163, 184, 0.28)"
+      background="rgba(15, 23, 42, 0.92)"
+      baseZ={27}
+      minW={240}
+      minH={120}
+      defaultRect={(_vw, vh) => {
+        const estH = Math.min(280, Math.max(150, 56 + (mine.length + theirs.length) * 52 + (neutral[0]?.verdict ? 48 : 0)));
+        return { x: 12, y: Math.max(68, vh - bottom - estH), w: 300, h: estH };
+      }}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <Flag size={13} color="#fbbf24" style={{ flexShrink: 0 }} />
+          <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1, whiteSpace: "nowrap" }}>{en ? "Objectives" : "任務目標"}</span>
+          {mine.length > 0 && (
+            <span style={{ fontSize: 11.5, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}>{doneCount}/{mine.length}</span>
           )}
-          {theirs.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} enemy en={en} />)}
-          {neutral[0]?.verdict && (
-            <div data-testid="objectives-verdict" style={{
-              display: "flex", gap: 6, alignItems: "flex-start", fontSize: 11, lineHeight: 1.45, color: "#cbd5e1",
-              padding: "6px 8px", borderRadius: 6, background: "rgba(30, 41, 59, 0.45)", border: "1px dashed rgba(148,163,184,0.25)",
-            }}>
-              <Scale size={12} color="#fbbf24" style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{neutral[0].verdict}</span>
-            </div>
+          {neutral[0] && (
+            <span style={{ fontSize: 11.5, color: "#cbd5e1", fontFamily: "ui-monospace, monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              · {neutral[0].detail}
+            </span>
           )}
+        </span>
+      }
+    >
+      {mine.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} en={en} />)}
+      {theirs.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#f87171", letterSpacing: 1, marginTop: 2 }}>
+          <Swords size={11} /> {en ? "Enemy objectives (deny)" : "敵方目標（阻止）"}
         </div>
       )}
-    </div>
+      {theirs.map((o) => <Row key={o.idx} o={o} color={colorOf(o.sideId)} onFly={fly} enemy en={en} />)}
+      {neutral[0]?.verdict && (
+        <div data-testid="objectives-verdict" style={{
+          display: "flex", gap: 6, alignItems: "flex-start", fontSize: 11, lineHeight: 1.45, color: "#cbd5e1",
+          padding: "6px 8px", borderRadius: 6, background: "rgba(30, 41, 59, 0.45)", border: "1px dashed rgba(148,163,184,0.25)",
+        }}>
+          <Scale size={12} color="#fbbf24" style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{neutral[0].verdict}</span>
+        </div>
+      )}
+    </FloatingWindow>
   );
 }
 

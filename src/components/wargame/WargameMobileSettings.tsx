@@ -10,6 +10,8 @@ import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { CivilLayerControls } from "./CivilLayerControls";
 import { MaritimeLayerControls } from "./MaritimeLayerControls";
+import { EaipAirspaceControls } from "./EaipAirspaceControls";
+import { CaaDroneAirspaceControls } from "./CaaDroneAirspaceControls";
 import { GridLayerToggles } from "./GridLayerToggles";
 import { hexStore } from "../../wargame/hex/hexStore";
 import { AutoRouteToggle } from "./AutoRouteToggle";
@@ -23,6 +25,8 @@ import { launchTutorial } from "../TutorialOverlay";
 import { GrayzoneControls } from "./GrayzonePanel";
 import { SeaVectorControls } from "./SeaVectorControls";
 import { useLang } from "../../wargame/i18n/lang";
+import { WindFarmControls } from "./WindFarmControls";
+import { CustomDrawLayersSummary } from "./CustomDrawLayersSummary";
 
 interface Props {
   map: MapboxMap | null;
@@ -48,18 +52,34 @@ export function WargameMobileSettings({
 
       <Section label={L("底圖", "Basemap")}>
         <MapStyleSwitcher selectedId={styleId} onChange={onStyleChange} embedded />
-        <MaritimeLayerControls />
-        <CivilLayerControls />
         <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
       </Section>
 
       <Section label={L("格線 / 六角格", "Grids / hex")}>
         <GridLayerToggles fontSize={14} />
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <EaipAirspaceControls />
+        </div>
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <CaaDroneAirspaceControls />
+        </div>
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <MaritimeLayerControls marginTop={0} />
+        </div>
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <CivilLayerControls marginTop={0} showHeader />
+        </div>
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <WindFarmControls compact showHeader />
+        </div>
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <CustomDrawLayersSummary onOpenDraw={() => onCloseDock?.()} />
+        </div>
         <button type="button" className="wg-btn" data-testid="mobile-hex-panel"
           onClick={() => { hexStore.setVisible(true); hexStore.setPanelOpen(true); onCloseDock?.(); }}
           style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 6, border: "1px solid rgba(167, 139, 250, 0.45)",
             background: "rgba(167, 139, 250, 0.12)", color: "#ddd6fe", fontSize: 14, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
-          {L("六角格圖層 / 塗格（勢力範圍、地形、通行性…）", "Hex layers / paint (zones, terrain, mobility …)")}
+          {L("六角格圖層 / 塗格（地形、通行性、威脅…）", "Hex layers / paint (terrain, mobility, threat …)")}
         </button>
       </Section>
 

@@ -25,6 +25,7 @@ import { computeMatchScore } from "../wargame/sim/matchScore";
 import { leaderboardStore } from "../wargame/llm/leaderboard";
 import { t, useLang } from "../wargame/i18n/lang";
 import { sideName, scenarioName } from "../wargame/i18n/names";
+import { FloatingWindow } from "./wargame/FloatingWindow";
 import type { SimulationState } from "../wargame/types";
 
 // Apertis 統一 endpoint preset — 一個 base URL / API key，model 切換即可比 3 個
@@ -77,50 +78,37 @@ export function LLMPanel({ open, onClose }: Props) {
   };
 
   return (
-    <div
-      style={{
-        position: "fixed", inset: 0, zIndex: 100,
-        background: "rgba(2, 6, 23, 0.75)", backdropFilter: "blur(4px)",
-        display: "flex", alignItems: "center", justifyContent: "center",
+    <FloatingWindow
+      id="llm-panel"
+      dataTestId="llm-panel"
+      accent="#60a5fa"
+      borderColor="rgba(148, 163, 184, 0.38)"
+      background="#0f172a"
+      baseZ={105}
+      minW={420}
+      minH={320}
+      defaultRect={(vw, vh) => {
+        const w = Math.min(960, Math.round(vw * 0.9));
+        const h = Math.min(720, Math.round(vh * 0.84));
+        return { x: Math.max(12, Math.round((vw - w) / 2)), y: Math.max(64, Math.round((vh - h) / 2)), w, h };
       }}
-      onClick={onClose}
+      onClose={onClose}
+      headerExtra={tab !== "simple" ? (
+        <button type="button" onClick={() => setTab("simple")} style={{ ...secondaryBtn, fontSize: 12, padding: "2px 8px" }}>
+          {en ? "← Back to AI Commander" : "← 回 AI 指揮官"}
+        </button>
+      ) : undefined}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <span style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap" }}>🤖 {en ? "AI Commander" : "AI 指揮官"}</span>
+          {tab === "simple" && (
+            <span style={{ fontSize: 12, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{en
+              ? "Enter an API key, pick a model and strategy, then get an assessment or hand over command"
+              : "填 API Key、選模型與策略，看 AI 研判或讓它接手"}</span>
+          )}
+        </span>
+      }
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: "min(960px, 92vw)", height: "min(720px, 88vh)",
-          background: "#0f172a", border: "1px solid rgba(148, 163, 184, 0.3)",
-          borderRadius: 12, color: "#e2e8f0",
-          fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          display: "flex", flexDirection: "column",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
-        }}
-      >
-        {/* Header */}
-        <div style={{
-          padding: "14px 18px", borderBottom: "1px solid rgba(148, 163, 184, 0.2)",
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 22, fontWeight: 600 }}>🤖 {en ? "AI Commander" : "AI 指揮官"}</span>
-            {tab !== "simple" ? (
-              <button onClick={() => setTab("simple")} style={{ ...secondaryBtn, fontSize: 14, padding: "4px 10px" }}>
-                {en ? "← Back to AI Commander" : "← 回 AI 指揮官"}
-              </button>
-            ) : (
-              <span style={{ fontSize: 15, color: "#94a3b8" }}>{en
-                ? "Enter an API key, pick a model and strategy, then get an assessment or hand over command"
-                : "填 API Key、選模型與策略，看 AI 研判或讓它接手"}</span>
-            )}
-          </div>
-          <button
-            onClick={onClose}
-            style={{
-              width: 28, height: 28, border: "none", background: "transparent",
-              color: "#94a3b8", fontSize: 30, cursor: "pointer",
-            }}
-          >×</button>
-        </div>
 
         {/* Tabs（進階） */}
         {tab !== "simple" && <div style={{
@@ -170,8 +158,7 @@ export function LLMPanel({ open, onClose }: Props) {
           {tab === "adversary" && <AdversaryTab />}
           {tab === "scoreboard" && <ScoreboardTab />}
         </div>
-      </div>
-    </div>
+    </FloatingWindow>
   );
 }
 

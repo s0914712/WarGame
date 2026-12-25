@@ -7,15 +7,16 @@
  * 與量測共用單位；模式列切換「量測 ↔ 繪圖工具」，兩者互斥（都要攔地圖點擊）。
  */
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Ruler, Undo2, Trash2, Check, X, Spline, Square, Circle, Pentagon, Radar, Eye, EyeOff, Plus, Upload, Download, Pencil, Layers, MapPin, Tent, FileSpreadsheet, FolderOpen, ChevronDown, Type, Copy } from "lucide-react";
+import { Ruler, Undo2, Trash2, Check, X, Spline, Square, Circle, Pentagon, Radar, Eye, EyeOff, Plus, Upload, Download, Pencil, Layers, MapPin, Tent, FileSpreadsheet, FolderOpen, ChevronDown, Type, Copy, Star } from "lucide-react";
 import { formatBearing, formatDistance, rulerStore, KM_PER_NM, type RulerUnit } from "../map/rulerTool";
-import { drawStore, describeShape, layerName, DRAW_COLORS, TEXT_SIZES, type DrawKind, type DrawLayer, type DrawShape } from "../map/drawTool";
+import { drawStore, describeShape, layerName, DRAW_COLORS, DRAW_SYMBOLS, drawSymbolLabel, TEXT_SIZES, type DrawKind, type DrawLayer, type DrawShape, type DrawSymbolId } from "../map/drawTool";
 import { parseCoordList, formatDms } from "../map/parseDmsCoords";
 import {
   parseDrawFile, parseHideSiteCsv, formatHideSiteCsv, hideSiteCsvTemplate, shapeCsvTemplate,
   HIDE_SITE_DEFAULT_RADIUS_M, type ImportIssue,
 } from "../wargame/io/drawImport";
 import { decodeCsvBytes } from "../wargame/io/unitCsv";
+import { FloatingWindow } from "./wargame/FloatingWindow";
 
 const TEXT = {
   zh: {
@@ -23,18 +24,20 @@ const TEXT = {
     undo: "復原", clear: "清除", done: "結束", close: "關閉尺規",
     hint: "點地圖加點 · 雙擊結束 · 右鍵刪最後一點 · Esc 結束",
     hintDone: "已結束 —— 再點地圖開始新的量測",
-    measure: "量測", line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", sector: "扇形", arc: "弧線", point: "點", text: "文字", layersMode: "圖層",
+    measure: "量測", line: "線段", rect: "矩形", circle: "圓", polygon: "多邊形", sector: "扇形", arc: "弧線", point: "點", symbol: "符號", text: "文字", layersMode: "圖層",
     solid: "實線", dashed: "虛線", lineStyle: "線型",
+    tagLabel: "TAG 名稱（選填）", tagPh: "留空 = 自動顯示座標 / 量測值；填寫後點地圖或建立皆帶此標籤",
     drawHint: {
-      line: "點地圖加點，雙擊或 Enter 完成 · 右鍵退一點 · Esc 取消",
+      line: "點地圖加點，雙擊或 Enter 完成 · 右鍵退一點 · Esc 取消；或於下方輸入多點座標（可切虛線）",
       rect: "點第一角，再點對角完成 · Esc 取消",
-      circle: "點圓心，再點決定半徑 · Esc 取消",
+      circle: "點圓心，再點決定半徑 · Esc 取消；或於下方輸入圓心與半徑（可切虛線）",
       polygon: "點地圖加頂點，雙擊或 Enter 完成（≥ 3 點）· 右鍵退一點 · Esc 取消；或在下方輸入座標",
       sector: "點圓心 → 點起始方位（同時決定半徑）→ 順時針轉到結束方位再點 · 右鍵退一點 · Esc 取消；或在下方輸入數值（可加內半徑 = 環形射界）",
       arc: "點圓心 → 點起始方位（同時決定半徑）→ 順時針轉到結束方位再點（只畫弧線）· 右鍵退一點 · Esc 取消；或在下方輸入數值",
-      point: "點地圖放一個標記點（可在下方清單命名）· Esc 離開",
+      point: "點地圖放一個標記點，或於下方直接輸入經緯度 + TAG 名稱 · Esc 離開",
+      symbol: "選好符號與 TAG 名稱後點地圖放置，或於下方輸入經緯度直接建立 · Esc 離開",
       text: "先在下方輸入文字，再點地圖放置（可連續放）；放好可在屬性裡改內容、字級、顏色 · Esc 離開",
-      none: "選擇工具後在地圖上畫；或用「新增」匯入圖形檔、潛在隱蔽地點 CSV · 點地圖上的圖形可選取 → 複製 / 改屬性（Del 刪除、Ctrl+D 複製）",
+      none: "選擇工具後在地圖上畫；或用「新增」建立空白圖層、匯入圖形檔 / CSV · 點地圖上的圖形可選取 → 複製 / 改 TAG 與屬性（Del 刪除、Ctrl+D 複製）",
     },
     clearAll: "清除此圖層", del: "刪除",
     layers: "圖層", addLayer: "新增", importLayer: "匯入", exportLayer: "匯出 GeoJSON", rename: "重新命名",
@@ -53,10 +56,14 @@ const TEXT = {
     renameShape: "命名（地圖標籤顯示名稱；清空 = 顯示量測值）", shapeNamePh: "名稱",
     textPh: "要放在地圖上的文字", textLabel: "文字內容",
     ed: {
-      title: "選取的圖形", name: "名稱（標籤）", namePh: "空白 = 顯示量測值", content: "文字內容", inner: "圖形內文字",
-      innerPh: "顯示在圖形中央，可多行", cat: "類別", note: "備註", color: "顏色", size: "字級",
+      title: "選取的圖形", name: "名稱（TAG 標籤）", namePh: "空白 = 顯示量測值", content: "文字內容", inner: "圖形內文字",
+      innerPh: "顯示在圖形中央，可多行", cat: "類別", note: "備註", color: "顏色", size: "尺寸", symbol: "符號",
       copy: "複製", copyTip: "複製一份（往東南偏移，Ctrl+D）", del: "刪除", close: "取消選取", innerKm: "內半徑",
     },
+    ptTitle: "手動輸入點座標", ptCoord: "經緯度（十進位或度分秒）", ptAdd: "建立點", ptBad: "座標無法解讀",
+    symTitle: "選擇戰術符號", symCoordTitle: "手動輸入符號座標（選填，或直接點地圖）", symAdd: "建立符號",
+    lineTitle: "手動輸入線段 / 虛線座標", linePh: "每行一點（至少 2 點）：\n120.50, 24.10\n121.10, 24.45", lineAdd: "建立線段", lineAddDash: "建立虛線", lineFew: "至少需要 2 個點",
+    cirTitle: "手動輸入圓心與半徑", cirAdd: "建立圓", cirBadR: "半徑需為正數",
     secInner: "內半徑", secInnerPh: "可空白", arcTitle: "輸入弧線數值", arcAdd: "建立弧線",
     secTitle: "輸入扇形數值", secCenter: "圓心（經度, 緯度）", secRadius: "半徑", secFrom: "起始方位°", secTo: "結束方位°",
     secAdd: "建立扇形", secBadCenter: "圓心座標無法解讀", secBadNum: "半徑需 > 0、方位需為數字；內半徑需小於半徑",
@@ -71,18 +78,20 @@ const TEXT = {
     undo: "Undo", clear: "Clear", done: "Done", close: "Close ruler",
     hint: "Click to add points · double-click to finish · right-click removes last · Esc to finish",
     hintDone: "Finished — click the map to start a new measurement",
-    measure: "Measure", line: "Line", rect: "Rect", circle: "Circle", polygon: "Polygon", sector: "Sector", arc: "Arc", point: "Point", text: "Text", layersMode: "Layers",
+    measure: "Measure", line: "Line", rect: "Rect", circle: "Circle", polygon: "Polygon", sector: "Sector", arc: "Arc", point: "Point", symbol: "Symbol", text: "Text", layersMode: "Layers",
     solid: "Solid", dashed: "Dashed", lineStyle: "Line",
+    tagLabel: "TAG name (optional)", tagPh: "Blank = coordinates / measurements; applied to new items",
     drawHint: {
-      line: "Click to add points, double-click or Enter to finish · right-click undo · Esc cancel",
+      line: "Click to add points, double-click or Enter to finish · right-click undo · Esc cancel; or enter coordinates below (toggle dashed above)",
       rect: "Click one corner, then the opposite corner · Esc cancel",
-      circle: "Click the centre, then click to set the radius · Esc cancel",
+      circle: "Click the centre, then click to set the radius · Esc cancel; or enter centre & radius below (toggle dashed above)",
       polygon: "Click to add vertices, double-click or Enter to finish (≥ 3) · right-click undo · Esc cancel; or type coordinates below",
       sector: "Click the centre → click the start bearing (sets the radius) → sweep clockwise and click the end bearing · right-click undo · Esc cancel; or enter values below (an inner radius makes a range fan)",
       arc: "Click the centre → click the start bearing (sets the radius) → sweep clockwise and click the end bearing (arc line only) · right-click undo · Esc cancel; or enter values below",
-      point: "Click the map to drop a marker (name it in the list below) · Esc to leave",
+      point: "Click the map to drop a marker, or enter coordinates + TAG name below · Esc to leave",
+      symbol: "Pick a symbol & optional TAG name, then click the map or enter coordinates below · Esc to leave",
       text: "Type the text below, then click the map to place it (repeatable); edit content, size and colour in its properties · Esc to leave",
-      none: "Pick a tool and draw on the map, or use New to import a shape file or a potential hide site CSV · click a shape on the map to select it → copy / edit attributes (Del deletes, Ctrl+D copies)",
+      none: "Pick a tool and draw on the map, or use New to create a blank layer / import shapes · click a shape to select → copy / edit TAG & attributes (Del deletes, Ctrl+D copies)",
     },
     clearAll: "Clear layer", del: "Delete",
     layers: "Layers", addLayer: "New", importLayer: "Import", exportLayer: "Export GeoJSON", rename: "Rename",
@@ -101,10 +110,14 @@ const TEXT = {
     renameShape: "Name (shown as the map label; clear to show measurements)", shapeNamePh: "Name",
     textPh: "Text to place on the map", textLabel: "Text",
     ed: {
-      title: "Selected shape", name: "Name (label)", namePh: "blank = show measurements", content: "Text", inner: "Text inside",
-      innerPh: "shown at the shape centre; multi-line OK", cat: "Category", note: "Note", color: "Colour", size: "Size",
+      title: "Selected shape", name: "Name (TAG label)", namePh: "blank = show measurements", content: "Text", inner: "Text inside",
+      innerPh: "shown at the shape centre; multi-line OK", cat: "Category", note: "Note", color: "Colour", size: "Size", symbol: "Symbol",
       copy: "Copy", copyTip: "Duplicate (offset south-east, Ctrl+D)", del: "Delete", close: "Deselect", innerKm: "Inner radius",
     },
+    ptTitle: "Point by coordinates", ptCoord: "Coordinates (decimal or DMS)", ptAdd: "Add point", ptBad: "Coordinates not understood",
+    symTitle: "Tactical symbol", symCoordTitle: "Add by coordinates (optional, or click map)", symAdd: "Add symbol",
+    lineTitle: "Line / dashed line by coordinates", linePh: "One point per line (≥ 2):\n120.50, 24.10\n121.10, 24.45", lineAdd: "Add line", lineAddDash: "Add dashed line", lineFew: "Need at least 2 points",
+    cirTitle: "Circle by centre & radius", cirAdd: "Add circle", cirBadR: "Radius must be > 0",
     secInner: "Inner radius", secInnerPh: "optional", arcTitle: "Arc by values", arcAdd: "Create arc",
     secTitle: "Sector by values", secCenter: "Centre (lng, lat)", secRadius: "Radius", secFrom: "From bearing°", secTo: "To bearing°",
     secAdd: "Create sector", secBadCenter: "Centre coordinates not understood", secBadNum: "Radius must be > 0 and bearings numeric; inner radius must be smaller than the radius",
@@ -197,23 +210,46 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
     );
   };
 
+  const initLeft = typeof style?.left === "number" ? style.left : 16;
+  const initTop = typeof style?.top === "number" ? style.top : 68;
+
   return (
-    <div data-testid="ruler-panel" style={{ ...box, width: withDraw ? "min(370px, calc(100vw - 32px))" : 250, maxHeight: "calc(100vh - 140px)", overflowY: "auto", overflowX: "hidden", boxSizing: "border-box", padding: "9px 11px", display: "flex", flexDirection: "column", gap: 7 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <Ruler size={15} color="#f472b6" />
-        <span style={{ fontWeight: 700, fontSize: 15 }}>{t.ruler}</span>
-        <span style={{ flex: 1 }} />
-        <button className="wg-btn" onClick={closeAll} title={t.close}
-          style={{ ...iconBtn, padding: "3px 5px" }}><X size={13} /></button>
-      </div>
+    <FloatingWindow
+      id="ruler-panel"
+      dataTestId="ruler-panel"
+      scrollBody
+      bodyPadding="9px 11px"
+      bodyStyle={{ gap: 7 }}
+      accent="#f472b6"
+      borderColor={active || drawing ? "rgba(244,114,182,0.6)" : "rgba(148,163,184,0.32)"}
+      background="rgba(15,23,42,0.94)"
+      baseZ={28}
+      minW={240}
+      minH={160}
+      defaultRect={(vw, vh) => ({
+        x: Math.min(initLeft, Math.max(12, vw - (withDraw ? 386 : 266))),
+        y: initTop,
+        w: withDraw ? Math.min(370, vw - 32) : 250,
+        h: Math.max(240, Math.min(540, vh - initTop - 230)),
+      })}
+      onClose={closeAll}
+      closeTitle={t.close}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14, whiteSpace: "nowrap" }}>
+          <Ruler size={14} color="#f472b6" />
+          {t.ruler}
+        </span>
+      }
+    >
       {withDraw && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 }}>
           {modeBtn("measure", <Ruler size={12} />, t.measure)}
           {modeBtn("layers", <Layers size={12} />, t.layersMode)}
           {modeBtn("point", <MapPin size={12} />, t.point)}
+          {modeBtn("symbol", <Star size={12} />, t.symbol)}
           {modeBtn("line", <Spline size={12} />, t.line)}
-          {modeBtn("rect", <Square size={12} />, t.rect)}
           {modeBtn("circle", <Circle size={12} />, t.circle)}
+          {modeBtn("rect", <Square size={12} />, t.rect)}
           {modeBtn("polygon", <Pentagon size={12} />, t.polygon)}
           {modeBtn("sector", <Radar size={12} />, t.sector)}
           {modeBtn("arc", <ArcIcon />, t.arc)}
@@ -257,7 +293,7 @@ export function RulerControl({ lang = "zh", style, hideLauncher = false, withDra
       )}
       {/* 量測模式下也列出已畫的圖形，方便刪除 */}
       {withDraw && !drawing && <ShapeList t={t} iconBtn={iconBtn} />}
-    </div>
+    </FloatingWindow>
   );
 }
 
@@ -296,7 +332,12 @@ function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
         })}
       </div>
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.45 }}>{t.drawHint[tool ?? "none"]}</div>
+      {tool && tool !== "text" && <TagDraftInput t={t} />}
       {tool === "text" && <TextToolInput t={t} />}
+      {tool === "point" && <PointCoordInput t={t} iconBtn={iconBtn} />}
+      {tool === "symbol" && <SymbolToolInput t={t} iconBtn={iconBtn} />}
+      {tool === "line" && <CoordLineInput t={t} iconBtn={iconBtn} />}
+      {tool === "circle" && <CircleCoordInput t={t} iconBtn={iconBtn} />}
       {drawStore.getSelected() && <ShapeEditor key={drawStore.getSelected()!} t={t} iconBtn={iconBtn} />}
       {tool === "polygon" && <CoordPolygonInput t={t} iconBtn={iconBtn} />}
       {(tool === "sector" || tool === "arc") && <SectorInput key={tool} t={t} iconBtn={iconBtn} arc={tool === "arc"} />}
@@ -518,8 +559,14 @@ function ShapeList({ t, iconBtn, onlyActive = false }: { t: T; iconBtn: React.CS
         <div key={s.id} data-testid="draw-shape-row" onClick={() => { if (editing !== s.id) drawStore.select(s.id); }}
           style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer", borderRadius: 3, padding: "0 2px",
             background: drawStore.getSelected() === s.id ? "rgba(244,114,182,0.18)" : undefined }}>
-          <span style={{ width: 10, height: 10, borderRadius: 2, flexShrink: 0, boxSizing: "border-box",
-            ...(s.dash ? { border: `1.5px dashed ${s.color}` } : { background: s.color }) }} />
+          {s.kind === "symbol" ? (
+            <span style={{ display: "inline-flex", flexShrink: 0, color: s.color }} title={drawSymbolLabel(s.symbol ?? "star", isEn(t))}>
+              <SymbolSvgIcon id={s.symbol ?? "star"} size={13} />
+            </span>
+          ) : (
+            <span style={{ width: 10, height: 10, borderRadius: 2, flexShrink: 0, boxSizing: "border-box",
+              ...(s.dash ? { border: `1.5px dashed ${s.color}` } : { background: s.color }) }} />
+          )}
           {editing === s.id ? (
             <input autoFocus value={nameDraft} data-testid="draw-shape-name" placeholder={t.shapeNamePh}
               onChange={(e) => setNameDraft(e.target.value)} onBlur={commit}
@@ -582,6 +629,7 @@ function ShapeEditor({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
   const e = t.ed;
   const unit = rulerStore.getUnit();
   const isText = s.kind === "text";
+  const isSymbol = s.kind === "symbol";
   const hasArea = s.kind !== "line" && s.kind !== "arc";
   // 文字欄位在離開 / Enter 時才寫回（避免每個字都存 localStorage 與重繪）
   const [name, setName] = useState(s.name ?? "");
@@ -635,7 +683,7 @@ function ShapeEditor({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
       </div>
       <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: "#94a3b8" }}>
         {e.color} {DRAW_COLORS.map(swatch)}
-        {!isText && s.kind !== "point" && ([false, true] as const).map((d) => {
+        {!isText && !isSymbol && s.kind !== "point" && ([false, true] as const).map((d) => {
           const on = !!s.dash === d;
           return (
             <button key={String(d)} className="wg-btn" aria-pressed={on} data-testid={`draw-ed-dash-${d ? "on" : "off"}`} onClick={() => put({ dash: d })}
@@ -646,6 +694,12 @@ function ShapeEditor({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
           );
         })}
       </div>
+      {isSymbol && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ fontSize: 12, color: "#94a3b8" }}>{e.symbol}</span>
+          <SymbolPickerGrid value={s.symbol ?? "star"} color={s.color} en={isEn(t)} onChange={(sym) => put({ symbol: sym })} />
+        </div>
+      )}
       {(isText || (s.text ?? "") !== "" || hasArea) && (
         <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: "#94a3b8" }}>
           {e.size}
@@ -768,6 +822,253 @@ function CoordPolygonInput({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties 
       <button className="wg-btn" data-testid="draw-coords-add" style={{ ...iconBtn, alignSelf: "flex-start", color: "#fef9c3" }}
         onClick={create} disabled={!text.trim()}>
         <Pentagon size={12} /> {t.coordAdd}
+      </button>
+    </div>
+  );
+}
+
+/** 預設 TAG 名稱輸入列：點地圖或手動輸入座標建立圖形時自動帶入此名稱 */
+function TagDraftInput({ t }: { t: T }) {
+  const val = drawStore.getTagDraft();
+  return (
+    <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "#94a3b8" }}>
+      {t.tagLabel}
+      <div style={{ display: "flex", gap: 4 }}>
+        <input value={val} placeholder={t.tagPh} data-testid="draw-tag-input"
+          onChange={(e) => drawStore.setTagDraft(e.target.value)}
+          onKeyDown={(e) => e.stopPropagation()}
+          style={{ ...fieldStyle, flex: 1 }} />
+        {val && (
+          <button type="button" className="wg-btn" onClick={() => drawStore.setTagDraft("")}
+            style={{ padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(148,163,184,0.3)", background: "rgba(30,41,59,0.7)", color: "#94a3b8", cursor: "pointer" }}>
+            <X size={11} />
+          </button>
+        )}
+      </div>
+    </label>
+  );
+}
+
+/** 與 drawTool SDF Canvas 對應的 12 款精簡 SVG 戰術符號 */
+function SymbolSvgIcon({ id, size = 14 }: { id: DrawSymbolId; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden>
+      {id === "star" && <polygon points="24,5 29,17 42,18 32,27 35,40 24,33 13,40 16,27 6,18 19,17" fill="currentColor" />}
+      {id === "target" && <>
+        <circle cx="24" cy="24" r="14" stroke="currentColor" strokeWidth="4" />
+        <circle cx="24" cy="24" r="4.5" fill="currentColor" />
+        <path d="M24 3V11M24 37V45M3 24H11M37 24H45" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      </>}
+      {id === "flag" && <>
+        <rect x="10" y="6" width="4.5" height="36" fill="currentColor" />
+        <polygon points="14.5,7 39,7 31,16 39,25 14.5,25" fill="currentColor" />
+      </>}
+      {id === "warn" && <>
+        <polygon points="24,6 42,40 6,40" stroke="currentColor" strokeWidth="4.5" strokeLinejoin="round" />
+        <rect x="21.7" y="16" width="4.6" height="13" fill="currentColor" />
+        <circle cx="24" cy="34" r="2.8" fill="currentColor" />
+      </>}
+      {id === "radar" && <>
+        <path d="M17 24 A9 9 0 0 1 31 24" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+        <path d="M11 19 A16 16 0 0 1 37 19" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="24" cy="31" r="3.8" fill="currentColor" />
+        <path d="M24 33 L16 43 M24 33 L32 43" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      </>}
+      {id === "anchor" && <>
+        <circle cx="24" cy="11" r="4.5" stroke="currentColor" strokeWidth="4" />
+        <path d="M24 15.5V39M15 20H33M12 31A13 13 0 0 0 36 31" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+      </>}
+      {id === "plane" && <polygon points="24,5 28,17 43,25 43,30 28,26 27,36 34,41 34,44 24,41 14,44 14,41 21,36 20,26 5,30 5,25 20,17" fill="currentColor" />}
+      {id === "ship" && <>
+        <polygon points="6,28 42,28 36,39 12,39" fill="currentColor" />
+        <rect x="15" y="19" width="18" height="9" fill="currentColor" />
+        <rect x="21" y="10" width="6" height="9" fill="currentColor" />
+      </>}
+      {id === "missile" && (
+        <g transform="translate(24,24) rotate(45)">
+          <path d="M0,-19 Q6,-10 6,8 L12,16 L6,15 L4,19 L-4,19 L-6,15 L-12,16 L-6,8 Q-6,-10 0,-19 Z" fill="currentColor" />
+        </g>
+      )}
+      {id === "cross" && <>
+        <rect x="19" y="7" width="10" height="34" fill="currentColor" />
+        <rect x="7" y="19" width="34" height="10" fill="currentColor" />
+      </>}
+      {id === "diamond" && <>
+        <polygon points="24,6 42,24 24,42 6,24" stroke="currentColor" strokeWidth="4.5" strokeLinejoin="round" />
+        <circle cx="24" cy="24" r="4.5" fill="currentColor" />
+      </>}
+      {id === "square" && <>
+        <rect x="9" y="9" width="30" height="30" stroke="currentColor" strokeWidth="4.5" />
+        <rect x="19" y="19" width="10" height="10" fill="currentColor" />
+      </>}
+    </svg>
+  );
+}
+
+function SymbolPickerGrid({ value, color, en, onChange }: {
+  value: DrawSymbolId; color: string; en: boolean; onChange: (id: DrawSymbolId) => void;
+}) {
+  return (
+    <div data-testid="draw-symbol-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 }}>
+      {DRAW_SYMBOLS.map((sym) => {
+        const on = sym.id === value;
+        return (
+          <button key={sym.id} type="button" className="wg-btn" data-testid={`draw-sym-${sym.id}`} aria-pressed={on}
+            onClick={() => onChange(sym.id)}
+            style={{
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+              padding: "4px 4px", borderRadius: 4, cursor: "pointer", fontFamily: "inherit", fontSize: 11,
+              border: `1px solid ${on ? "#f472b6" : "rgba(148,163,184,0.28)"}`,
+              background: on ? "rgba(244,114,182,0.2)" : "rgba(15,23,42,0.65)",
+              color: on ? "#fce7f3" : "#cbd5e1",
+            }}>
+            <span style={{ color, display: "inline-flex", flexShrink: 0 }}><SymbolSvgIcon id={sym.id} size={13} /></span>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{en ? sym.en : sym.zh}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 點：手動輸入經緯度建立標記點 */
+function PointCoordInput({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
+  const [coord, setCoord] = useState("");
+  const [err, setErr] = useState("");
+  const parsed = coord.trim() ? parseCoordList(coord) : null;
+  const pt = parsed && parsed.badLine === null ? parsed.pts[0] : undefined;
+  const create = () => {
+    if (!pt) { setErr(t.ptBad); return; }
+    drawStore.addPointAt([pt[0], pt[1]], { name: drawStore.getTagDraft() });
+    setCoord(""); setErr("");
+  };
+  return (
+    <div data-testid="draw-point-input" style={{ display: "flex", flexDirection: "column", gap: 5, padding: "7px 8px", borderRadius: 5,
+      background: "rgba(30,41,59,0.5)", border: "1px solid rgba(148,163,184,0.2)" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>{t.ptTitle}</div>
+      <div style={{ display: "flex", gap: 5 }}>
+        <input value={coord} placeholder={"121.50, 25.03 / 121°30'E 25°02'N"} data-testid="draw-point-coord"
+          onChange={(e) => { setCoord(e.target.value); setErr(""); }}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") create(); }}
+          style={{ ...fieldStyle, flex: 1, fontFamily: "ui-monospace, monospace" }} />
+        <button type="button" className="wg-btn" data-testid="draw-point-add" onClick={create} disabled={!coord.trim()}
+          style={{ ...iconBtn, color: "#fef9c3", whiteSpace: "nowrap" }}>
+          <MapPin size={12} /> {t.ptAdd}
+        </button>
+      </div>
+      {pt && <div style={{ fontSize: 11, color: "#86efac", fontFamily: "ui-monospace, monospace" }}>{formatDms(pt[0], "lng")} {formatDms(pt[1], "lat")}</div>}
+      {err && <div style={{ fontSize: 12, color: "#fca5a5" }}>{err}</div>}
+    </div>
+  );
+}
+
+/** 符號：選取 12 款戰術符號 + 選填手動座標直接建立 */
+function SymbolToolInput({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
+  const sym = drawStore.getSymbolDraft();
+  const color = drawStore.getColor();
+  const en = isEn(t);
+  const [coord, setCoord] = useState("");
+  const [err, setErr] = useState("");
+  const parsed = coord.trim() ? parseCoordList(coord) : null;
+  const pt = parsed && parsed.badLine === null ? parsed.pts[0] : undefined;
+  const create = () => {
+    if (!pt) { setErr(t.ptBad); return; }
+    drawStore.addSymbolAt([pt[0], pt[1]], sym, { name: drawStore.getTagDraft() });
+    setCoord(""); setErr("");
+  };
+  return (
+    <div data-testid="draw-symbol-input" style={{ display: "flex", flexDirection: "column", gap: 6, padding: "7px 8px", borderRadius: 5,
+      background: "rgba(30,41,59,0.5)", border: "1px solid rgba(148,163,184,0.2)" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>{t.symTitle}</div>
+      <SymbolPickerGrid value={sym} color={color} en={en} onChange={(id) => drawStore.setSymbolDraft(id)} />
+      <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>{t.symCoordTitle}</div>
+      <div style={{ display: "flex", gap: 5 }}>
+        <input value={coord} placeholder={"121.50, 25.03 / 121°30'E 25°02'N"} data-testid="draw-symbol-coord"
+          onChange={(e) => { setCoord(e.target.value); setErr(""); }}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") create(); }}
+          style={{ ...fieldStyle, flex: 1, fontFamily: "ui-monospace, monospace" }} />
+        <button type="button" className="wg-btn" data-testid="draw-symbol-add" onClick={create} disabled={!coord.trim()}
+          style={{ ...iconBtn, color: "#fef9c3", whiteSpace: "nowrap" }}>
+          <Star size={12} /> {t.symAdd}
+        </button>
+      </div>
+      {pt && <div style={{ fontSize: 11, color: "#86efac", fontFamily: "ui-monospace, monospace" }}>{formatDms(pt[0], "lng")} {formatDms(pt[1], "lat")}</div>}
+      {err && <div style={{ fontSize: 12, color: "#fca5a5" }}>{err}</div>}
+    </div>
+  );
+}
+
+/** 線段 / 虛線：手動輸入多點座標建立 */
+function CoordLineInput({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const dash = drawStore.getDash();
+  const preview = text.trim() ? parseCoordList(text) : null;
+  const create = () => {
+    const r = parseCoordList(text);
+    if (r.badLine !== null) { setErr(`${t.coordBad.replace("{n}", String(r.badLine))}${r.badText}`); return; }
+    if (!drawStore.addLine(r.pts, { name: drawStore.getTagDraft(), dash })) { setErr(t.lineFew); return; }
+    setErr(""); setText("");
+  };
+  return (
+    <div data-testid="draw-line-input" style={{ display: "flex", flexDirection: "column", gap: 5, padding: "7px 8px", borderRadius: 5,
+      background: "rgba(30,41,59,0.5)", border: "1px solid rgba(148,163,184,0.2)" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>{t.lineTitle}</div>
+      <textarea data-testid="draw-line-coords" value={text} rows={3} placeholder={t.linePh}
+        onChange={(e) => { setText(e.target.value); setErr(""); }}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) create(); }}
+        style={{ resize: "vertical", fontFamily: "ui-monospace, monospace", fontSize: 13, padding: "5px 7px",
+          background: "#020617", color: "#e2e8f0", border: "1px solid rgba(148,163,184,0.3)", borderRadius: 4 }} />
+      {!err && preview && preview.pts.length > 0 && (
+        <div style={{ fontSize: 11, color: preview.badLine === null ? "#86efac" : "#fcd34d", fontFamily: "ui-monospace, monospace" }}>
+          {t.coordParsed.replace("{n}", String(preview.pts.length))}
+        </div>
+      )}
+      {err && <div style={{ fontSize: 12, color: "#fca5a5" }}>{err}</div>}
+      <button type="button" className="wg-btn" data-testid="draw-line-add" style={{ ...iconBtn, alignSelf: "flex-start", color: "#fef9c3" }}
+        onClick={create} disabled={!text.trim()}>
+        <Spline size={12} /> {dash ? t.lineAddDash : t.lineAdd}
+      </button>
+    </div>
+  );
+}
+
+/** 圓：手動輸入圓心座標 + 半徑建立（套用實線 / 虛線與 TAG 名稱） */
+function CircleCoordInput({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
+  const unit = rulerStore.getUnit();
+  const [center, setCenter] = useState("");
+  const [radius, setRadius] = useState("");
+  const [err, setErr] = useState("");
+  const parsed = center.trim() ? parseCoordList(center) : null;
+  const c = parsed && parsed.badLine === null ? parsed.pts[0] : undefined;
+  const u = unit === "nm" ? t.nm : t.km;
+  const create = () => {
+    if (!c) { setErr(t.secBadCenter); return; }
+    const r = Number(radius);
+    if (!radius.trim() || !Number.isFinite(r) || !(r > 0)) { setErr(t.cirBadR); return; }
+    const km = unit === "nm" ? r * KM_PER_NM : r;
+    drawStore.addCircle([c[0], c[1]], km, { name: drawStore.getTagDraft(), dash: drawStore.getDash() });
+    setCenter(""); setRadius(""); setErr("");
+  };
+  return (
+    <div data-testid="draw-circle-input" style={{ display: "flex", flexDirection: "column", gap: 5, padding: "7px 8px", borderRadius: 5,
+      background: "rgba(30,41,59,0.5)", border: "1px solid rgba(148,163,184,0.2)" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>{t.cirTitle}</div>
+      <div style={{ display: "flex", gap: 5 }}>
+        <input value={center} placeholder={"121°30'E, 25°02'N"} data-testid="draw-circle-center"
+          onChange={(e) => { setCenter(e.target.value); setErr(""); }}
+          onKeyDown={(e) => e.stopPropagation()}
+          style={{ ...fieldStyle, flex: 2, fontFamily: "ui-monospace, monospace" }} />
+        <input inputMode="decimal" value={radius} placeholder={`${t.secRadius} (${u})`} data-testid="draw-circle-radius"
+          onChange={(e) => { setRadius(e.target.value); setErr(""); }}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") create(); }}
+          style={{ ...fieldStyle, flex: 1, fontFamily: "ui-monospace, monospace" }} />
+      </div>
+      {c && <div style={{ fontSize: 11, color: "#86efac", fontFamily: "ui-monospace, monospace" }}>{formatDms(c[0], "lng")} {formatDms(c[1], "lat")}</div>}
+      {err && <div style={{ fontSize: 12, color: "#fca5a5" }}>{err}</div>}
+      <button type="button" className="wg-btn" data-testid="draw-circle-add" style={{ ...iconBtn, alignSelf: "flex-start", color: "#fef9c3" }}
+        onClick={create} disabled={!center.trim() || !radius.trim()}>
+        <Circle size={12} /> {t.cirAdd}
       </button>
     </div>
   );

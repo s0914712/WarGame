@@ -22,6 +22,7 @@ import { flagStore } from "../../wargame/editor/flagStore";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { formatStressCsv } from "../../wargame/sim/supplyStress";
 import { SupplyStressView, stressResultFor, stressResultStore } from "./SupplyStressView";
+import { FloatingWindow } from "./FloatingWindow";
 import type { Domain } from "../../wargame/types";
 
 // ── 開關狀態 ───────────────────────────────────────────────
@@ -108,44 +109,48 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
     return <span style={{ color: c }}>{max <= 0 ? "—" : `${f(cur)}/${max}`}</span>;
   };
 
-  return (
-    <div data-testid="ammo-stats" className="wg-fade-in" style={{
-      position: "absolute", top, right: isMobile ? 8 : 12, left: isMobile ? 8 : undefined, zIndex: 35,
-      width: isMobile ? undefined : panelView === "ammo" ? 600 : 900, maxHeight: `calc(100vh - ${top + (isMobile ? 90 : 230)}px)`,
-      display: "flex", flexDirection: "column",
-      borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(245, 158, 11, 0.45)",
-      boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 6px" }}>
-        <Package size={17} color="#fbbf24" />
-        <span style={{ fontSize: 17, fontWeight: 700 }}>{en ? "Logistics" : "後勤"}</span>
-        <button type="button" className="wg-btn" style={tabBtn(panelView === "roster")} onClick={() => ammoStatsStore.setView("roster")} data-testid="logi-view-roster">
-          {en ? "Unit roster" : "單位總表"}
-        </button>
-        <button type="button" className="wg-btn" style={tabBtn(panelView === "ammo")} onClick={() => ammoStatsStore.setView("ammo")} data-testid="logi-view-ammo">
-          {en ? "Missile ammo" : "飛彈彈藥"}
-        </button>
-        <button type="button" className="wg-btn" style={tabBtn(panelView === "stress")} onClick={() => ammoStatsStore.setView("stress")} data-testid="logi-view-stress">
-          {en ? "Stress test" : "壓力測試"}
-        </button>
-        {locked || sides.length <= 1
-          ? <span style={{ fontSize: 13, color: "#94a3b8" }}>{sideName}</span>
-          : (
-            <select value={sideId} onChange={(e) => setPicked(e.target.value as SideId)} data-testid="ammo-side"
-              style={{ fontSize: 13, padding: "2px 4px", borderRadius: 5, background: "rgba(30,41,59,0.9)", color: "#e2e8f0", border: "1px solid rgba(148,163,184,0.35)" }}>
-              {sides.map((s) => <option key={s.id} value={s.id}>{en ? s.displayNameEn ?? s.displayName : s.displayName}</option>)}
-            </select>
-          )}
-        <span style={{ flex: 1 }} />
-        <button type="button" className="wg-btn" data-testid="ammo-csv" onClick={exportCsv} disabled={panelView === "stress" && !stressReady}
-          title={panelView === "stress" && !stressReady ? (en ? "Run the stress test first" : "先執行壓力測試") : (en ? "Export CSV" : "匯出 CSV")}
-          style={{ ...tabBtn(false), display: "inline-flex", alignItems: "center", gap: 4 }}><Download size={13} /> CSV</button>
+  const toolbar = (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: isMobile ? "10px 12px 6px" : "8px 12px 6px", flexWrap: "wrap", flexShrink: 0 }}>
+      {isMobile && (
+        <>
+          <Package size={17} color="#fbbf24" />
+          <span style={{ fontSize: 17, fontWeight: 700 }}>{en ? "Logistics" : "後勤"}</span>
+        </>
+      )}
+      <button type="button" className="wg-btn" style={tabBtn(panelView === "roster")} onClick={() => ammoStatsStore.setView("roster")} data-testid="logi-view-roster">
+        {en ? "Unit roster" : "單位總表"}
+      </button>
+      <button type="button" className="wg-btn" style={tabBtn(panelView === "ammo")} onClick={() => ammoStatsStore.setView("ammo")} data-testid="logi-view-ammo">
+        {en ? "Missile ammo" : "飛彈彈藥"}
+      </button>
+      <button type="button" className="wg-btn" style={tabBtn(panelView === "stress")} onClick={() => ammoStatsStore.setView("stress")} data-testid="logi-view-stress">
+        {en ? "Stress test" : "壓力測試"}
+      </button>
+      {locked || sides.length <= 1
+        ? <span style={{ fontSize: 13, color: "#94a3b8" }}>{sideName}</span>
+        : (
+          <select value={sideId} onChange={(e) => setPicked(e.target.value as SideId)} data-testid="ammo-side"
+            style={{ fontSize: 13, padding: "2px 4px", borderRadius: 5, background: "rgba(30,41,59,0.9)", color: "#e2e8f0", border: "1px solid rgba(148,163,184,0.35)" }}>
+            {sides.map((s) => <option key={s.id} value={s.id}>{en ? s.displayNameEn ?? s.displayName : s.displayName}</option>)}
+          </select>
+        )}
+      <span style={{ flex: 1 }} />
+      <button type="button" className="wg-btn" data-testid="ammo-csv" onClick={exportCsv} disabled={panelView === "stress" && !stressReady}
+        title={panelView === "stress" && !stressReady ? (en ? "Run the stress test first" : "先執行壓力測試") : (en ? "Export CSV" : "匯出 CSV")}
+        style={{ ...tabBtn(false), display: "inline-flex", alignItems: "center", gap: 4 }}><Download size={13} /> CSV</button>
+      {isMobile && (
         <button type="button" className="wg-btn" onClick={() => ammoStatsStore.setOpen(false)} title={en ? "Close" : "關閉"}
           style={{ ...tabBtn(false), padding: "4px 6px" }}><X size={14} /></button>
-      </div>
+      )}
+    </div>
+  );
+
+  const inner = (
+    <>
+      {toolbar}
 
       {panelView === "roster" ? <RosterView sideId={sideId} en={en} /> : panelView === "stress" ? <SupplyStressView sideId={sideId} sideName={sideName} en={en} /> : (
-      <div style={{ overflowY: "auto", padding: "0 12px 12px" }}>
+      <div style={{ overflowY: "auto", padding: "0 12px 12px", flex: 1, minHeight: 0 }}>
         {/* 總表 */}
         <table data-testid="ammo-totals" style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
@@ -247,7 +252,47 @@ function Panel({ top, isMobile }: { top: number; isMobile: boolean }) {
         </div>
       </div>
       )}
-    </div>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <div data-testid="ammo-stats" className="wg-fade-in" style={{
+        position: "absolute", top, right: 8, left: 8, zIndex: 35,
+        maxHeight: `calc(100vh - ${top + 90}px)`,
+        display: "flex", flexDirection: "column",
+        borderRadius: 10, background: "rgba(15, 23, 42, 0.97)", border: "1px solid rgba(245, 158, 11, 0.45)",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.55)", color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
+      }}>
+        {inner}
+      </div>
+    );
+  }
+
+  return (
+    <FloatingWindow
+      id="ammo-stats"
+      dataTestId="ammo-stats"
+      accent="#f59e0b"
+      borderColor="rgba(245, 158, 11, 0.45)"
+      background="rgba(15, 23, 42, 0.97)"
+      baseZ={35}
+      minW={420}
+      minH={240}
+      defaultRect={(vw, vh) => {
+        const w = Math.min(860, vw - 24);
+        return { x: Math.max(12, vw - w - 12), y: top, w, h: Math.max(360, Math.min(620, vh - top - 230)) };
+      }}
+      onClose={() => ammoStatsStore.setOpen(false)}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>
+          <Package size={15} color="#fbbf24" />
+          {en ? "Logistics" : "後勤"}
+        </span>
+      }
+    >
+      {inner}
+    </FloatingWindow>
   );
 }
 

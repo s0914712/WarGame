@@ -111,7 +111,8 @@ function computeUtility(
   priority?: TargetPriorityProfile,
 ): number {
   const inRange = distKm <= i.core.rangeKm;
-  const aiScaleKm = i.kind === "usv" ? Math.max(20, i.core.rangeKm) : Math.max(1, i.core.rangeKm);
+  const suicideScale = i.kind === "mowa" ? 150 : i.kind === "sowa" ? 40 : i.kind === "usv" ? 20 : 1;
+  const aiScaleKm = Math.max(suicideScale, i.core.rangeKm);
   const distNorm = distKm / aiScaleKm;
   const hpFrac = e.hpCurrent / e.core.hpMax;
   // 陣營有攻擊優序 → 以使用者的類別分數取代寫死的 HVU 名單：
@@ -186,8 +187,9 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
       // 攻擊優序 0 分 = 此陣營不主動攻擊這類目標 → 不派人接近
       if (side.targetPriority && weightOf(side.targetPriority, e.kind, u.kind) <= 0) continue;
       const d = haversineKm([u.position.lng, u.position.lat], [e.position.lng, e.position.lat]);
-      // 連 2.5x 射程都搆不到的 → 不考慮（行進耗油不划算）；短射程自殺無人艇（1 km）仍由 50 km 內前推接敵
-      const maxChaseKm = Math.max(u.core.rangeKm * 2.5, u.kind === "usv" ? 50 : 0);
+      // 連 2.5x 射程都搆不到的 → 不考慮（行進耗油不划算）；短射程自殺無人艇 / 無人機（1 km）依機型保留前推接敵半徑
+      const suicideChaseKm = u.kind === "mowa" ? 150 : u.kind === "sowa" ? 40 : u.kind === "usv" ? 50 : 0;
+      const maxChaseKm = Math.max(u.core.rangeKm * 2.5, suicideChaseKm);
       if (d > maxChaseKm) continue;
       pairs.push({ unit: u, target: e, dist: d, utility: 0 });
     }

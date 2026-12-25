@@ -7,8 +7,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { Package,
   Menu, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
-  Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair, Target,
+  Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair, Target, LayoutGrid, Compass,
 } from "lucide-react";
+import { windowLayoutStore } from "../../wargame/windowLayoutStore";
+import { cursorCoordStore, type CursorCoordMode } from "../../map/cursorCoordControl";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { hexStore } from "../../wargame/hex/hexStore";
 import { gridOverlayStore, graticuleStore } from "../../wargame/grid/gridOverlayStore";
@@ -16,9 +18,10 @@ import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
-import { CivilLayerControls } from "./CivilLayerControls";
-import { MaritimeLayerControls } from "./MaritimeLayerControls";
 import { AutoRouteToggle } from "./AutoRouteToggle";
+import { civilLayerStore } from "../../wargame/civil/civilLayerStore";
+import { windFarmStore } from "../../wargame/grayzone/windFarmStore";
+import { caaDroneAirspaceStore } from "../../wargame/airspace/caaDroneAirspaceStore";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
 import { ReplayPanel } from "../ReplayPanel";
@@ -161,9 +164,9 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           </BarButton>
         )} />
         <BarButton accent="#f472b6" active={rulerActive} testId="topbar-ruler"
-          title={lang === "en" ? "Ruler & layers — measure distance / bearing; draw points, lines, rectangles, circles, polygons, sectors, arcs in your own layers; import GeoJSON / KML / CSV shapes and potential hide sites" : "尺規 / 圖層：量測距離與方位；畫點 / 線段 / 矩形 / 圓 / 多邊形 / 扇形 / 弧線（自訂圖層）；匯入 GeoJSON / KML / CSV 圖形與潛在隱蔽地點"}
+          title={lang === "en" ? "Ruler & custom layers — measure distance / bearing; create custom layers with points, tactical symbols, solid/dashed lines, circles, polygons, sectors, arcs & TAG labels; import GeoJSON / KML / CSV" : "尺規 · 自訂圖層：量測距離與方位；建立自訂圖層並輸入點 / 戰術符號 / 實虛線 / 圓 / 矩形 / 多邊形 / 扇形 / 弧線與 TAG 名稱；匯入 GeoJSON / KML / CSV"}
           onClick={() => { if (rulerActive) { rulerStore.setActive(false); drawStore.setOpen(false); } else rulerStore.setActive(true); }}>
-          <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler" : " 尺規")}
+          <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler·Layers" : " 尺規·圖層")}
         </BarButton>
         <BarButton accent="#3b82f6" active title={lang === "en" ? "LLM bridge (state export / command import / AI opponent)" : "LLM 介接（狀態匯出 / 指令匯入 / AI 對手）"} onClick={onOpenLlm}>
           <Bot size={15} />{!iconOnly && " LLM"}
@@ -212,21 +215,25 @@ function PovSelect({ minWidth }: { minWidth: number }) {
 
 function getSidesSig() { return scenarioStore.getState().scenario.sides.map((s) => s.id).join("|"); }
 
-// ── 格線 / 六角格面板開關（六角格 · 3′ 方格座標線 · 2′ 經緯網格）──
+// ── 格線 / 六角格面板開關（六角格 · 座標線 · 海域界線 / 海纜 · 防空 / 下水道 · 離岸風場）──
 function HexButton() {
   const en = useLang() === "en";
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
   const gridOn = useSyncExternalStore(gridOverlayStore.subscribe, gridOverlayStore.get);
   const gratOn = useSyncExternalStore(graticuleStore.subscribe, graticuleStore.get);
+  const civilAll = useSyncExternalStore(civilLayerStore.subscribe, civilLayerStore.getAll);
+  useSyncExternalStore(windFarmStore.subscribe, windFarmStore.getVersion, windFarmStore.getVersion);
+  useSyncExternalStore(caaDroneAirspaceStore.subscribe, caaDroneAirspaceStore.get);
   const panel = hexStore.isPanelOpen();
-  const anyOn = hexStore.isVisible() || gridOn || gratOn;
+  const anyGrid = hexStore.isVisible() || gridOn || gratOn;
+  const anyExtra = civilAll.shelters.on || civilAll.sewers.on || windFarmStore.anyOn() || caaDroneAirspaceStore.anyOn();
   return (
-    <BarButton active={panel || anyOn} accent="#a78bfa" testId="topbar-grid" title={en
-      ? (panel ? "Close the grids panel (grids stay on)" : "Grids: hex zones of control · 3′ grid reference · 2′ graticule")
-      : (panel ? "收起格線面板（格線保持顯示）" : "格線：六角格勢力範圍 · 3′ 方格座標線 · 2′ 經緯網格")}
+    <BarButton active={panel || anyGrid || anyExtra} accent="#a78bfa" testId="topbar-grid" title={en
+      ? (panel ? "Close the grids panel (layers stay on)" : "Grids · hex · eAIP / CAA drone map / maritime / civil / wind / custom layers")
+      : (panel ? "收起格線面板（已勾圖層保持顯示）" : "格線 · 六角格（eAIP 空域 / 空拍機 / 海域 / 防空 / 下水道 / 風場 / 自訂圖層）")}
       onClick={() => {
         if (panel) { hexStore.setPanelOpen(false); return; }
-        if (!anyOn) hexStore.setVisible(true);   // 什麼格線都沒開 → 一按就有六角格（與舊版相同）
+        if (!anyGrid && !anyExtra) hexStore.setVisible(true);
         hexStore.setPanelOpen(true);
       }}>
       <Hexagon size={15} />
@@ -278,11 +285,10 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
                 border: "1px solid rgba(167,139,250,0.35)", background: "rgba(167,139,250,0.1)", color: "#ddd6fe",
               }}>
               <Hexagon size={13} />
-              {en ? "Grids (hex · 3′ grid reference · 2′ graticule)…" : "格線（六角格 · 3′ 方格座標線 · 2′ 經緯網格）…"}
+              {en ? "Grids · hex · layers (maritime / civil / wind)…" : "格線 · 六角格（海域 / 防空 / 下水道 / 風場）…"}
             </button>
-            <MaritimeLayerControls />
-            <CivilLayerControls />
             <div style={{ marginTop: 10 }}><AutoRouteToggle /></div>
+            <CursorCoordModeToggle />
           </div>
           <div style={{ padding: "0 6px 8px" }}><ScheduleCsvButton onDone={() => setOpen(false)} /></div>
           {!multiplayer && (
@@ -298,10 +304,48 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
           <MenuItem icon={<GraduationCap size={16} />} onClick={act(launchTutorial)}>{en ? "UI tutorial tour" : "UI 教學導覽"}</MenuItem>
           <MenuItem icon={<HelpCircle size={16} />} onClick={act(onOpenCheat)}>{en ? "Shortcuts / UI guide" : "快捷鍵 / 介面說明"}</MenuItem>
           <MenuItem icon={<Monitor size={16} />} onClick={act(() => uiStore.setDemoMode(true))}>{en ? "Demo mode (hide UI, Esc to exit)" : "展示模式（隱藏介面，Esc 退出）"}</MenuItem>
+          <MenuItem icon={<LayoutGrid size={16} />} onClick={act(() => windowLayoutStore.resetAll())}>{en ? "Reset all window layouts" : "重設所有視窗位置與大小"}</MenuItem>
           <div style={{ height: 1, background: "rgba(148, 163, 184, 0.2)", margin: "4px 0" }} />
           <MenuItem icon={<Home size={16} />} onClick={act(() => uiStore.setLandingOpen(true))}>{en ? "Back to main menu" : "返回主選單"}</MenuItem>
         </div>
       )}
+    </div>
+  );
+}
+
+function CursorCoordModeToggle() {
+  const mode = useSyncExternalStore(cursorCoordStore.subscribe, cursorCoordStore.getMode, cursorCoordStore.getMode);
+  const en = useLang() === "en";
+  const btn = (id: CursorCoordMode, label: string) => {
+    const active = mode === id;
+    return (
+      <button
+        type="button"
+        className="wg-btn"
+        data-testid={`cursor-coord-mode-${id}`}
+        onClick={() => cursorCoordStore.setMode(id)}
+        style={{
+          flex: 1, padding: "4px 6px", borderRadius: 5, fontSize: 12, fontFamily: "inherit", cursor: "pointer",
+          fontWeight: active ? 700 : 500,
+          border: `1px solid ${active ? "#38bdf8" : "rgba(148, 163, 184, 0.25)"}`,
+          background: active ? "rgba(56, 189, 248, 0.2)" : "rgba(15, 23, 42, 0.55)",
+          color: active ? "#f8fafc" : "#94a3b8",
+        }}
+      >
+        {label}
+      </button>
+    );
+  };
+  return (
+    <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 5 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>
+        <Compass size={14} color="#38bdf8" />
+        {en ? "Cursor coordinates" : "游標經緯度位置"}
+      </div>
+      <div style={{ display: "flex", gap: 6 }}>
+        {btn("cursor", en ? "Next to cursor" : "跟隨游標右側")}
+        {btn("corner", en ? "Bottom-right" : "固定右下角")}
+      </div>
     </div>
   );
 }

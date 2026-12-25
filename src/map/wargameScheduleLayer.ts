@@ -1,15 +1,20 @@
 /**
- * 地面單位行程表圖層：每個站點畫編號圓點 + 標籤「項次 地點 T+HH:MM（✓ 已到）」，
- * 以及單位 → 各站點的淡色連線。行程表對話框編輯中的草稿站點以橘色預覽。
+ * 規劃路徑與行程表圖層：
+ *   - 每個行程站點畫編號圓點 + 標籤「項次 地點 T+HH:MM（✓ 已到）」
+ *   - 「顯示規劃路徑」開啟時（autoRouteStore.isShowPlannedRoutes）：
+ *     * 已套用行程或航線的所有可見單位 → 畫出實際展開的規劃路徑（沿道路 / 海上繞陸 / BFS 曲線）
+ *     * 行程表對話框編輯中的草稿 → 畫出即時展開的實際橘色規劃路徑與編號站點
+ *   - 關閉「顯示規劃路徑」時隱藏路徑線（站點僅在編輯草稿時保留標點）。
  *
- * 戰爭迷霧開啟且有觀點陣營時，只顯示己方行程。
+ * 戰爭迷霧開啟且有觀點陣營時，只顯示己方單位路徑與行程。
  */
 import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import { unitMenuStore } from "../wargame/editor/unitMenuStore";
 import { effectiveSchedule, formatSimClock } from "../wargame/sim/schedule";
-import type { SimulationState } from "../wargame/types";
+import { autoRouteStore } from "./autoRoute";
+import type { LngLat, SimulationState, Unit } from "../wargame/types";
 
 const SRC_PT = "wg-sched-pt";
 const SRC_LN = "wg-sched-ln";
@@ -25,33 +30,62 @@ function visibleSide(sideId: string): boolean {
   return sideId === pov;
 }
 
+function effectiveWaypoints(u: Unit, state: SimulationState): LngLat[] {
+  let wps: LngLat[] = u.waypoints;
+  for (const c of state.pendingCommands) {
+    if (c.unitId !== u.id) continue;
+    if (c.kind === "set_waypoints" || c.kind === "relocate") wps = c.waypoints;
+    else if (c.kind === "hold") wps = [];
+  }
+  return wps;
+}
+
 function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: GeoJSON.FeatureCollection } {
+  const showRoutes = autoRouteStore.isShowPlannedRoutes();
   const colors = new Map(state.scenario.sides.map((s) => [s.id, s.colorPrimary]));
   const pts: GeoJSON.Feature[] = [];
   const lns: GeoJSON.Feature[] = [];
   const draft = unitMenuStore.getDraft();
   const draftIdSet = new Set(draft.unitIds.length > 0 ? draft.unitIds : (draft.unitId ? [draft.unitId] : []));
+
   for (const u of Object.values(state.units)) {
     if (u.hpCurrent <= 0 || !visibleSide(u.sideId)) continue;
     if (draftIdSet.has(u.id)) continue;   // 編輯中 → 只畫草稿
-    const sched = effectiveSchedule(u, state.pendingCommands);
-    if (!sched || sched.length === 0) continue;
     const color = colors.get(u.sideId) ?? "#94a3b8";
-    const line: [number, number][] = [[u.position.lng, u.position.lat]];
-    for (const s of sched) {
-      const done = s.reachedSimSec !== undefined;
-      if (!done) line.push([s.lng, s.lat]);
-      pts.push({
-        type: "Feature",
-        properties: {
-          color, done: done ? 1 : 0, num: String(s.seq),
-          label: `${u.callsign} #${s.seq}${s.name ? " " + s.name : ""}\n${formatSimClock(s.arriveSimSec)}${done ? " ✓" : ""}`,
-        },
-        geometry: { type: "Point", coordinates: [s.lng, s.lat] },
-      });
+    const sched = effectiveSchedule(u, state.pendingCommands);
+    const wps = effectiveWaypoints(u, state);
+
+    if (showRoutes) {
+      if (wps.length > 0) {
+        // 優先畫實際展開的規劃路徑（沿道路 / 繞陸 / BFS 航點曲線）
+        lns.push({
+          type: "Feature",
+          properties: { color, draft: 0 },
+          geometry: { type: "LineString", coordinates: [[u.position.lng, u.position.lat], ...wps] },
+        });
+      } else if (sched && sched.length > 0) {
+        const line: [number, number][] = [[u.position.lng, u.position.lat]];
+        for (const s of sched) if (s.reachedSimSec === undefined) line.push([s.lng, s.lat]);
+        if (line.length >= 2) {
+          lns.push({ type: "Feature", properties: { color, draft: 0 }, geometry: { type: "LineString", coordinates: line } });
+        }
+      }
+      if (sched && sched.length > 0) {
+        for (const s of sched) {
+          const done = s.reachedSimSec !== undefined;
+          pts.push({
+            type: "Feature",
+            properties: {
+              color, done: done ? 1 : 0, num: String(s.seq),
+              label: `${u.callsign} #${s.seq}${s.name ? " " + s.name : ""}\n${formatSimClock(s.arriveSimSec)}${done ? " ✓" : ""}`,
+            },
+            geometry: { type: "Point", coordinates: [s.lng, s.lat] },
+          });
+        }
+      }
     }
-    if (line.length >= 2) lns.push({ type: "Feature", properties: { color }, geometry: { type: "LineString", coordinates: line } });
   }
+
   if (draft.unitId) {
     const draftIds = draft.unitIds.length > 0 ? draft.unitIds : [draft.unitId];
     for (const d of draft.stops) {
@@ -61,11 +95,21 @@ function build(state: SimulationState): { pts: GeoJSON.FeatureCollection; lns: G
         geometry: { type: "Point", coordinates: [d.lng, d.lat] },
       });
     }
-    for (const id of draftIds) {
-      const u = state.units[id];
-      if (!u) continue;
-      const line: [number, number][] = [[u.position.lng, u.position.lat], ...draft.stops.map((d): [number, number] => [d.lng, d.lat])];
-      if (line.length >= 2) lns.push({ type: "Feature", properties: { color: DRAFT }, geometry: { type: "LineString", coordinates: line } });
+    if (showRoutes) {
+      if (draft.routeLines && draft.routeLines.length > 0) {
+        for (const line of draft.routeLines) {
+          if (line.length >= 2) {
+            lns.push({ type: "Feature", properties: { color: DRAFT, draft: 1 }, geometry: { type: "LineString", coordinates: line } });
+          }
+        }
+      } else {
+        for (const id of draftIds) {
+          const u = state.units[id];
+          if (!u) continue;
+          const line: [number, number][] = [[u.position.lng, u.position.lat], ...draft.stops.map((d): [number, number] => [d.lng, d.lat])];
+          if (line.length >= 2) lns.push({ type: "Feature", properties: { color: DRAFT, draft: 1 }, geometry: { type: "LineString", coordinates: line } });
+        }
+      }
     }
   }
   return { pts: { type: "FeatureCollection", features: pts }, lns: { type: "FeatureCollection", features: lns } };
@@ -81,7 +125,13 @@ export function attachWargameScheduleLayer(map: MapboxMap): () => void {
 
   map.addLayer({
     id: L_LINE, type: "line", source: SRC_LN,
-    paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-opacity": 0.6, "line-dasharray": [1, 2] },
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": ["get", "color"],
+      "line-width": ["case", ["==", ["get", "draft"], 1], 2.8, 2],
+      "line-opacity": ["case", ["==", ["get", "draft"], 1], 0.9, 0.65],
+      "line-dasharray": [2, 1.5],
+    },
   });
   map.addLayer({
     id: L_DOT, type: "circle", source: SRC_PT,
@@ -125,8 +175,9 @@ export function attachWargameScheduleLayer(map: MapboxMap): () => void {
   const u1 = scenarioStore.subscribe(() => refresh());
   const u2 = viewStore.subscribe(() => refresh(true));
   const u3 = unitMenuStore.subscribe(() => refresh(true));
+  const u4 = autoRouteStore.subscribe(() => refresh(true));
   return () => {
-    u1(); u2(); u3();
+    u1(); u2(); u3(); u4();
     if (timer) clearTimeout(timer);
     for (const id of layers) if (map.getLayer(id)) map.removeLayer(id);
     for (const id of [SRC_PT, SRC_LN]) if (map.getSource(id)) map.removeSource(id);

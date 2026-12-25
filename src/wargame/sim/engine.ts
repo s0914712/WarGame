@@ -26,6 +26,7 @@ import { runRtb } from "./rtb";
 import { deriveSonarEnv } from "./acousticEnvironment";
 import { runElectronicWarfare } from "./electronicWarfare";
 import { runMines } from "./mines";
+import { isSuicideSwarmKind } from "../editor/swarmCluster";
 import type { SonarEnv } from "./sonar";
 
 const SUBTICK_MAX_SEC = 0.5;
@@ -61,8 +62,8 @@ export function tick(state: SimulationState, dtSec: number): SimulationState {
   const unitsMoved: Record<UnitId, Unit> = {};
   for (const u0 of Object.values(unitsAfterRtb)) {
     let u = u0;
-    // 自殺無人艇已鎖定目標（如右鍵攻擊）且無行程表 → 最後一段持續追擊移動中目標直到進射程自爆
-    if (u.kind === "usv" && u.engagingTargetId && (!u.schedule || u.schedule.length === 0)) {
+    // 自殺無人艇 / 自殺無人機已鎖定目標（自動衝撞或右鍵攻擊）且無行程表 → 最後一段持續全速追擊移動中目標直到進射程自爆
+    if (isSuicideSwarmKind(u.kind) && u.engagingTargetId && (!u.schedule || u.schedule.length === 0)) {
       const chase = unitsAfterRtb[u.engagingTargetId];
       if (chase && chase.hpCurrent > 0 && u.waypoints.length <= 1) {
         u = {

@@ -1,8 +1,8 @@
 /**
  * 格線面板的「六角格圖層」區（HexToolbar 內，六角格開著時顯示）。
  *
- *   圖層清單：[👁] 勢力範圍 / 自訂圖層（點列 = 切換編輯圖層；上面的圖層畫在上面）  [+ 新增圖層 ▾ 範本]
- *   編輯區：勢力範圍 → 陣營筆刷；自訂圖層 → 狀態筆刷（可改名稱 / 顏色 / 格內短字、新增 / 刪除狀態）
+ *   圖層清單：[👁] 自訂圖層（點列 = 切換編輯圖層；上面的圖層畫在上面）  [+ 新增圖層 ▾ 範本]
+ *   編輯區：狀態筆刷（可改名稱 / 顏色 / 格內短字、新增 / 刪除狀態）
  *           + 樣式（填色 / 框線）、透明度、格內文字、改名 / 上移 / 下移 / 刪除
  *   工具：擦除 / 移動 / 查詢（點格看各圖層狀態）/ 清除目前圖層
  *   匯出 JSON / CSV、匯入（.json / .csv）、CSV 範本
@@ -11,18 +11,17 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowDown, ArrowUp, Download, Eraser, Eye, EyeOff, FileText, Hand, Pencil, Plus, Search, Trash2, Upload, X,
 } from "lucide-react";
-import { hexStore, ZONES_LAYER, type HexBrush } from "../../wargame/hex/hexStore";
+import { hexStore, type HexBrush } from "../../wargame/hex/hexStore";
 import { hexLayerStore } from "../../wargame/hex/hexLayerStore";
 import { HEX_AREA_KM2 } from "../../wargame/hex/hexGrid";
 import {
   HEX_LAYER_PRESETS, countByStatus, hexLayersCsv, hexLayersCsvTemplate, hexLayersToJson, layerName,
-  parseHexLayersCsv, parseHexLayersJson, statusAbbr, statusLabel, type HexLayer, type ZonesCsvRef,
+  parseHexLayersCsv, parseHexLayersJson, statusAbbr, statusLabel, type HexLayer,
 } from "../../wargame/hex/hexLayers";
 import { decodeCsvBytes } from "../../wargame/io/unitCsv";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { netStore } from "../../wargame/net/netStore";
 import { useLang } from "../../wargame/i18n/lang";
-import { sideName } from "../../wargame/i18n/names";
 
 const HEX_CLIP = "polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%)";
 
@@ -35,14 +34,6 @@ function download(name: string, text: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function zonesRef(): ZonesCsvRef {
-  const sides = scenarioStore.getState().scenario.sides;
-  return {
-    cells: hexStore.getCells(),
-    sides: sides.map((s) => ({ id: s.id, name: s.displayName, ...(s.displayNameEn ? { nameEn: s.displayNameEn } : {}) })),
-  };
-}
-
 export function HexLayersSection() {
   useSyncExternalStore(hexStore.subscribe, hexStore.getVersion, hexStore.getVersion);
   const en = useLang() === "en";
@@ -50,7 +41,7 @@ export function HexLayersSection() {
   const active = hexStore.getActiveLayer();
   const brush = hexStore.getBrush();
   const layers = hexLayerStore.list();
-  const custom = active === ZONES_LAYER ? undefined : hexLayerStore.get(active);
+  const custom = active ? hexLayerStore.get(active) : undefined;
   const [addOpen, setAddOpen] = useState(false);
   const [editStatuses, setEditStatuses] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -68,11 +59,6 @@ export function HexLayersSection() {
   useEffect(() => { setRenaming(false); setEditStatuses(false); setConfirm(null); }, [active]);
 
   const scn = scenarioStore.getState().scenario;
-  const sides = scn.sides
-    .filter((s) => s.isHostileTo.length > 0 || s.isPlayer)
-    .filter((s) => netStore.canControlSide(s.id));
-  const zoneCounts = hexStore.countBySide();
-  const zoneTotal = Object.values(zoneCounts).reduce((a, n) => a + (n ?? 0), 0);
 
   const toggleBrush = (b: HexBrush) => hexStore.setBrush(brush === b ? null : b);
   const say = (text: string, bad = false) => { setMsg({ text, bad }); };
@@ -85,10 +71,10 @@ export function HexLayersSection() {
   };
 
   const exportJson = () => {
-    download(`hex-layers-${scn.id}.json`, hexLayersToJson(layers, hexStore.getCells(), scn.id), "application/json");
+    download(`hex-layers-${scn.id}.json`, hexLayersToJson(layers, null, scn.id), "application/json");
   };
   const exportCsv = () => {
-    download(`hex-layers-${scn.id}.csv`, hexLayersCsv(layers, zonesRef(), en), "text/csv;charset=utf-8");
+    download(`hex-layers-${scn.id}.csv`, hexLayersCsv(layers, null, en), "text/csv;charset=utf-8");
   };
   const onFile = async (f: File) => {
     const buf = await f.arrayBuffer();
@@ -97,14 +83,16 @@ export function HexLayersSection() {
       const r = parseHexLayersJson(new TextDecoder().decode(buf), scn.sides.map((s) => s.id));
       if (!r.ok) { say(L(r.error, r.errorEn), true); return; }
       const n = hexLayerStore.importLayers(r.layers);
-      const z = r.zones ? hexStore.importCells(r.zones) : 0;
-      say(L(`已匯入 ${n} 個圖層${z ? `、${z} 格勢力範圍` : ""}`, `Imported ${n} layer(s)${z ? `, ${z} zone hex(es)` : ""}`));
+      if (n > 0 && !hexStore.getActiveLayer()) {
+        const first = hexLayerStore.list()[0];
+        if (first) hexStore.setActiveLayer(first.id);
+      }
+      say(L(`已匯入 ${n} 個圖層`, `Imported ${n} layer(s)`), n === 0);
       return;
     }
-    const r = parseHexLayersCsv(decodeCsvBytes(buf), layers, zonesRef());
+    const r = parseHexLayersCsv(decodeCsvBytes(buf), layers, null);
     hexLayerStore.replaceAll(r.layers);
-    const z = hexStore.importCells(r.zones);
-    void z;
+    if (!hexStore.getActiveLayer() && r.layers[0]) hexStore.setActiveLayer(r.layers[0].id);
     const issues = r.issues.slice(0, 3).map((i) => `${L("第", "line ")}${i.line}${L(" 列", "")}：${L(i.message, i.messageEn)}`).join("；");
     say(
       L(`已塗 ${r.painted} 格${r.createdLayers.length ? `，新增圖層：${r.createdLayers.join("、")}` : ""}${r.issues.length ? `；${r.issues.length} 列略過（${issues}）` : ""}`,
@@ -144,91 +132,57 @@ export function HexLayersSection() {
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <LayerRow
-          testLayer={ZONES_LAYER}
-          name={L("勢力範圍", "Zones of control")}
-          colors={sides.map((s) => s.colorPrimary)}
-          count={zoneTotal}
-          visible={hexStore.isZonesVisible()}
-          active={active === ZONES_LAYER}
-          en={en}
-          onEye={() => hexStore.setZonesVisible(!hexStore.isZonesVisible())}
-          onSelect={() => hexStore.setActiveLayer(ZONES_LAYER)}
-        />
-        {layers.map((l) => (
-          <LayerRow key={l.id}
-            testLayer={l.id}
-            name={layerName(l, en)}
-            colors={l.statuses.map((s) => s.color)}
-            count={layerCount(l)}
-            visible={l.visible}
-            active={active === l.id}
-            outline={l.style === "outline"}
-            en={en}
-            onEye={() => hexLayerStore.setVisible(l.id, !l.visible)}
-            onSelect={() => hexStore.setActiveLayer(l.id)}
-          />
-        ))}
-      </div>
+      {layers.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          {layers.map((l) => (
+            <LayerRow key={l.id}
+              testLayer={l.id}
+              name={layerName(l, en)}
+              colors={l.statuses.map((s) => s.color)}
+              count={layerCount(l)}
+              visible={l.visible}
+              active={active === l.id}
+              outline={l.style === "outline"}
+              en={en}
+              onEye={() => hexLayerStore.setVisible(l.id, !l.visible)}
+              onSelect={() => hexStore.setActiveLayer(l.id)}
+            />
+          ))}
+        </div>
+      )}
 
-      <div style={{ height: 1, background: "rgba(148,163,184,0.18)", margin: "2px 0" }} />
-
-      {/* ── 編輯區 ── */}
-      {!custom ? (
+      {/* ── 編輯區（僅自訂圖層） ── */}
+      {custom && (
         <>
-          <div style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600 }}>{L("勢力範圍標示", "Zones of control")}</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {sides.map((s) => {
-              const n = zoneCounts[s.id] ?? 0;
-              const on = brush === s.id;
-              return (
-                <button key={s.id} className="wg-btn" data-testid="hex-status" data-status={s.id} onClick={() => toggleBrush(s.id)}
-                  title={en ? `Paint hexes for ${sideName(s, true)}` : `以 ${s.displayName} 勢力塗格`}
-                  style={{ ...rowBtn, border: `1px solid ${on ? s.colorPrimary : "rgba(148,163,184,0.22)"}`, background: on ? `${s.colorPrimary}33` : "rgba(30,41,59,0.6)" }}>
-                  <span style={{ width: 14, height: 14, flexShrink: 0, background: s.colorPrimary, opacity: 0.85, clipPath: HEX_CLIP }} />
-                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sideName(s, en)}</span>
-                  <span style={countText}>{en ? `${n} hex` : `${n} 格`} · {(n * HEX_AREA_KM2).toLocaleString()} km²</span>
-                </button>
-              );
-            })}
-          </div>
-          {zoneTotal > 0 && sides.length >= 2 && (
-            <div style={{ display: "flex", height: 4, borderRadius: 2, overflow: "hidden", background: "rgba(148,163,184,0.15)" }}>
-              {sides.map((s) => (
-                <span key={s.id} style={{ width: `${((zoneCounts[s.id] ?? 0) / zoneTotal) * 100}%`, background: s.colorPrimary, transition: "width 0.3s" }} />
-              ))}
-            </div>
-          )}
+          <div style={{ height: 1, background: "rgba(148,163,184,0.18)", margin: "2px 0" }} />
+          <CustomLayerEditor
+            layer={custom}
+            index={layers.findIndex((l) => l.id === custom.id)}
+            total={layers.length}
+            en={en}
+            brush={brush}
+            renaming={renaming}
+            setRenaming={setRenaming}
+            editStatuses={editStatuses}
+            setEditStatuses={setEditStatuses}
+            confirmDelete={confirm === "delete"}
+            onDelete={() => {
+              if (confirm === "delete") { hexLayerStore.remove(custom.id); setConfirm(null); }
+              else setConfirm("delete");
+            }}
+            onBrush={toggleBrush}
+          />
         </>
-      ) : (
-        <CustomLayerEditor
-          layer={custom}
-          index={layers.findIndex((l) => l.id === custom.id)}
-          total={layers.length}
-          en={en}
-          brush={brush}
-          renaming={renaming}
-          setRenaming={setRenaming}
-          editStatuses={editStatuses}
-          setEditStatuses={setEditStatuses}
-          confirmDelete={confirm === "delete"}
-          onDelete={() => {
-            if (confirm === "delete") { hexLayerStore.remove(custom.id); setConfirm(null); }
-            else setConfirm("delete");
-          }}
-          onBrush={toggleBrush}
-        />
       )}
 
       {/* ── 工具 ── */}
       {(() => {
-        const activeCount = custom ? layerCount(custom) : zoneTotal;
+        const activeCount = custom ? layerCount(custom) : 0;
         return (
           <div style={{ display: "flex", gap: 4 }}>
-            <button className="wg-btn" data-testid="hex-tool-erase" onClick={() => toggleBrush("erase")}
+            <button className="wg-btn" data-testid="hex-tool-erase" disabled={!custom} onClick={() => toggleBrush("erase")}
               title={L("橡皮擦：拖曳清除目前圖層的格子", "Eraser: drag to clear hexes in the current layer")}
-              style={{ ...toolBtn, ...(brush === "erase" ? toolOn : {}) }}>
+              style={{ ...toolBtn, ...(brush === "erase" ? toolOn : {}), color: custom ? toolBtn.color : "#475569", cursor: custom ? "pointer" : "default" }}>
               <Eraser size={14} /> {L("擦除", "Erase")}
             </button>
             <button className="wg-btn" data-testid="hex-tool-pan" onClick={() => hexStore.setBrush(null)}
@@ -237,14 +191,15 @@ export function HexLayersSection() {
               <Hand size={14} /> {L("移動", "Pan")}
             </button>
             <button className="wg-btn" data-testid="hex-tool-inspect" onClick={() => toggleBrush("inspect")}
-              title={L("查詢：點一格看它在每個圖層的狀態", "Inspect: click a hex to see its status in every layer")}
+              title={L("查詢：點一格看座標與各圖層狀態", "Inspect: click a hex to see its coordinates and layer statuses")}
               style={{ ...toolBtn, ...(brush === "inspect" ? toolOn : {}) }}>
               <Search size={14} /> {L("查詢", "Inspect")}
             </button>
             <button className="wg-btn" data-testid="hex-tool-clear" disabled={activeCount === 0}
               onClick={() => {
+                if (!custom) return;
                 if (confirm !== "clear") { setConfirm("clear"); return; }
-                if (custom) hexLayerStore.clearLayer(custom.id); else hexStore.clear();
+                hexLayerStore.clearLayer(custom.id);
                 setConfirm(null);
               }}
               title={L("清除目前圖層所有格子", "Clear every hex in the current layer")}
@@ -258,12 +213,12 @@ export function HexLayersSection() {
 
       {/* ── 匯入 / 匯出 ── */}
       <div style={{ display: "flex", gap: 4 }}>
-        <button className="wg-btn" data-testid="hexlayer-export-json" onClick={exportJson}
-          title={L("匯出全部圖層（含勢力範圍）JSON，可給其他玩家 / 統裁匯入", "Export all layers (incl. zones) as JSON for other players / umpire")}
-          style={toolBtn}><Download size={13} /> JSON</button>
-        <button className="wg-btn" data-testid="hexlayer-export-csv" onClick={exportCsv}
+        <button className="wg-btn" data-testid="hexlayer-export-json" disabled={layers.length === 0} onClick={exportJson}
+          title={L("匯出全部自訂圖層 JSON，可給其他玩家 / 統裁匯入", "Export all custom layers as JSON for other players / umpire")}
+          style={{ ...toolBtn, color: layers.length === 0 ? "#475569" : toolBtn.color, cursor: layers.length === 0 ? "default" : "pointer" }}><Download size={13} /> JSON</button>
+        <button className="wg-btn" data-testid="hexlayer-export-csv" disabled={layers.length === 0} onClick={exportCsv}
           title={L("匯出 CSV（一格一列：圖層 / 狀態 / 緯經度 / 六角格 / 方格）", "Export CSV (one row per hex: layer / status / lat-lon / hex / grid)")}
-          style={toolBtn}><Download size={13} /> CSV</button>
+          style={{ ...toolBtn, color: layers.length === 0 ? "#475569" : toolBtn.color, cursor: layers.length === 0 ? "default" : "pointer" }}><Download size={13} /> CSV</button>
         <button className="wg-btn" data-testid="hexlayer-import" onClick={() => fileRef.current?.click()}
           title={L("匯入 .json 圖層檔或 .csv（沒有的圖層 / 狀態自動新增）", "Import a .json layers file or a .csv (missing layers / statuses are created)")}
           style={toolBtn}><Upload size={13} /> {L("匯入", "Import")}</button>
@@ -284,14 +239,14 @@ export function HexLayersSection() {
 
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.5 }}>
         {brush === "inspect"
-          ? L("點地圖上任一格，看它在每個圖層的狀態", "Click any hex to see its status in every layer")
+          ? L("點地圖上任一格，看座標與它在每個圖層的狀態", "Click any hex to see its coordinates and layer statuses")
           : brush
             ? (en
               ? <><b style={{ color: "#e2e8f0" }}>Hold and drag</b> to paint · <b style={{ color: "#e2e8f0" }}>Esc</b> stops painting</>
               : <>左鍵<b style={{ color: "#e2e8f0" }}>按住拖曳</b>連續塗格 · <b style={{ color: "#e2e8f0" }}>Esc</b> 結束塗色</>)
             : custom
               ? L("選一個狀態開始塗格；面板上面的圖層畫在上面", "Pick a status to start painting; layers higher in the list draw on top")
-              : L("選陣營標示勢力範圍，或「新增圖層」自訂地形 / 通行性 / 威脅等狀態", "Pick a side to mark zones, or add a layer for terrain / mobility / threat …")}
+              : L("按「新增圖層」自訂地形 / 通行性 / 威脅等狀態，或用「查詢」點格看座標", "Add a layer for terrain / mobility / threat …, or use Inspect to check hex coordinates")}
         {netStore.isMultiplayer() && <div style={{ color: "#64748b" }}>{L("多人模式：標記僅存在本機，不會同步給其他玩家（可匯出 JSON 分享）", "Multiplayer: markings stay on this device (export JSON to share)")}</div>}
       </div>
     </div>

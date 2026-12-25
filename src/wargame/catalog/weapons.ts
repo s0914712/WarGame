@@ -94,10 +94,11 @@ export const WEAPONS: Record<string, WeaponSpec> = {
     targetDomains: ["air"], interceptProfiles: ["cruise", "ballistic", "pop_up"],
     cooldownSec: 8, salvoPerThreat: 2, speedKnots: 4200,
   },
-  // 一次性攻擊無人機彈頭（SOWA / MOWA）：無人機本身就是彈體，可被點防禦 / SAM 攔截（cruise）
+  // 一次性攻擊無人機彈頭（SOWA / MOWA）：無人機本身就是彈體，接近 50 m 內引爆自毀，可被點防禦 / SAM 攔截（cruise）
   owa_small: {
     id: "owa_small", name: "小型自殺無人機", nameEn: "Small loitering munition", rangeKm: "core", pKill: 0.7,
     targetDomains: ["sea", "land"], profile: "cruise", damageFrac: 0.12, oneWay: true, antiPersonnel: true,
+    proximityRadiusKm: 0.05, proximityDamageHp: 20,
   },
   owa_medium: {
     id: "owa_medium", name: "中型自殺無人機", nameEn: "Medium loitering munition", rangeKm: "core", pKill: 0.65,

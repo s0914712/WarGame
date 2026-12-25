@@ -27,13 +27,15 @@ import { gridRefToLngLat, gridRefOf } from "../grid/gridRef";
 import { formatDms } from "../search/dms";
 import { parseCsvTable } from "./unitCsv";
 import { csvCell, unguardCsvText } from "./csvCell";
+import { parseDrawSymbol, type DrawSymbolId } from "./drawSymbols";
 
-export type ImportKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point" | "text";
-export const IMPORT_KINDS: readonly ImportKind[] = ["line", "rect", "circle", "polygon", "sector", "arc", "point", "text"];
+export type { DrawSymbolId };
+export type ImportKind = "line" | "rect" | "circle" | "polygon" | "sector" | "arc" | "point" | "symbol" | "text";
+export const IMPORT_KINDS: readonly ImportKind[] = ["line", "rect", "circle", "polygon", "sector", "arc", "point", "symbol", "text"];
 
 export interface ImportedShape {
   kind: ImportKind;
-  /** 同 DrawShape.pts 的語意（circle：[圓心, 圓周點]；sector / arc：[圓心, 起始方位圓周點, 結束方位點]；point：[點]） */
+  /** 同 DrawShape.pts 的語意（circle：[圓心, 圓周點]；sector / arc：[圓心, 起始方位圓周點, 結束方位點]；point / symbol：[點]） */
   pts: LngLat[];
   name?: string;
   /** 類別（標籤第二行，例「林地」） */
@@ -44,10 +46,12 @@ export interface ImportedShape {
   dash?: boolean;
   /** 扇形內半徑（km）→ 環形扇區 */
   innerKm?: number;
-  /** 文字字級（px，text 用） */
+  /** 文字字級（px，text 用）或符號尺寸基準 */
   size?: number;
   /** 圖形內文字（顯示在圖形中央） */
   text?: string;
+  /** 戰術符號圖示 id（kind === "symbol" 時使用） */
+  symbol?: DrawSymbolId;
 }
 
 export interface ImportIssue { line: number; zh: string; en: string }
@@ -57,7 +61,7 @@ export interface ImportResult { shapes: ImportedShape[]; issues: ImportIssue[] }
 export const HIDE_SITE_DEFAULT_RADIUS_M = 500;
 export const HIDE_SITE_COLOR = "#fb923c";
 
-export const minPtsOf = (k: ImportKind): number => (k === "point" || k === "text" ? 1 : k === "polygon" || k === "sector" || k === "arc" ? 3 : 2);
+export const minPtsOf = (k: ImportKind): number => (k === "point" || k === "symbol" || k === "text" ? 1 : k === "polygon" || k === "sector" || k === "arc" ? 3 : 2);
 
 // ── 幾何 ─────────────────────────────────────────────
 const R_KM = 6371.0088;
@@ -88,6 +92,7 @@ const KIND_ALIASES: Record<string, ImportKind> = {
   sector: "sector", 扇形: "sector", 扇區: "sector", fan: "sector", rangefan: "sector", wedge: "sector", 射界: "sector",
   arc: "arc", 弧: "arc", 弧線: "arc", 圓弧: "arc",
   text: "text", 文字: "text", 註記: "text", 標註: "text", 字: "text", note: "text", annotation: "text",
+  symbol: "symbol", sym: "symbol", icon: "symbol", 符號: "symbol", 圖示: "symbol", 標誌: "symbol",
   point: "point", 點: "point", 標記: "point", 標記點: "point", marker: "point", pin: "point", 地點: "point",
 };
 
@@ -109,7 +114,7 @@ function parseColor(s: string): string | undefined {
 const DASH_WORDS = new Set(["虛線", "dash", "dashed", "dotted", "點線", "true", "1", "yes", "是", "y"]);
 const isDash = (s: string) => DASH_WORDS.has(norm(s));
 
-type Col = "kind" | "name" | "color" | "coord" | "lat" | "lng" | "grid" | "radius" | "inner" | "from" | "to" | "style" | "cat" | "note" | "polygon";
+type Col = "kind" | "name" | "color" | "coord" | "lat" | "lng" | "grid" | "radius" | "inner" | "from" | "to" | "style" | "cat" | "note" | "polygon" | "symbol";
 const COL_ALIASES: Record<Col, string[]> = {
   kind: ["類型", "圖形", "形狀", "種類", "type", "shape", "kind", "geometry"],
   name: ["名稱", "標籤", "代號", "標題", "地點", "name", "label", "tag", "title", "site", "id"],
@@ -126,6 +131,7 @@ const COL_ALIASES: Record<Col, string[]> = {
   cat: ["類別", "分類", "性質", "category", "class", "group"],
   note: ["備註", "說明", "描述", "note", "notes", "description", "remark", "remarks", "desc"],
   polygon: ["多邊形", "範圍", "邊界", "輪廓", "polygon", "outline", "boundary", "footprint"],
+  symbol: ["符號", "圖示", "symbol", "sym", "icon"],
 };
 const COL_LOOKUP = new Map<string, Col>();
 for (const [c, names] of Object.entries(COL_ALIASES) as [Col, string[]][]) for (const n of names) COL_LOOKUP.set(norm(n), c);
@@ -220,15 +226,17 @@ export function parseShapeCsv(text: string): ImportResult {
     const inKm = lengthKm(cellOf(t, cells, "inner"), innerUnit);
     const fromT = cellOf(t, cells, "from"), toT = cellOf(t, cells, "to");
     if (Number.isNaN(rKm) || Number.isNaN(inKm)) { issues.push(issue(line, "半徑不是數字", "Radius is not a number")); continue; }
+    const symParsed = parseDrawSymbol(cellOf(t, cells, "symbol"));
     let kind: ImportKind | undefined = kindText ? KIND_ALIASES[norm(kindText)] : undefined;
     if (kindText && !kind) { issues.push(issue(line, `不認得的類型「${kindText}」`, `Unknown type "${kindText}"`)); continue; }
-    if (!kind) kind = fromT && toT ? "sector" : p.pts.length >= 3 ? "polygon" : p.pts.length === 2 ? "line" : rKm ? "circle" : "point";
+    if (!kind) kind = symParsed ? "symbol" : fromT && toT ? "sector" : p.pts.length >= 3 ? "polygon" : p.pts.length === 2 ? "line" : rKm ? "circle" : "point";
     const base: Omit<ImportedShape, "kind" | "pts"> = {};
     const name = cellOf(t, cells, "name"); if (name) base.name = name;
     const cat = cellOf(t, cells, "cat"); if (cat) base.cat = cat;
     const note = cellOf(t, cells, "note"); if (note) base.note = note;
     const color = parseColor(cellOf(t, cells, "color")); if (color) base.color = color;
     if (isDash(cellOf(t, cells, "style"))) base.dash = true;
+    if (kind === "symbol") base.symbol = symParsed ?? "star";
     const c = p.pts[0]!;
     let pts: LngLat[];
     if (kind === "circle") {
@@ -242,7 +250,7 @@ export function parseShapeCsv(text: string): ImportResult {
       }
       pts = [c, destination(c, rKm, a), destination(c, rKm, b)];
       if (kind === "sector" && inKm && inKm > 0 && inKm < rKm) base.innerKm = inKm;
-    } else if (kind === "point" || kind === "text") {
+    } else if (kind === "point" || kind === "symbol" || kind === "text") {
       if (kind === "text" && !base.name) { issues.push(issue(line, "文字需要「名稱」欄當內容", "Text needs the Name column as its content")); continue; }
       pts = [c];
     } else if (kind === "rect") {
@@ -363,11 +371,13 @@ export function parseGeoJson(data: unknown): ImportResult {
     if (color) base.color = color;
     const wg = p.wg as Partial<ImportedShape> | undefined;
     if (wg && wg.kind && IMPORT_KINDS.includes(wg.kind) && Array.isArray(wg.pts) && wg.pts.length >= minPtsOf(wg.kind) && wg.pts.every(isLngLat)) {
+      const sym = parseDrawSymbol(wg.symbol);
       shapes.push({
         ...base, kind: wg.kind, pts: wg.pts.map((q) => [q[0], q[1]] as LngLat),
         ...(str(wg.name) ? { name: str(wg.name) } : {}), ...(str(wg.cat) ? { cat: str(wg.cat) } : {}), ...(str(wg.note) ? { note: str(wg.note) } : {}),
         ...(wg.dash ? { dash: true } : {}), ...(Number(wg.innerKm) > 0 ? { innerKm: Number(wg.innerKm) } : {}),
         ...(Number(wg.size) > 0 ? { size: Number(wg.size) } : {}), ...(str(wg.text) ? { text: str(wg.text) } : {}),
+        ...(sym ? { symbol: sym } : wg.kind === "symbol" ? { symbol: "star" as DrawSymbolId } : {}),
       });
       return;
     }
@@ -375,20 +385,23 @@ export function parseGeoJson(data: unknown): ImportResult {
     const cat = str(p.category) ?? str(p.type) ?? str(p.class); if (cat) base.cat = cat;
     const note = str(p.description) ?? str(p.note); if (note) base.note = note;
     if (p.dash === true || p.dashed === true || (typeof p.style === "string" && isDash(p.style))) base.dash = true;
+    const symProp = parseDrawSymbol(p.symbol ?? p.icon);
     const g = f?.geometry;
     if (!g) { issues.push(issue(i + 1, `第 ${i + 1} 個物件沒有幾何`, `Feature ${i + 1} has no geometry`)); return; }
     const geoms = g.type === "GeometryCollection" ? g.geometries : [g];
     for (const gg of geoms) {
-      const push = (kind: ImportKind, pts: LngLat[]) => {
+      const push = (kind: ImportKind, pts: LngLat[], extra: Partial<ImportedShape> = {}) => {
         const ok = pts.filter(isLngLat).map((q) => [q[0], q[1]] as LngLat);
-        if (ok.length >= minPtsOf(kind)) shapes.push({ kind, pts: ok, ...base });
+        if (ok.length >= minPtsOf(kind)) shapes.push({ kind, pts: ok, ...base, ...extra });
         else issues.push(issue(i + 1, `第 ${i + 1} 個物件點數不足`, `Feature ${i + 1} has too few points`));
       };
       if (gg.type === "Point") {
         const r = geoRadiusKm(p);
         const c = gg.coordinates as LngLat;
-        if (r && isLngLat(c)) push("circle", [c, destination(c, r, 90)]); else push("point", [c]);
-      } else if (gg.type === "MultiPoint") gg.coordinates.forEach((c) => push("point", [c as LngLat]));
+        if (r && isLngLat(c)) push("circle", [c, destination(c, r, 90)]);
+        else if (symProp) push("symbol", [c], { symbol: symProp });
+        else push("point", [c]);
+      } else if (gg.type === "MultiPoint") gg.coordinates.forEach((c) => push(symProp ? "symbol" : "point", [c as LngLat], symProp ? { symbol: symProp } : {}));
       else if (gg.type === "LineString") push("line", gg.coordinates as LngLat[]);
       else if (gg.type === "MultiLineString") gg.coordinates.forEach((l) => push("line", l as LngLat[]));
       else if (gg.type === "Polygon") push("polygon", openRing((gg.coordinates[0] ?? []) as LngLat[]));
@@ -453,24 +466,26 @@ export function hideSiteCsvTemplate(en = false): string {
 export function shapeCsvTemplate(en = false): string {
   const rows = en
     ? [
-      "Type,Name,Color,Coordinates,Radius (km),From bearing,To bearing,Inner radius (km),Style,Category,Note",
-      `circle,Radar coverage,#60a5fa,"25°02'N 121°30'E",120,,,,,,`,
-      `sector,Fire sector,#f87171,"24°09'N 120°40'E",150,300,60,20,,,Inner radius = minimum range`,
-      `arc,Picket arc,#facc15,"24°09'N 120°40'E",80,270,90,,,,`,
-      `line,Sea lane,#4ade80,"24°00'N 119°30'E; 24°30'N 120°00'E; 25°00'N 120°10'E",,,,,,,`,
-      `polygon,Control zone,#e879f9,"24°00'N 119°00'E; 24°00'N 119°40'E; 24°40'N 119°40'E",,,,,dashed,,`,
-      `rect,Operating box,#f8fafc,"23°00'N 119°00'E; 23°30'N 119°30'E",,,,,,,`,
-      `point,Assembly point,#facc15,"24°30'N 120°45'E",,,,,,,`,
+      "Type,Name,Color,Coordinates,Radius (km),From bearing,To bearing,Inner radius (km),Style,Symbol,Category,Note",
+      `circle,Radar coverage,#60a5fa,"25°02'N 121°30'E",120,,,,,,,`,
+      `sector,Fire sector,#f87171,"24°09'N 120°40'E",150,300,60,20,,,,Inner radius = minimum range`,
+      `arc,Picket arc,#facc15,"24°09'N 120°40'E",80,270,90,,,,,`,
+      `line,Sea lane,#4ade80,"24°00'N 119°30'E; 24°30'N 120°00'E; 25°00'N 120°10'E",,,,,dashed,,,`,
+      `polygon,Control zone,#e879f9,"24°00'N 119°00'E; 24°00'N 119°40'E; 24°40'N 119°40'E",,,,,dashed,,,`,
+      `rect,Operating box,#f8fafc,"23°00'N 119°00'E; 23°30'N 119°30'E",,,,,,,,`,
+      `point,Assembly point,#facc15,"24°30'N 120°45'E",,,,,,,,`,
+      `symbol,HQ Alpha,#f87171,"25°02'N 121°32'E",,,,,,star,Command,Tactical symbol`,
     ]
     : [
-      "類型,名稱,顏色,座標,半徑(km),起始方位,結束方位,內半徑(km),線型,類別,備註",
-      `圓,雷達涵蓋,#60a5fa,"25°02'N 121°30'E",120,,,,,,`,
-      `扇形,火力扇區,#f87171,"24°09'N 120°40'E",150,300,60,20,,,內半徑 = 最小射程`,
-      `弧線,警戒弧線,#facc15,"24°09'N 120°40'E",80,270,90,,,,`,
-      `線段,航道,#4ade80,"24°00'N 119°30'E; 24°30'N 120°00'E; 25°00'N 120°10'E",,,,,,,`,
-      `多邊形,管制區,#e879f9,"24°00'N 119°00'E; 24°00'N 119°40'E; 24°40'N 119°40'E",,,,,虛線,,`,
-      `矩形,作業區,#f8fafc,"23°00'N 119°00'E; 23°30'N 119°30'E",,,,,,,`,
-      `點,集結點,#facc15,"24°30'N 120°45'E",,,,,,,`,
+      "類型,名稱,顏色,座標,半徑(km),起始方位,結束方位,內半徑(km),線型,符號,類別,備註",
+      `圓,雷達涵蓋,#60a5fa,"25°02'N 121°30'E",120,,,,,,,`,
+      `扇形,火力扇區,#f87171,"24°09'N 120°40'E",150,300,60,20,,,,內半徑 = 最小射程`,
+      `弧線,警戒弧線,#facc15,"24°09'N 120°40'E",80,270,90,,,,,`,
+      `線段,警戒線,#4ade80,"24°00'N 119°30'E; 24°30'N 120°00'E; 25°00'N 120°10'E",,,,,虛線,,,`,
+      `多邊形,管制區,#e879f9,"24°00'N 119°00'E; 24°00'N 119°40'E; 24°40'N 119°40'E",,,,,虛線,,,`,
+      `矩形,作業區,#f8fafc,"23°00'N 119°00'E; 23°30'N 119°30'E",,,,,,,,`,
+      `點,集結點,#facc15,"24°30'N 120°45'E",,,,,,,,`,
+      `符號,前進指揮所,#f87171,"25°02'N 121°32'E",,,,,,星形,指揮,戰術符號`,
     ];
   return BOM + rows.join("\r\n") + "\r\n";
 }

@@ -1,59 +1,106 @@
 /**
- * 桌面底部控制台（星海式）：左 戰報 | 中 選中單位 | 右 指令卡。
- * 高度固定 CONSOLE_HEIGHT，地圖的 Mapbox 控制項 / 鏡頭 padding 以此對齊。
+ * 桌面底部常駐三大視窗：左 戰報 | 中 單位資訊 | 右 指令。
+ * 三個欄位各自為獨立可拖曳移動、8 方向調整大小、內容縮放（70%–130%）、收合／展開的浮動視窗，
+ * 預設整齊貼齊畫面下緣（collapseAnchor = "bottom"），版面記憶於 localStorage。
  */
-import { ScrollText } from "lucide-react";
+import { Crosshair, Gamepad2, ScrollText } from "lucide-react";
 import { EngagementLog } from "../EngagementLog";
 import { ConsoleUnitInfo } from "./ConsoleUnitInfo";
 import { CommandCard } from "./CommandCard";
+import { FloatingWindow } from "./FloatingWindow";
 import { useLang } from "../../wargame/i18n/lang";
 
-export const CONSOLE_HEIGHT = 196;
+export const CONSOLE_HEIGHT = 212;
+const EDGE_PAD = 6;
+const GAP = 6;
+
+function bottomMetrics(vw: number, vh: number) {
+  const usable = Math.max(600, vw - EDGE_PAD * 2);
+  const cmdW = Math.min(368, Math.max(280, Math.round(usable * 0.25)));
+  const logW = Math.max(270, Math.min(420, Math.round(usable * 0.26)));
+  const unitW = Math.max(260, usable - logW - cmdW - GAP * 2);
+  const y = Math.max(64, vh - CONSOLE_HEIGHT - EDGE_PAD);
+  return { logW, unitW, cmdW, y };
+}
 
 export function CommandConsole() {
   const en = useLang() === "en";
   return (
-    <div style={{
-      position: "absolute", left: 0, right: 0, bottom: 0, height: CONSOLE_HEIGHT, zIndex: 26,
-      display: "grid", gridTemplateColumns: "minmax(300px, 26%) 1fr 360px",
-      background: "linear-gradient(to bottom, rgba(15, 23, 42, 0.96), rgba(8, 13, 26, 0.98))",
-      borderTop: "1px solid rgba(96, 165, 250, 0.35)",
-      boxShadow: "0 -8px 24px rgba(0, 0, 0, 0.45)",
-      color: "#e2e8f0",
-      fontFamily: "ui-sans-serif, system-ui, sans-serif",
-    }}>
-      <Section title={en ? "Engagement Log" : "戰報"} icon={<ScrollText size={13} />} padded={false}>
+    <>
+      <FloatingWindow
+        id="console-log"
+        dataTestId="console-log-window"
+        collapseAnchor="bottom"
+        accent="#60a5fa"
+        borderColor="rgba(96, 165, 250, 0.35)"
+        background="linear-gradient(to bottom, rgba(15, 23, 42, 0.96), rgba(8, 13, 26, 0.98))"
+        baseZ={26}
+        minW={240}
+        minH={130}
+        defaultRect={(vw, vh) => {
+          const m = bottomMetrics(vw, vh);
+          return { x: EDGE_PAD, y: m.y, w: m.logW, h: CONSOLE_HEIGHT };
+        }}
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, letterSpacing: 1.5, fontWeight: 700, color: "#60a5fa", whiteSpace: "nowrap" }}>
+            <ScrollText size={13} />
+            {en ? "Engagement Log" : "戰報"}
+          </span>
+        }
+      >
         <EngagementLog fill />
-      </Section>
-      <Section divider>
-        <ConsoleUnitInfo />
-      </Section>
-      <Section divider title={en ? "Commands" : "指令"}>
-        <CommandCard />
-      </Section>
-    </div>
-  );
-}
+      </FloatingWindow>
 
-function Section({ title, icon, divider = false, padded = true, children }: {
-  title?: string; icon?: React.ReactNode; divider?: boolean; padded?: boolean; children: React.ReactNode;
-}) {
-  return (
-    <div style={{
-      minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column",
-      borderLeft: divider ? "1px solid rgba(148, 163, 184, 0.18)" : undefined,
-    }}>
-      {title && (
-        <div style={{
-          display: "flex", alignItems: "center", gap: 6,
-          padding: "6px 12px 4px", fontSize: 12, letterSpacing: 2, fontWeight: 700, color: "#60a5fa",
-        }}>
-          {icon}{title}
-        </div>
-      )}
-      <div style={{ flex: 1, minHeight: 0, padding: padded ? (title ? "0 12px 10px" : "10px 14px") : 0 }}>
-        {children}
-      </div>
-    </div>
+      <FloatingWindow
+        id="console-unit"
+        dataTestId="console-unit-window"
+        collapseAnchor="bottom"
+        overflowVisible
+        accent="#60a5fa"
+        borderColor="rgba(96, 165, 250, 0.35)"
+        background="linear-gradient(to bottom, rgba(15, 23, 42, 0.96), rgba(8, 13, 26, 0.98))"
+        baseZ={26}
+        minW={280}
+        minH={140}
+        bodyPadding="8px 12px 10px"
+        defaultRect={(vw, vh) => {
+          const m = bottomMetrics(vw, vh);
+          return { x: EDGE_PAD + m.logW + GAP, y: m.y, w: m.unitW, h: CONSOLE_HEIGHT };
+        }}
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, letterSpacing: 1.5, fontWeight: 700, color: "#93c5fd", whiteSpace: "nowrap" }}>
+            <Crosshair size={13} />
+            {en ? "Unit Info" : "單位資訊"}
+          </span>
+        }
+      >
+        <ConsoleUnitInfo />
+      </FloatingWindow>
+
+      <FloatingWindow
+        id="console-commands"
+        dataTestId="console-commands-window"
+        collapseAnchor="bottom"
+        accent="#fbbf24"
+        borderColor="rgba(96, 165, 250, 0.35)"
+        background="linear-gradient(to bottom, rgba(15, 23, 42, 0.96), rgba(8, 13, 26, 0.98))"
+        baseZ={26}
+        minW={250}
+        minH={150}
+        bodyPadding="6px 10px 8px"
+        defaultRect={(vw, vh) => {
+          const m = bottomMetrics(vw, vh);
+          return { x: Math.max(EDGE_PAD, vw - m.cmdW - EDGE_PAD), y: m.y, w: m.cmdW, h: CONSOLE_HEIGHT };
+        }}
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, letterSpacing: 1.5, fontWeight: 700, color: "#60a5fa", whiteSpace: "nowrap" }}>
+            <Gamepad2 size={13} />
+            {en ? "Commands" : "指令"}
+          </span>
+        }
+      >
+        <CommandCard />
+      </FloatingWindow>
+    </>
   );
 }

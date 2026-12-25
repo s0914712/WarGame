@@ -18,12 +18,16 @@ import { haversineKm, knotsToKmPerSec } from "./geo";
 import { loadoutOf, consumeAmmo, specOf } from "../catalog/weapons";
 
 /**
- * 自殺無人艇（surface_run）：近迫武器要壓低砲口對水面目標 —— 只在 2 km 內接戰、
- * 每次轉火間隔至少 8 秒、命中率 × 0.7 → 6–8 艘蜂群可飽和單艦近迫防禦。
+ * 自殺無人艇（surface_run）與一次性自殺無人機終端衝刺（oneWay）：
+ * 低小目標轉火慢 —— 只在 2 km 內接戰、每次轉火間隔至少 8 秒、命中率 × 0.7 → 6–8 單位蜂群可飽和單艦防空／近迫。
  */
 export const SURFACE_RUN_ENGAGE_KM = 2;
 export const SURFACE_RUN_COOLDOWN_SEC = 8;
 export const SURFACE_RUN_PK_MULT = 0.7;
+
+function isSuicideTerminalThreat(t: Missile): boolean {
+  return t.profile === "surface_run" || specOf(t.weaponId ?? "")?.oneWay === true;
+}
 
 export interface InterceptPlan {
   interceptors: Missile[];
@@ -90,7 +94,7 @@ export function planInterceptors(
           [t.position.lng, t.position.lat],
         );
         if (dist > lw.rangeKm) continue;
-        if (t.profile === "surface_run") {
+        if (isSuicideTerminalThreat(t)) {
           if (dist > SURFACE_RUN_ENGAGE_KM) continue;
           if (lw.mag.lastFireSimSec != null && simSec - lw.mag.lastFireSimSec < SURFACE_RUN_COOLDOWN_SEC) continue;
         }
@@ -101,6 +105,7 @@ export function planInterceptors(
       if (!best) continue;
 
       const t = best.threat;
+      const isSuicide = isSuicideTerminalThreat(t);
       if (cap) inFlight.set(salvoKey(d.sideId, t.id), (inFlight.get(salvoKey(d.sideId, t.id)) ?? 0) + 1);
       interceptors.push({
         id: `int-${simSec.toFixed(1)}-${d.id}-${lw.mag.weaponId}-${t.id}`,
@@ -115,19 +120,21 @@ export function planInterceptors(
         distanceTravelledKm: 0,
         role: "interceptor",
         interceptTargetMissileId: t.id,
-        interceptPKill: lw.spec.pKill * (t.profile === "surface_run" ? SURFACE_RUN_PK_MULT : 1),
+        interceptPKill: lw.spec.pKill * (isSuicide ? SURFACE_RUN_PK_MULT : 1),
       });
       d = consumeAmmo(d, lw.mag.weaponId, simSec);   // 扣此武器彈艙
       working[d0.id] = d;
+      const threatLabelZh = t.profile === "surface_run" ? "無人艇" : isSuicide ? "自殺無人機" : "飛彈";
+      const threatLabelEn = t.profile === "surface_run" ? "USV" : isSuicide ? "loitering munition" : "missile";
       events.push({
         id: `evt-${simSec}-int-${d.id}-${lw.mag.weaponId}-${t.id}`,
         simAtSec: simSec,
         kind: "intercept",
         attackerId: d.id,
         position: [d.position.lng, d.position.lat],
-        message: t.profile === "surface_run" ? `${d.callsign} ${lw.spec.name}射擊來襲無人艇` : `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
-        messageEn: t.profile === "surface_run"
-          ? `${d.callsign} ${lw.spec.nameEn ?? lw.spec.name} engaging an incoming USV`
+        message: isSuicide ? `${d.callsign} ${lw.spec.name}射擊來襲${threatLabelZh}` : `${d.callsign} 發射${lw.spec.name}攔截來襲飛彈`,
+        messageEn: isSuicide
+          ? `${d.callsign} ${lw.spec.nameEn ?? lw.spec.name} engaging an incoming ${threatLabelEn}`
           : `${d.callsign} fired ${lw.spec.nameEn ?? lw.spec.name} to intercept an incoming missile`,
       });
     }

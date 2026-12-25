@@ -329,7 +329,7 @@ export function hexLayersCsvTemplate(en = false): string {
   return "\ufeff" + (en
     ? [
       "# Hex layers CSV: one row per hex. Location = Lat + Lon (decimal or DMS), or Hex (q,r), or 3′ Grid (e.g. CA127-6).",
-      "# Unknown layer / status names are created automatically. Layer \"Zones of control\" + a side name paints the zone layer.",
+      "# Unknown layer / status names are created automatically.",
       "Layer,Status,Lat,Lon,Hex,Grid",
       "Terrain,Mountain,24°10'00\"N,121°00'00\"E,,",
       "Mobility,No-go,,,\"(5,-3)\",",
@@ -337,7 +337,7 @@ export function hexLayersCsvTemplate(en = false): string {
     ]
     : [
       "# 六角格圖層 CSV：一列一格。位置 = 緯度 + 經度（十進位或度分秒），或 六角格（q,r），或 3′ 方格（例 CA127-6）",
-      "# 沒有的圖層 / 狀態名稱會自動新增。圖層填「勢力範圍」+ 陣營名 → 塗勢力範圍",
+      "# 沒有的圖層 / 狀態名稱會自動新增。",
       "圖層,狀態,緯度,經度,六角格,方格",
       "地形,山地,24°10'00\"N,121°00'00\"E,,",
       "通行性,不可通行,,,\"(5,-3)\",",

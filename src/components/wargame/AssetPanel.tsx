@@ -9,7 +9,8 @@
  */
 import { useState, useSyncExternalStore } from "react";
 import { ReconTab } from "./ReconTab";
-import { Crosshair, X, RotateCcw, ScanSearch, ChevronDown, ChevronRight } from "lucide-react";
+import { Crosshair, RotateCcw, ScanSearch, ChevronDown, ChevronRight } from "lucide-react";
+import { FloatingWindow } from "./FloatingWindow";
 import type { SideId } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { viewStore } from "../../wargame/viewStore";
@@ -224,27 +225,37 @@ export function AssetPanel({ top, left = 16, width = ASSET_PANEL_WIDTH, maxHeigh
   }
   const skipped = TARGET_CATEGORIES.filter((c) => effective(c, shooterCat).w === 0);
 
+  void maxHeight;
   return (
-    <div className="wg-fade-in" style={{
-      position: "absolute", top, left, zIndex: 26, width,
-      maxHeight: maxHeight ?? `calc(100vh - ${top + 24}px)`, overflowY: "auto", boxSizing: "border-box",
-      padding: "10px 12px", borderRadius: 10,
-      background: "rgba(15, 23, 42, 0.95)", backdropFilter: "blur(6px)",
-      border: "1px solid rgba(148, 163, 184, 0.3)", boxShadow: "0 10px 28px rgba(0,0,0,0.45)",
-      color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-      display: "flex", flexDirection: "column", gap: 8,
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Crosshair size={15} color="#f97316" />
-        <span style={{ fontSize: 15, fontWeight: 700 }}>{t.title}</span>
-        <span style={{ fontSize: 12, color: "#64748b", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {t.subtitle}
+    <FloatingWindow
+      id="asset-panel"
+      dataTestId="asset-panel-window"
+      scrollBody
+      bodyPadding="10px 12px"
+      bodyStyle={{ gap: 8 }}
+      accent="#f97316"
+      borderColor="rgba(148, 163, 184, 0.32)"
+      background="rgba(15, 23, 42, 0.95)"
+      baseZ={28}
+      minW={300}
+      minH={220}
+      defaultRect={(_vw, vh) => ({
+        x: left,
+        y: top,
+        w: typeof width === "number" ? width : ASSET_PANEL_WIDTH,
+        h: Math.max(320, Math.min(620, vh - top - 236)),
+      })}
+      onClose={() => assetPanelStore.setOpen(false)}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <Crosshair size={14} color="#f97316" style={{ flexShrink: 0 }} />
+          <span style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" }}>{t.title}</span>
+          <span style={{ fontSize: 11.5, color: "#94a3b8", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {t.subtitle}
+          </span>
         </span>
-        <span style={{ flex: 1 }} />
-        <button className="wg-btn" onClick={() => assetPanelStore.setOpen(false)} style={iconBtn} aria-label="close">
-          <X size={13} />
-        </button>
-      </div>
+      }
+    >
 
       {/* 分頁 */}
       <div style={{ display: "flex", gap: 6 }}>
@@ -478,7 +489,7 @@ export function AssetPanel({ top, left = 16, width = ASSET_PANEL_WIDTH, maxHeigh
         )}
       </>)}
       </>)}
-    </div>
+    </FloatingWindow>
   );
 }
 
@@ -507,10 +518,6 @@ function PresetRow({ lang, current, onPick, label, customLabel }: {
   );
 }
 
-const iconBtn: React.CSSProperties = {
-  padding: "3px 5px", borderRadius: 4, cursor: "pointer", display: "flex",
-  background: "rgba(30,41,59,0.8)", color: "#cbd5e1", border: "1px solid rgba(148,163,184,0.3)",
-};
 const chip: React.CSSProperties = {
   padding: "3px 9px", borderRadius: 12, fontSize: 13, cursor: "pointer", fontFamily: "inherit",
   background: "rgba(30,41,59,0.6)", color: "#e2e8f0", border: "1px solid rgba(148,163,184,0.3)",

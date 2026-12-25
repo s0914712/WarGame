@@ -11,7 +11,7 @@
  */
 import type { LngLat, Scenario, Side, Unit } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
-import { hfLoadout } from "../editor/unitFactory";
+import { hfLoadout, PLA_052_SAM_AMMO, shipSamLoadout } from "../editor/unitFactory";
 
 const SIDES: Side[] = [
   {
@@ -41,10 +41,12 @@ function mkUnit(
   callsign: string,
   displayName: string,
   lng: number, lat: number,
-  opts: { speedKnots?: number; waypoints?: LngLat[]; hf?: "hf2" | "hf3"; ext?: Unit["extensions"] } = {},
+  opts: { speedKnots?: number; waypoints?: LngLat[]; hf?: "hf2" | "hf3"; weapons?: Unit["weapons"]; ext?: Unit["extensions"] } = {},
 ): Unit {
   const cat = UNIT_CATALOG[kind];
   const core = { ...cat.defaultCore };
+  const weapons = opts.weapons ?? (opts.hf ? hfLoadout(opts.hf) : undefined);
+  const ammoMax = weapons ? weapons.reduce((s, w) => s + w.ammoMax, 0) : cat.defaultAmmoMax;
   return {
     id, sideId, kind, callsign, displayName,
     position: { lng, lat, altMeters: cat.defaultAltitudeM, headingDeg: 180, speedKnots: opts.speedKnots ?? 0 },
@@ -53,12 +55,12 @@ function mkUnit(
     extensions: { ...(cat.defaultExtensions ?? {}), ...(opts.ext ?? {}) },
     distanceTravelledKm: 0,
     hpCurrent: core.hpMax,
-    ammoMax: cat.defaultAmmoMax,
-    ammoCurrent: cat.defaultAmmoMax,
+    ammoMax,
+    ammoCurrent: ammoMax,
     detectedBy: {},
     lastTickSimSec: 0,
     ...(kind === "frigate" ? { hasTowedArray: true } : {}),
-    ...(opts.hf ? { weapons: hfLoadout(opts.hf) } : {}),
+    ...(weapons ? { weapons } : {}),
   };
 }
 
@@ -164,12 +166,16 @@ function redUnits(): Unit[] {
       out.push(mkUnit(`RED-FF-${pad(nF)}`, "red", "frigate", `054A-${pad(nF)}`, `054A 江凱 II 級護衛艦（${g.name}）`,
         ox + dx, oy - 0.03 - row * 0.04, { speedKnots: 20, waypoints: [[bx + dx, by + 0.12 + row * 0.03]] }));
     }
-    // 052D：區域防空，居中
+    // 052D：區域防空，居中（艦載 SAM 48 發）
     for (let i = 0; i < g.dd052d; i++) {
       nD++;
       const dx = (i - (g.dd052d - 1) / 2) * 0.07;
       out.push(mkUnit(`RED-DD-${pad(nD)}`, "red", "ship_surface", `052D-${pad(nD)}`, `052D 旅洋 III 級驅逐艦（${g.name}）`,
-        ox + dx, oy + 0.01, { speedKnots: 18, waypoints: [[bx + dx, by + 0.20]] }));
+        ox + dx, oy + 0.01, {
+          speedKnots: 18,
+          waypoints: [[bx + dx, by + 0.20]],
+          weapons: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
+        }));
     }
   }
   return out;

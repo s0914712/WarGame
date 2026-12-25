@@ -96,7 +96,9 @@ export function UnitContextMenu() {
           </div>
           {swarmIds && (
             <MenuItem testId="menu-select-single" icon={<Crosshair size={15} />}
-              label={en ? "Select only this boat" : "只選此單艘"}
+              label={UNIT_CATALOG[unit.kind]?.domain === "air"
+                ? (en ? "Select only this drone" : "只選此單架")
+                : (en ? "Select only this boat" : "只選此單艘")}
               onClick={() => { scenarioStore.setSelectedUnitId(unit.id); unitMenuStore.closeMenu(); }} />
           )}
           <MenuItem testId="menu-attributes" icon={<ClipboardList size={15} />}
@@ -105,7 +107,9 @@ export function UnitContextMenu() {
           {movable && (
             <MenuItem testId="menu-schedule" icon={<CalendarClock size={15} />}
               label={swarmIds
-                ? (en ? `Schedule for all ${swarmIds.length} boats…` : `行程表（套用至整群 ${swarmIds.length} 艘）…`)
+                ? (UNIT_CATALOG[unit.kind]?.domain === "air"
+                  ? (en ? `Schedule for all ${swarmIds.length} drones…` : `行程表（套用至整群 ${swarmIds.length} 架）…`)
+                  : (en ? `Schedule for all ${swarmIds.length} boats…` : `行程表（套用至整群 ${swarmIds.length} 艘）…`))
                 : (en ? "Schedule (seq / arrival / location)…" : "行程表（項次 / 到達時間 / 地點）…")}
               onClick={() => unitMenuStore.openDialog("schedule", unit.id, swarmIds ?? undefined)} />
           )}

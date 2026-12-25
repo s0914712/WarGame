@@ -16,6 +16,7 @@
  */
 import type { Scenario, Unit } from "../types";
 import { INVASION_H_HOUR_2030, mkUnit } from "./invasion_h_hour_2030";
+import { PLA_052_SAM_AMMO, shipSamLoadout } from "../editor/unitFactory";
 
 type LL = [number, number];
 
@@ -209,7 +210,9 @@ function escorts(
     const waypoints = [mid(col, row), end];
     if (i < n052d) {
       const n = from052d + i;
-      out.push(mkUnit(`RED-052D-${group}${n}`, "red", "ship_surface", `052D-${group}${n}`, `052D 昆明級 - ${zh} ${n}`, x, y, { speedKnots: 24, waypoints }));
+      out.push(mkUnit(`RED-052D-${group}${n}`, "red", "ship_surface", `052D-${group}${n}`, `052D 昆明級 - ${zh} ${n}`, x, y, {
+        speedKnots: 24, waypoints, loadout: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
+      }));
     } else {
       const n = i - n052d + 1;
       const id = String(n).padStart(2, "0");

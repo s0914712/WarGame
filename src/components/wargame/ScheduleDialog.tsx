@@ -6,17 +6,22 @@
  * 預覽以直線距離估算所需速度（沿道路實際會更長）；超過最高速 → 標示來不及。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CalendarClock, MapPin, Plus, Trash2, X } from "lucide-react";
-import type { ScheduleStop } from "../../wargame/types";
+import { CalendarClock, Eye, MapPin, Plus, Route, Trash2 } from "lucide-react";
+import type { LngLat, ScheduleStop } from "../../wargame/types";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { editorStore } from "../../wargame/editor/editorStore";
 import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
+import { roadblockStore } from "../../wargame/editor/roadblockStore";
 import { wargameClock } from "../../wargame/clock";
 import { netStore } from "../../wargame/net/netStore";
+import { UNIT_CATALOG } from "../../wargame/catalog/units";
 import { useLang } from "../../wargame/i18n/lang";
 import { formatDms, parseLngLatLine } from "../../wargame/search/dms";
 import { haversineKm, knotsToKmPerSec } from "../../wargame/sim/geo";
 import { formatSimClock, parseSimClock, requiredKnots, effectiveSchedule, withPendingSchedule } from "../../wargame/sim/schedule";
+import { autoRouteStore, previewRouteLeg } from "../../map/autoRoute";
+import { RouteAlgorithmPills } from "./AutoRouteToggle";
+import { FloatingWindow } from "./FloatingWindow";
 
 export const dialogBox: React.CSSProperties = {
   position: "fixed", right: 16, top: 70, zIndex: 55,
@@ -76,6 +81,11 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
   const sig = useMemo(() => liveSig(unitId), [unitId]);
   useSyncExternalStore(scenarioStore.subscribe, sig);
   const picking = useSyncExternalStore(unitMenuStore.subscribe, unitMenuStore.pickLabel);
+  const autoOn = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.isEnabled);
+  const algo = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getAlgorithm);
+  const showRoutes = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.isShowPlannedRoutes);
+  const roadSource = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getRoadSource);
+  const rbVersion = useSyncExternalStore(roadblockStore.subscribe, roadblockStore.getVersion);
   const state = scenarioStore.getState();
   const rawUnit = state.units[unitId];
   const unit = rawUnit ? withPendingSchedule(rawUnit, state.pendingCommands) : rawUnit;
@@ -123,15 +133,76 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // 草稿站點畫在地圖上（wargameScheduleLayer 讀 draft；蜂群模式時所有目標船隻一起預覽）
+  // 依座標與路徑規劃模式計算各段實際規劃路徑（僅座標、演算法、阻絕或單位起點改變時重算，打字不卡頓）
+  const routeKey = unit
+    ? `${unit.id}|${unit.position.lng.toFixed(5)},${unit.position.lat.toFixed(5)}|${autoOn ? 1 : 0}|${algo}|${roadSource}|${rbVersion}|${rows.map((r) => `${r.coord}:${r.reachedSimSec ?? ""}`).join(";")}`
+    : "";
+  const routedPreview = useMemo(() => {
+    void routeKey;
+    if (!unit) return { legKm: [] as (number | null)[], legBlocked: [] as boolean[], totalKm: 0, totalVisited: 0, totalMs: 0, routeLines: [] as [number, number][][] };
+    const legKm: (number | null)[] = [];
+    const legBlocked: boolean[] = [];
+    const mainLine: [number, number][] = [[unit.position.lng, unit.position.lat]];
+    let from: LngLat = [unit.position.lng, unit.position.lat];
+    let totalKm = 0;
+    let totalVisited = 0;
+    let totalMs = 0;
+    for (const r of rows) {
+      const c = parseLngLatLine(r.coord, "latlng");
+      if (!c) { legKm.push(null); legBlocked.push(false); continue; }
+      const liveSt = unit.schedule?.find((x) => x.seq === Number(r.seq) && Math.abs(x.lng - c[0]) < 1e-5 && Math.abs(x.lat - c[1]) < 1e-5);
+      if (r.reachedSimSec !== undefined || liveSt?.reachedSimSec !== undefined) {
+        legKm.push(0); legBlocked.push(false);
+        from = c;
+        continue;
+      }
+      const prev = previewRouteLeg(unit, from, c);
+      let km = 0;
+      let p = from;
+      for (const wp of prev.pts) {
+        km += haversineKm(p, wp);
+        mainLine.push([wp[0], wp[1]]);
+        p = wp;
+      }
+      if (prev.blockedStop) {
+        km += haversineKm(p, c);
+        mainLine.push([c[0], c[1]]);
+      }
+      legKm.push(km);
+      legBlocked.push(prev.blockedStop);
+      totalKm += km;
+      if (prev.stats) {
+        totalVisited += prev.stats.visited;
+        totalMs += prev.stats.elapsedMs;
+      }
+      from = c;
+    }
+    const routeLines: [number, number][][] = [];
+    if (mainLine.length >= 2) {
+      routeLines.push(mainLine);
+      // 蜂群多選：其餘船艦從各自位置接到第一站（共預覽）
+      const firstStop = mainLine[1];
+      if (firstStop && targetIds.length > 1) {
+        for (const id of targetIds) {
+          if (id === unit.id) continue;
+          const m = scenarioStore.getState().units[id];
+          if (m) routeLines.push([[m.position.lng, m.position.lat], firstStop]);
+        }
+      }
+    }
+    return { legKm, legBlocked, totalKm, totalVisited, totalMs, routeLines };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, targetIds.join(",")]);
+
+  // 草稿站點與實際展開路徑畫在地圖上（wargameScheduleLayer 讀 draft）
   useEffect(() => {
     const pts = rows.map((r, i) => {
       const c = parseLngLatLine(r.coord, "latlng");
       return c ? { lng: c[0], lat: c[1], label: `${r.seq || i + 1}${r.name ? " " + r.name : ""}` } : null;
     }).filter((p): p is { lng: number; lat: number; label: string } => p !== null);
-    unitMenuStore.setDraft(unitId, pts, targetIds);
+    unitMenuStore.setDraft(unitId, pts, targetIds, routedPreview.routeLines);
     return () => unitMenuStore.setDraft(null, []);
-  }, [rows, unitId, targetIds]);
+  }, [rows, unitId, targetIds, routedPreview.routeLines]);
 
   if (!unit) return null;
   const now = wargameClock.getSimTime();
@@ -203,7 +274,14 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
       prevPt = c; prevT = Math.max(prevT, r.reachedSimSec);
       continue;
     }
-    const km = haversineKm(prevPt, c);
+    const straightKm = haversineKm(prevPt, c);
+    const routedKm = routedPreview.legKm[ri];
+    const km = routedKm != null && routedKm > 0 ? routedKm : straightKm;
+    const blocked = routedPreview.legBlocked[ri] === true;
+    const domain = UNIT_CATALOG[unit.kind].domain;
+    const legLabel = !autoOn || domain === "air"
+      ? (en ? "straight" : "直線")
+      : (en ? (algo === "bfs" ? "BFS" : "A*") : (algo === "bfs" ? "BFS 路徑" : "A* 路徑"));
     const span = t - prevT;
     if (span <= 0) {
       checks.push({ ok: false, warn: true, stop, note: en ? "Time must be later than the previous item / now" : "時間需晚於前一項與現在" });
@@ -211,9 +289,10 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
       const kn = km / span / knotsToKmPerSec(1);
       const late = kn > unit.core.speedKnots;
       checks.push({
-        ok: true, warn: late, stop,
-        note: `${en ? "straight" : "直線"} ${km.toFixed(1)} km · ${en ? "needs" : "需"} ${kn.toFixed(1)} kn`
-          + (late ? (en ? ` > max ${unit.core.speedKnots} kn — will be late` : ` > 最高 ${unit.core.speedKnots} kn，會延誤`) : ""),
+        ok: true, warn: late || blocked, stop,
+        note: `${legLabel} ${km.toFixed(1)} km · ${en ? "needs" : "需"} ${kn.toFixed(1)} kn`
+          + (late ? (en ? ` > max ${unit.core.speedKnots} kn — will be late` : ` > 最高 ${unit.core.speedKnots} kn，會延誤`) : "")
+          + (blocked ? (en ? " · road blocked" : " · 遇阻絕") : ""),
       });
     }
     prevPt = c; prevT = t;
@@ -228,6 +307,10 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
     return !!m && !!(effectiveSchedule(m, state.pendingCommands)?.length);
   });
 
+  const unitDomain = UNIT_CATALOG[unit.kind].domain;
+  const counterZh = unitDomain === "air" ? "架" : "艘";
+  const counterEn = unitDomain === "air" ? "drones" : "boats";
+
   const apply = () => {
     const stops = checks.map((c) => c.stop!).sort((a, b) => a.seq - b.seq);
     const { unreachable } = isBatch
@@ -236,14 +319,14 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
     if (wargameClock.isPaused()) {
       setMsg({
         text: isBatch
-          ? (en ? `Schedule set for all ${targetIds.length} boats — unpause the clock to start moving.` : `已套用相同行程至全部 ${targetIds.length} 艘 — 時鐘暫停中，開始後依時間出發。`)
+          ? (en ? `Schedule set for all ${targetIds.length} ${counterEn} — unpause the clock to start moving.` : `已套用相同行程至全部 ${targetIds.length} ${counterZh} — 時鐘暫停中，開始後依時間出發。`)
           : (en ? "Schedule set — unpause the clock to start moving." : "已套用行程 — 時鐘暫停中，開始後依時間出發。"),
         warn: false, whilePaused: true,
       });
     } else {
       setMsg({
         text: isBatch
-          ? (en ? `Schedule set for all ${targetIds.length} boats — moving.` : `已套用相同行程至全部 ${targetIds.length} 艘，依到達時間自動調速出發。`)
+          ? (en ? `Schedule set for all ${targetIds.length} ${counterEn} — moving.` : `已套用相同行程至全部 ${targetIds.length} ${counterZh}，依到達時間自動調速出發。`)
           : (en ? "Schedule set — moving." : "已套用行程，單位依到達時間自動調速出發。"),
         warn: false,
       });
@@ -258,7 +341,7 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
     setRows([]);
     setMsg({
       text: isBatch
-        ? (en ? `Schedule cleared for all ${targetIds.length} boats, stopped.` : `已清除全部 ${targetIds.length} 艘的行程並停車。`)
+        ? (en ? `Schedule cleared for all ${targetIds.length} ${counterEn}, stopped.` : `已清除全部 ${targetIds.length} ${counterZh}的行程並停車。`)
         : (en ? "Schedule cleared, unit stopped." : "已清除行程，單位停車。"),
       warn: false,
     });
@@ -300,35 +383,96 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
       </div>
     );
   }
+  const domain = UNIT_CATALOG[unit.kind].domain;
+  const routeModeHint = !autoOn || domain === "air"
+    ? (en ? "Straight line" : "直線")
+    : domain === "land"
+      ? (roadSource === "pack" || roadSource === "builtin"
+        ? (en ? "Taiwan roads" : "本島道路網")
+        : (en ? "Land grid" : "陸地格網"))
+      : (en ? "Sea grid (land & mines)" : "海上繞陸與雷區");
+
   return (
-    <div data-testid="schedule-dialog" style={dialogBox} onKeyDown={(e) => {
+    <FloatingWindow
+      id="schedule-dialog"
+      dataTestId="schedule-dialog"
+      scrollBody
+      bodyPadding="12px 16px 14px"
+      accent="#60a5fa"
+      borderColor="rgba(148, 163, 184, 0.35)"
+      background="rgba(15, 23, 42, 0.97)"
+      baseZ={55}
+      minW={460}
+      minH={260}
+      defaultRect={(vw, vh) => {
+        const w = Math.min(740, vw - 32);
+        return { x: Math.max(16, vw - w - 16), y: 70, w, h: Math.min(540, vh - 120) };
+      }}
+      onClose={() => unitMenuStore.closeDialog()}
+      headerExtra={swarmIds.length > 1 ? (
+        <label data-testid="sched-swarm-toggle" style={{
+          display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 8px", borderRadius: 999,
+          background: applyAll ? "rgba(251, 146, 60, 0.22)" : "rgba(148, 163, 184, 0.14)",
+          border: `1px solid ${applyAll ? "rgba(251, 146, 60, 0.65)" : "rgba(148, 163, 184, 0.35)"}`,
+          color: applyAll ? "#fed7aa" : "#cbd5e1", fontSize: 12, fontWeight: 600, cursor: "pointer",
+        }}>
+          <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)}
+            style={{ accentColor: "#fb923c", margin: 0 }} />
+          {en ? `All ${swarmIds.length} ${counterEn}` : `整群 ${swarmIds.length} ${counterZh}`}
+        </label>
+      ) : undefined}
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 15, fontWeight: 700, whiteSpace: "nowrap" }}>
+          <CalendarClock size={16} color="#60a5fa" />
+          {en ? "Schedule" : "行程表"} — {titleLabel}
+        </span>
+      }
+    >
+    <div onKeyDown={(e) => {
       // 打字時不觸發兵推快捷鍵；Esc 在這裡處理（window 監聽收不到被擋下的事件）
       e.stopPropagation();
       if (e.key === "Escape") unitMenuStore.closeDialog();
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-        <CalendarClock size={18} />
-        <div style={{ fontSize: 18, fontWeight: 700 }}>{en ? "Schedule" : "行程表"} — {titleLabel}</div>
-        {swarmIds.length > 1 && (
-          <label data-testid="sched-swarm-toggle" style={{
-            display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999,
-            background: applyAll ? "rgba(251, 146, 60, 0.22)" : "rgba(148, 163, 184, 0.14)",
-            border: `1px solid ${applyAll ? "rgba(251, 146, 60, 0.65)" : "rgba(148, 163, 184, 0.35)"}`,
-            color: applyAll ? "#fed7aa" : "#cbd5e1", fontSize: 13, fontWeight: 600, cursor: "pointer",
-          }}>
-            <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)}
-              style={{ accentColor: "#fb923c", margin: 0 }} />
-            {en ? `Apply to all ${swarmIds.length} boats` : `套用至整群 ${swarmIds.length} 艘`}
-          </label>
+      {/* 路徑規劃控制列：演算法（A* / BFS / 直線）+ 顯示規劃路徑開關 + 即時路程摘要 */}
+      <div data-testid="sched-routing-bar" style={{
+        display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
+        padding: "7px 10px", marginBottom: 10, borderRadius: 8,
+        background: "rgba(30, 41, 59, 0.72)", border: "1px solid rgba(148, 163, 184, 0.24)",
+      }}>
+        {domain !== "air" ? (
+          <RouteAlgorithmPills />
+        ) : (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, color: "#94a3b8" }}>
+            <Route size={13} color="#fb923c" /> {en ? "Air units fly direct" : "空中單位採直線航線"}
+          </span>
         )}
+        <label data-testid="sched-show-routes-toggle" style={{
+          display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "#e2e8f0",
+          cursor: "pointer", userSelect: "none", padding: "2px 7px", borderRadius: 5,
+          background: showRoutes ? "rgba(56, 189, 248, 0.16)" : "rgba(15, 23, 42, 0.45)",
+          border: `1px solid ${showRoutes ? "rgba(56, 189, 248, 0.55)" : "rgba(148, 163, 184, 0.25)"}`,
+        }}>
+          <input
+            type="checkbox"
+            checked={showRoutes}
+            onChange={(e) => autoRouteStore.setShowPlannedRoutes(e.target.checked)}
+            style={{ accentColor: "#38bdf8", margin: 0 }}
+          />
+          <Eye size={13} color={showRoutes ? "#38bdf8" : "#64748b"} />
+          {en ? "Show planned routes" : "顯示規劃路徑"}
+        </label>
         <span style={{ flex: 1 }} />
-        <button className="wg-btn" title={en ? "Close" : "關閉"} onClick={() => unitMenuStore.closeDialog()}
-          style={{ ...dialogBtn(false), padding: "4px 8px" }}><X size={14} /></button>
+        <span style={{ fontSize: 11.5, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}>
+          {routeModeHint}
+          {routedPreview.totalKm > 0 && ` · ${routedPreview.totalKm.toFixed(1)} km`}
+          {autoOn && routedPreview.totalVisited > 0 && ` · ${routedPreview.totalVisited.toLocaleString()} ${domain === "land" && (roadSource === "pack" || roadSource === "builtin") ? (en ? "nodes" : "節點") : (en ? "cells" : "格")} · ${routedPreview.totalMs < 0.1 ? "<0.1" : routedPreview.totalMs.toFixed(1)} ms`}
+        </span>
       </div>
+
       <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 10, lineHeight: 1.5 }}>
         {en
-          ? `Now ${formatSimClock(now, true)} · max ${unit.core.speedKnots} kn. Times are scenario clock (T+HH:MM). The unit adjusts its speed to arrive on time (road routes are longer than the straight-line preview).`
-          : `現在 ${formatSimClock(now, true)} · 最高速 ${unit.core.speedKnots} kn。時間為兵推時鐘（T+HH:MM）；單位會依到達時間自動調速（沿道路比直線預覽更長）。`}
+          ? `Now ${formatSimClock(now, true)} · max ${unit.core.speedKnots} kn. Times are scenario clock (T+HH:MM). Speed is calculated from the planned route.`
+          : `現在 ${formatSimClock(now, true)} · 最高速 ${unit.core.speedKnots} kn。時間為兵推時鐘（T+HH:MM）；單位會依規劃路徑距離與到達時間自動調速。`}
         {live && (
           <div style={{ color: live.late ? "#fca5a5" : "#86efac", marginTop: 4 }}>
             {en ? "En route to item" : "前往第"} {live.stop.seq}{en ? "" : " 項"}{live.stop.name ? `（${live.stop.name}）` : ""} · {live.distKm.toFixed(1)} km ·{" "}
@@ -404,13 +548,14 @@ export function ScheduleDialog({ unitId, unitIds }: { unitId: string; unitIds?: 
         </button>
         <span style={{ flex: 1 }} />
         <button className="wg-btn" data-testid="sched-clear" style={dialogBtn(false)} disabled={locked || !anySchedule} onClick={clear}>
-          {isBatch ? (en ? `Clear all (${targetIds.length})` : `清除全部行程（${targetIds.length} 艘）`) : (en ? "Clear schedule" : "清除行程")}
+          {isBatch ? (en ? `Clear all (${targetIds.length})` : `清除全部行程（${targetIds.length} ${counterZh}）`) : (en ? "Clear schedule" : "清除行程")}
         </button>
         <button className="wg-btn" data-testid="sched-apply" style={{ ...dialogBtn(true), opacity: allOk && !locked ? 1 : 0.5 }}
           disabled={!allOk || locked} onClick={apply}>
-          {isBatch ? (en ? `Apply to all ${targetIds.length} & go` : `套用至全部 ${targetIds.length} 艘並出發`) : (en ? "Apply & go" : "套用並出發")}
+          {isBatch ? (en ? `Apply to all ${targetIds.length} & go` : `套用至全部 ${targetIds.length} ${counterZh}並出發`) : (en ? "Apply & go" : "套用並出發")}
         </button>
       </div>
     </div>
+    </FloatingWindow>
   );
 }

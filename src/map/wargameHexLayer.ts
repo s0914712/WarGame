@@ -1,10 +1,9 @@
 /**
- * 六角格圖層 — 兵棋式相連六角格（每格 ≈ 100 km²）+ 紅藍勢力範圍 + 使用者自訂圖層（地形 / 通行性 …）。
+ * 六角格圖層 — 兵棋式相連六角格（每格 ≈ 100 km²）+ 使用者自訂圖層（地形 / 通行性 …）。
  *
  * - 格線：只產生視窗內的格子，moveend 重算；太遠（格子過密）自動隱藏，色塊照常顯示
- * - 勢力：hexStore.cells → 依陣營 colorPrimary 填色 + 描邊（勢力範圍圖層可單獨隱藏）
  * - 自訂圖層：hexLayerStore → 填色（各層透明度）或格內框線（多個框線圖層一圈圈往內縮）+ 格內短字（多層上下排開）
- *   面板順序上面的圖層畫在上面；勢力範圍永遠在最上層
+ *   面板順序上面的圖層畫在上面
  * - 塗色：hexStore 有筆刷時，左鍵按住拖曳連續塗格（暫停地圖拖曳），滑鼠所在格顯示預覽框
  * - 查詢：筆刷 "inspect" → 點一格跳出該格在各圖層的狀態 + 座標 / 方格
  *
@@ -13,31 +12,27 @@
 import mapboxgl from "mapbox-gl";
 import type { Map as MapboxMap, MapMouseEvent, MapTouchEvent } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
-import { hexStore, ZONES_LAYER } from "../wargame/hex/hexStore";
+import { hexStore } from "../wargame/hex/hexStore";
 import { hexLayerStore } from "../wargame/hex/hexLayerStore";
 import { layerName, statusAbbr, statusLabel } from "../wargame/hex/hexLayers";
 import { HEX_AREA_KM2, HEX_SIZE_KM, hexCenter, hexKey, hexRing, hexesInBounds, lngLatToHex, parseHexKey, type Hex } from "../wargame/hex/hexGrid";
 import { formatDms } from "../wargame/search/dms";
 import { gridRefOf } from "../wargame/grid/gridRef";
 import { langStore } from "../wargame/i18n/lang";
-import { sideName } from "../wargame/i18n/names";
 
 const SRC_GRID = "wg-hex-grid-src";
-const SRC_CELLS = "wg-hex-cells-src";
 const SRC_HOVER = "wg-hex-hover-src";
 const SRC_CUSTOM = "wg-hex-custom-src";
 const SRC_CUSTOM_LABEL = "wg-hex-custom-label-src";
 
 const LAYER_GRID = "wg-hex-grid";
-const LAYER_FILL = "wg-hex-fill";
-const LAYER_CELL_LINE = "wg-hex-cell-line";
 const LAYER_HOVER = "wg-hex-hover";
 const LAYER_CUSTOM_FILL = "wg-hex-custom-fill";
 const LAYER_CUSTOM_LINE = "wg-hex-custom-line";
 const LAYER_CUSTOM_LABEL = "wg-hex-custom-label";
 
-const LAYERS = [LAYER_HOVER, LAYER_CUSTOM_LABEL, LAYER_CELL_LINE, LAYER_CUSTOM_LINE, LAYER_FILL, LAYER_GRID, LAYER_CUSTOM_FILL];
-const SOURCES = [SRC_GRID, SRC_CELLS, SRC_HOVER, SRC_CUSTOM, SRC_CUSTOM_LABEL];
+const LAYERS = [LAYER_HOVER, LAYER_CUSTOM_LABEL, LAYER_CUSTOM_LINE, LAYER_GRID, LAYER_CUSTOM_FILL];
+const SOURCES = [SRC_GRID, SRC_HOVER, SRC_CUSTOM, SRC_CUSTOM_LABEL];
 const FONT = ["Open Sans Bold", "Arial Unicode MS Bold"];
 /** 格內短字最低縮放（再遠格子太小） */
 const LABEL_MIN_ZOOM = 7.4;
@@ -105,13 +100,6 @@ function buildCustom(en: boolean): { shapes: GeoJSON.FeatureCollection; labels: 
   return { shapes: { type: "FeatureCollection", features: shapes }, labels: { type: "FeatureCollection", features: labels } };
 }
 
-/** 陣營色：場景定義的 colorPrimary；找不到時依 id 猜紅藍 */
-function sideColor(sideId: string): string {
-  const side = scenarioStore.getState().scenario.sides.find((s) => s.id === sideId);
-  if (side) return side.colorPrimary;
-  return /red|plan|pla/i.test(sideId) ? "#ef4444" : "#3b82f6";
-}
-
 export function attachWargameHexLayer(map: MapboxMap): () => void {
   // HMR / 換底圖 cleanup
   for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
@@ -124,12 +112,6 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
     source: SRC_CUSTOM,
     filter: ["==", ["get", "style"], "fill"],
     paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "op"] },
-  });
-  map.addLayer({
-    id: LAYER_FILL,
-    type: "fill",
-    source: SRC_CELLS,
-    paint: { "fill-color": ["get", "color"], "fill-opacity": 0.24 },
   });
   map.addLayer({
     id: LAYER_GRID,
@@ -156,12 +138,6 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
       "line-offset": ["get", "off"],
       "line-opacity": ["case", ["==", ["get", "style"], "outline"], 0.95, ["min", 0.9, ["+", ["get", "op"], 0.3]]],
     },
-  });
-  map.addLayer({
-    id: LAYER_CELL_LINE,
-    type: "line",
-    source: SRC_CELLS,
-    paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": 0.75 },
   });
   map.addLayer({
     id: LAYER_CUSTOM_LABEL,
@@ -208,16 +184,6 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
     setData(SRC_CUSTOM_LABEL, labels);
   };
 
-  // ── 勢力色塊 ──
-  const refreshCells = () => {
-    if (!hexStore.isVisible() || !hexStore.isZonesVisible()) { setData(SRC_CELLS, EMPTY); return; }
-    const features: GeoJSON.Feature[] = [];
-    for (const [key, sideId] of hexStore.getCells()) {
-      features.push(hexPolygon(parseHexKey(key), { color: sideColor(sideId) }));
-    }
-    setData(SRC_CELLS, { type: "FeatureCollection", features });
-  };
-
   // ── 塗色互動 ──
   let painting = false;
   let hoverKey = "";
@@ -226,8 +192,7 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
     if (!b || b === "inspect") return "#ffffff";
     if (b === "erase") return "#e2e8f0";
     const active = hexStore.getActiveLayer();
-    if (active === ZONES_LAYER) return sideColor(b);
-    return hexLayerStore.get(active)?.statuses.find((s) => s.id === b)?.color ?? "#ffffff";
+    return active ? (hexLayerStore.get(active)?.statuses.find((s) => s.id === b)?.color ?? "#ffffff") : "#ffffff";
   };
   const updateHover = (lng: number, lat: number) => {
     if (!hexStore.getBrush()) return;
@@ -283,10 +248,6 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
     const row = (layer: string, value: string, color: string | null, dim = false) => rows.push(
       `<tr style="${dim ? "opacity:0.55" : ""}"><td style="padding:1px 8px 1px 0;color:#475569;white-space:nowrap">${esc(layer)}</td>`
       + `<td style="padding:1px 0">${color ? `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:${esc(color)}"></span>` : ""}${esc(value)}</td></tr>`);
-    const zoneSide = hexStore.getCells().get(key);
-    const scn = scenarioStore.getState().scenario;
-    const side = zoneSide ? scn.sides.find((x) => x.id === zoneSide) : undefined;
-    row(en ? "Zones of control" : "勢力範圍", side ? sideName(side, en) : (zoneSide ?? "—"), side ? side.colorPrimary : null, !hexStore.isZonesVisible());
     for (const l of hexLayerStore.list()) {
       const sid = l.cells[key];
       const s = sid ? l.statuses.find((x) => x.id === sid) : undefined;
@@ -295,7 +256,7 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
     const grid = gridRefOf(lng, lat);
     return `<div style="font-size:12px;line-height:1.5;color:#0f172a">`
       + `<div style="font-weight:700;margin-bottom:3px">${en ? "Hex" : "六角格"} (${h.q}, ${h.r})</div>`
-      + `<table style="border-collapse:collapse">${rows.join("")}</table>`
+      + (rows.length > 0 ? `<table style="border-collapse:collapse">${rows.join("")}</table>` : "")
       + `<div style="margin-top:4px;color:#64748b;font-size:11px">${esc(formatDms(lat, "lat"))} ${esc(formatDms(lng, "lng"))}`
       + `${grid ? ` · ${en ? "Grid" : "方格"} ${esc(grid)}` : ""} · ${HEX_AREA_KM2} km²</div></div>`;
   };
@@ -332,7 +293,6 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
       if (!b || b === "inspect") stopPaint();
       if (b !== "inspect") popup.remove();
     }
-    refreshCells();
     refreshCustom();
     refreshPopup();
   };
@@ -340,15 +300,14 @@ export function attachWargameHexLayer(map: MapboxMap): () => void {
   const unsubHex = hexStore.subscribe(onStore);
   const unsubLang = langStore.subscribe(() => { refreshCustom(); refreshPopup(); });
 
-  // 場景換了（陣營顏色可能不同）→ 重畫色塊；只在場景 id 變時做，避免每 tick 重建
+  // 場景換了 → 重畫自訂圖層；只在場景 id 變時做，避免每 tick 重建
   let lastScenario = scenarioStore.getState().scenario.id;
   const unsubScenario = scenarioStore.subscribe(() => {
     const id = scenarioStore.getState().scenario.id;
-    if (id !== lastScenario) { lastScenario = id; refreshCells(); refreshCustom(); popup.remove(); }
+    if (id !== lastScenario) { lastScenario = id; refreshCustom(); popup.remove(); }
   });
 
   refreshGrid();
-  refreshCells();
   refreshCustom();
   if (hexStore.getBrush()) map.getCanvas().style.cursor = "crosshair";
 

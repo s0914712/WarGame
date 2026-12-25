@@ -38,6 +38,7 @@ import { UNIT_CATALOG } from "../wargame/catalog/units";
 import { useLang } from "../wargame/i18n/lang";
 import { buildSearchHandoff, launchSearchDrones, SEARCH_HANDOFF_KEY, SEARCH_HANDOFF_PARAM } from "../wargame/search/searchLaunch";
 import { noticeStore } from "../wargame/noticeStore";
+import { FloatingWindow } from "./wargame/FloatingWindow";
 import { decodeCsvBytes } from "../wargame/io/unitCsv";
 import {
   searchStrings, formatNotice, coverageNote, patternReason, patternLabel,
@@ -176,36 +177,7 @@ export function SearchPlannerPanel(
     }, 20);
   };
 
-  return (
-    <div style={embedded ? rootEmbedded : standalone ? rootStandalone : { ...root, top: insetTop, bottom: insetBottom }}>
-      {!embedded && (
-      <div style={header}>
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 20, color: "#fef9c3" }}>
-            <Radar size={18} /> {t.title}
-          </div>
-          <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 2 }}>{t.subtitle}</div>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button className="wg-btn" style={smallBtn} onClick={() => searchPlannerStore.reset()}>
-            <RotateCcw size={12} /> {t.reset}
-          </button>
-          {!standalone && (
-            <button className="wg-btn" style={smallBtn} onClick={() => searchPlannerStore.setOpen(false)}>
-              <X size={12} /> {t.close}
-            </button>
-          )}
-        </div>
-      </div>
-      )}
-
-      {embedded && (
-        <button className="wg-btn" style={{ ...smallBtn, alignSelf: "flex-end", marginBottom: 6 }}
-          onClick={() => searchPlannerStore.reset()}>
-          <RotateCcw size={12} /> {t.reset}
-        </button>
-      )}
-
+  const bodyContent = (
       <div style={embedded ? bodyEmbedded : body}>
         <TargetTypeSection lang={lang} />
         {isMob
@@ -964,7 +936,67 @@ export function SearchPlannerPanel(
 
         <div style={{ fontSize: 13, color: "#64748b", lineHeight: 1.6, paddingTop: 4 }}>{t.footer}</div>
       </div>
-    </div>
+  );
+
+  if (embedded || standalone) {
+    return (
+      <div style={embedded ? rootEmbedded : rootStandalone}>
+        {!embedded && (
+          <div style={header}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 20, color: "#fef9c3" }}>
+                <Radar size={18} /> {t.title}
+              </div>
+              <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 2 }}>{t.subtitle}</div>
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button className="wg-btn" style={smallBtn} onClick={() => searchPlannerStore.reset()}>
+                <RotateCcw size={12} /> {t.reset}
+              </button>
+            </div>
+          </div>
+        )}
+        {embedded && (
+          <button className="wg-btn" style={{ ...smallBtn, alignSelf: "flex-end", marginBottom: 6 }}
+            onClick={() => searchPlannerStore.reset()}>
+            <RotateCcw size={12} /> {t.reset}
+          </button>
+        )}
+        {bodyContent}
+      </div>
+    );
+  }
+
+  return (
+    <FloatingWindow
+      id="search-planner"
+      dataTestId="search-planner-window"
+      accent="#facc15"
+      borderColor="rgba(250, 204, 21, 0.38)"
+      background="rgba(15, 23, 42, 0.96)"
+      baseZ={36}
+      minW={340}
+      minH={260}
+      defaultRect={(vw, vh) => {
+        const w = Math.min(470, vw - 24);
+        const h = Math.max(320, vh - insetTop - insetBottom - 16);
+        return { x: Math.max(12, vw - w - 8), y: insetTop + 8, w, h };
+      }}
+      onClose={() => searchPlannerStore.setOpen(false)}
+      closeTitle={t.close}
+      headerExtra={
+        <button className="wg-btn" style={{ ...smallBtn, padding: "2px 6px", fontSize: 11 }} onClick={() => searchPlannerStore.reset()}>
+          <RotateCcw size={11} /> {t.reset}
+        </button>
+      }
+      title={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14, color: "#fef9c3", whiteSpace: "nowrap" }}>
+          <Radar size={14} color="#facc15" /> {t.title}
+        </span>
+      }
+    >
+      {bodyContent}
+    </FloatingWindow>
   );
 }
 
@@ -1787,12 +1819,6 @@ const panelBase: React.CSSProperties = {
   background: "rgba(15, 23, 42, 0.97)",
   display: "flex", flexDirection: "column",
   fontFamily: "ui-sans-serif, system-ui, sans-serif",
-};
-const root: React.CSSProperties = {
-  ...panelBase,
-  position: "absolute", top: 0, right: 0, bottom: 0, width: 470, zIndex: 40,
-  borderLeft: "1px solid rgba(250, 204, 21, 0.3)",
-  boxShadow: "-8px 0 24px rgba(0,0,0,0.4)",
 };
 const rootStandalone: React.CSSProperties = {
   ...panelBase, width: "100%", height: "100%",

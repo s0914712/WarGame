@@ -1,5 +1,6 @@
 /**
- * 地圖選單：民防 / 地下設施參考圖層開關（防空疏散避難設施、下水道）+ 圖例 + 載入圖層檔（離線版）。
+ * 格線 · 六角格面板（HexToolbar）與手機設定頁「格線 / 六角格」區：
+ * 民防 / 地下設施參考圖層開關（防空疏散避難設施、下水道）+ 圖例 + 載入圖層檔（離線版）。
  * 狀態與資料見 src/wargame/civil/civilLayerStore.ts，地圖圖層見 src/map/civilDefenseLayer.ts。
  */
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -31,7 +32,7 @@ function Swatch({ color, dashed, label }: { color: string; dashed?: boolean; lab
   );
 }
 
-export function CivilLayerControls() {
+export function CivilLayerControls({ marginTop = 10, showHeader = false }: { marginTop?: number; showHeader?: boolean } = {}) {
   const all = useSyncExternalStore(civilLayerStore.subscribe, civilLayerStore.getAll);
   const en = useLang() === "en";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -73,7 +74,13 @@ export function CivilLayerControls() {
   };
 
   return (
-    <div data-testid="civil-layers" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+    <div data-testid="civil-layers" style={{ display: "flex", flexDirection: "column", gap: 6, marginTop }}>
+      {showHeader && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94a3b8" }}>
+          <Shield size={13} color={CIVIL_COLORS.shelter} />
+          {en ? "Air-raid shelters / sewers" : "防空疏散 / 下水道"}
+        </div>
+      )}
       {row("shelters", <Shield size={14} color={CIVIL_COLORS.shelter} />,
         en ? "Air-raid shelters (all Taiwan, NPA)" : "防空疏散避難設施（全台，警政署）", CIVIL_COLORS.shelter)}
       {all.shelters.on && all.shelters.status === "ready" && (

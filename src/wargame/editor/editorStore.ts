@@ -22,6 +22,7 @@ import { netStore } from "../net/netStore";
 import { undoStore } from "./undoStore";
 import { langStore } from "../i18n/lang";
 import { createUnit } from "./unitFactory";
+import { isSuicideSwarmKind } from "./swarmCluster";
 
 /** 規劃時暫停時鐘 — 多人模式不可本地暫停（會跟 host 不同步），改為邊跑邊規劃 */
 function pauseForPlanning(): boolean {
@@ -152,9 +153,10 @@ export const editorStore = {
   /** 點地圖放單位（Plan Mode 內） */
   placeUnitAt(lng: number, lat: number): Unit | null {
     if (mode !== "placeUnit") return null;
-    if (placingKind === "usv" && swarmSize > 1) {
-      // 蜂群：以點擊處為中心排成環形（間距 ~400 m），呼號 -1..-N
+    if (isSuicideSwarmKind(placingKind) && swarmSize > 1) {
+      // 蜂群（自殺無人艇 / SOWA / MOWA）：以點擊處為中心排成環形（間距 ~400 m），呼號 -1..-N
       const tag = Math.random().toString(36).slice(2, 5).toUpperCase();
+      const prefix = placingKind === "usv" ? "USV" : placingKind === "sowa" ? "SOWA" : "MOWA";
       const cosLat = Math.cos((lat * Math.PI) / 180);
       const units: Unit[] = [];
       for (let i = 0; i < swarmSize; i++) {
@@ -162,7 +164,7 @@ export const editorStore = {
         const r = 0.4;
         const u = createUnit(placingSide, placingKind,
           lng + (Math.sin(a) * r) / (111.32 * cosLat), lat + (Math.cos(a) * r) / 111.32,
-          `USV-${tag}-${i + 1}`);
+          `${prefix}-${tag}-${i + 1}`);
         units.push(u);
       }
       scenarioStore.addUnits(units);
@@ -458,7 +460,7 @@ export const editorStore = {
     const waypoints: LngLat[] = [...base, ...expandLeg(unit, from, [lng, lat])];
     const simAtSec = wargameClock.getSimTime();
     submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "set_waypoints", waypoints, schedule: null });
-    if (unit.kind === "usv" && unit.engagingTargetId) {
+    if (isSuicideSwarmKind(unit.kind) && unit.engagingTargetId) {
       submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "engage", targetUnitId: "" });
     }
     if (unit.position.speedKnots <= 0) {
@@ -540,8 +542,8 @@ export const editorStore = {
       kind: "engage",
       targetUnitId: targetId,
     });
-    // 自殺無人艇（短射程 1 km）：右鍵攻擊 / A 攻擊時同步全速朝目標衝鋒（繞過陸地）
-    if (attacker.kind === "usv") {
+    // 自殺無人艇 / 自殺無人機（短射程 1 km）：右鍵攻擊 / A 攻擊時同步全速朝目標衝鋒
+    if (isSuicideSwarmKind(attacker.kind)) {
       const from: LngLat = [attacker.position.lng, attacker.position.lat];
       const to: LngLat = [target.position.lng, target.position.lat];
       const waypoints = expandLeg(attacker, from, to);
@@ -591,7 +593,7 @@ export const editorStore = {
       waypoints: [],
       schedule: null,
     });
-    if (u?.kind === "usv" && u.engagingTargetId) {
+    if (u && isSuicideSwarmKind(u.kind) && u.engagingTargetId) {
       submitCommand({ id: makeCmdId(), unitId, simAtSec, kind: "engage", targetUnitId: "" });
     }
   },

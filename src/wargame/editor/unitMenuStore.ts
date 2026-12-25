@@ -18,7 +18,9 @@ let menu: Menu = null;
 let dialog: UnitDialog = null;
 let pick: { cb: PickCb; label: string } | null = null;
 export interface DraftStop { lng: number; lat: number; label: string }
-let draft: { unitId: UnitId | null; unitIds: UnitId[]; stops: DraftStop[] } = { unitId: null, unitIds: [], stops: [] };
+let draft: { unitId: UnitId | null; unitIds: UnitId[]; stops: DraftStop[]; routeLines?: [number, number][][] } = {
+  unitId: null, unitIds: [], stops: [],
+};
 const listeners = new Set<() => void>();
 const notify = () => { for (const cb of listeners) cb(); };
 
@@ -55,11 +57,11 @@ export const unitMenuStore = {
     return true;
   },
 
-  /** 行程表對話框編輯中的草稿站點（地圖預覽用；多選蜂群時 unitIds 含整群） */
-  getDraft(): { unitId: UnitId | null; unitIds: UnitId[]; stops: DraftStop[] } { return draft; },
-  setDraft(unitId: UnitId | null, stops: DraftStop[], unitIds?: readonly UnitId[]): void {
+  /** 行程表對話框編輯中的草稿站點與展開路徑（地圖預覽用；多選蜂群時 unitIds 含整群） */
+  getDraft(): { unitId: UnitId | null; unitIds: UnitId[]; stops: DraftStop[]; routeLines?: [number, number][][] } { return draft; },
+  setDraft(unitId: UnitId | null, stops: DraftStop[], unitIds?: readonly UnitId[], routeLines?: [number, number][][]): void {
     const ids = unitIds && unitIds.length > 0 ? [...unitIds] : (unitId ? [unitId] : []);
-    draft = { unitId, unitIds: ids, stops };
+    draft = { unitId, unitIds: ids, stops, ...(routeLines ? { routeLines } : {}) };
     notify();
   },
 

@@ -9,6 +9,7 @@
  */
 import type { Scenario, Side, Unit } from "../types";
 import { UNIT_CATALOG } from "../catalog/units";
+import { PLA_052_SAM_AMMO, PLA_054_SAM_AMMO, shipSamLoadout } from "../editor/unitFactory";
 import { SIDE_COLORS } from "../symbology/sideColors";
 
 const SIDES: Side[] = [
@@ -43,6 +44,7 @@ function mkUnit(
     waypoints?: [number, number][];
     stealth?: number;
     coreOverride?: Partial<Unit["core"]>;
+    weapons?: Unit["weapons"];
   } = {},
 ): Unit {
   const cat = UNIT_CATALOG[kind];
@@ -50,6 +52,7 @@ function mkUnit(
   if (opts.speedKnots !== undefined) core.speedKnots = opts.speedKnots;
   const extensions: Unit["extensions"] = {};
   if (opts.stealth !== undefined) extensions.stealth = opts.stealth;
+  const ammoMax = opts.weapons ? opts.weapons.reduce((s, w) => s + w.ammoMax, 0) : cat.defaultAmmoMax;
   return {
     id, sideId, kind, callsign, displayName,
     position: {
@@ -61,8 +64,9 @@ function mkUnit(
     core, extensions,
     distanceTravelledKm: 0,
     hpCurrent: core.hpMax,
-    ammoMax: cat.defaultAmmoMax,
-    ammoCurrent: cat.defaultAmmoMax,
+    ammoMax,
+    ammoCurrent: ammoMax,
+    ...(opts.weapons ? { weapons: opts.weapons } : {}),
     detectedBy: {},
     lastTickSimSec: 0,
   };
@@ -135,14 +139,17 @@ const RED_UNITS: Unit[] = [
   mkUnit("RED-052D-201", "red", "ship_surface", "052D-201", "052D 驅逐艦", 120.40, 21.50, {
     speedKnots: 24,
     waypoints: [[120.80, 21.50], [121.00, 21.50]],
+    weapons: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
   mkUnit("RED-052D-202", "red", "ship_surface", "052D-202", "052D 驅逐艦", 120.60, 21.10, {
     speedKnots: 24,
     waypoints: [[121.00, 21.10], [121.20, 21.20]],
+    weapons: shipSamLoadout("ship_surface", PLA_052_SAM_AMMO),
   }),
   mkUnit("RED-054A-301", "red", "ship_surface", "054A-301", "054A 護衛艦", 120.40, 21.00, {
     speedKnots: 26,
     waypoints: [[120.90, 21.00], [121.10, 21.00]],
+    weapons: shipSamLoadout("ship_surface", PLA_054_SAM_AMMO),
   }),
 
   // 2 Type 093 潛艦

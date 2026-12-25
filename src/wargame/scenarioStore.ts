@@ -19,7 +19,7 @@ import { UNIT_CATALOG } from "./catalog/units";
 import { initUnitWeapons } from "./catalog/weapons";
 import { formatScenarioJson } from "./io/scenarioJson";
 import { rosterFromUnits, rosterOf } from "./sim/strength";
-import { findUsvSwarmIds } from "./editor/swarmCluster";
+import { findSwarmIds } from "./editor/swarmCluster";
 
 type Listener = () => void;
 
@@ -143,7 +143,7 @@ export const scenarioStore = {
   selectUnitOrSwarm(id: UnitId | null, expandSwarm = true): void {
     if (!id) { this.setSelectedUnitId(null); return; }
     if (expandSwarm) {
-      const cluster = findUsvSwarmIds(state.units, id);
+      const cluster = findSwarmIds(state.units, id);
       if (cluster.length > 1) {
         this.setSelectedUnitIds(cluster, id);
         return;

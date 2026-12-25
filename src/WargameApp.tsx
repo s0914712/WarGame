@@ -4,6 +4,8 @@ import { CursorCoordControl } from "./map/cursorCoordControl";
 import { attachGridLayer } from "./map/gridLayer";
 import { attachCivilDefenseLayer } from "./map/civilDefenseLayer";
 import { attachMaritimeRefLayer } from "./map/maritimeRefLayer";
+import { attachWargameEaipAirspaceLayer } from "./map/wargameEaipAirspaceLayer";
+import { attachWargameCaaDroneLayer } from "./map/wargameCaaDroneLayer";
 import { attachWargameGrgLayer } from "./map/wargameGrgLayer";
 import { grgStore } from "./wargame/editor/grgStore";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -18,6 +20,7 @@ import { attachDrawLayer, drawStore } from "./map/drawTool";
 import { attachDetailRoads } from "./map/detailRoadsLayer";
 import { attachWargameReconLayer } from "./map/wargameReconLayer";
 import { attachWargameGrayzoneLayer } from "./map/wargameGrayzoneLayer";
+import { attachWargameWindFarmLayer } from "./map/wargameWindFarmLayer";
 import { RulerControl } from "./components/RulerControl";
 import { AssetPanel, ASSET_PANEL_WIDTH, assetPanelStore } from "./components/wargame/AssetPanel";
 import { useLang } from "./wargame/i18n/lang";
@@ -85,6 +88,7 @@ import { useAiSideLoop } from "./hooks/useAiSideLoop";
 import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleNeedsPack } from "./map/offlineBasemap";
 import { mapPackStore } from "./map/mapPack";
 import { autoRouteStore, preloadLandForRouting } from "./map/autoRoute";
+import { isSuicideSwarmKind } from "./wargame/editor/swarmCluster";
 import { detectWebGL2, mapFailHelp } from "./map/mapSupport";
 import { langStore } from "./wargame/i18n/lang";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -270,9 +274,12 @@ export default function WargameApp() {
       attachDetailRoads(map),       // 資料包細部道路：只讀畫面內的區塊（底圖的一部分）
       attachGridLayer(map),         // 3′ 方格座標線 / 2′ 經緯網格（六角格面板開關）：壓在所有兵棋圖層下
       attachMaritimeRefLayer(map),  // 領海基線 / 12·24 浬線 / 海底電纜（地圖選單開關，預設開）
+      attachWargameEaipAirspaceLayer(map), // 民航局 eAIP 空域（AIP 空域 / 無人機訓練空域 / 軍事訓練用空域）
+      attachWargameCaaDroneLayer(map),     // 空拍機空域（民航局遙控無人機 紅區 / 黃區 / 臨時區 / 國家公園 / 商港區）
       attachCivilDefenseLayer(map), // 防空避難處所 / 下水道參考圖層（地圖選單開關）
       attachWargameHexLayer(map),   // 最底：六角格 / 勢力範圍壓在所有兵棋圖層下
       attachWargameGrgLayer(map),   // GRG 網格參考圖（火力面板 GRG 分頁）：區塊 / 編號點 / 目標區 / 禁射
+      attachWargameWindFarmLayer(map),   // 離岸風場 / 彰化航道 / 風機（情資下拉），壓在灰色地帶情資下
       attachWargameGrayzoneLayer(map),   // 灰色地帶情資（航跡 / 高風險 / 暗船 / 海纜），壓在單位下
       attachWargameRoadblockLayer(map),  // 道路阻絕（Plan Mode 放置）
       attachWargameFlagLayer(map),       // 目的地旗子（右鍵單位 → 插旗）
@@ -420,17 +427,17 @@ export default function WargameApp() {
           if (!id) { scenarioStore.setSelectedUnitId(null); return; }
           const u = scenarioStore.getState().units[id];
           const pov = handoffViewStore.getActiveSideId();
-          const ownUsv = !!u && u.kind === "usv" && u.hpCurrent > 0
+          const ownSwarm = !!u && isSuicideSwarmKind(u.kind) && u.hpCurrent > 0
             && netStore.canControlSide(u.sideId) && (!pov || pov === u.sideId);
-          scenarioStore.selectUnitOrSwarm(id, ownUsv && !altKey);
+          scenarioStore.selectUnitOrSwarm(id, ownSwarm && !altKey);
         };
         if (mode === "placeUnit") {
-          // 點到（或點在旁邊）既有單位 → 選取（自殺無人艇自動全選整群，Alt+點只選單艘）；空白處 → 放新單位
+          // 點到（或點在旁邊）既有單位 → 選取（自殺無人艇 / 無人機自動全選整群，Alt+點只選單台）；空白處 → 放新單位
           const unitId = unitAtPoint(map, e.point);
           if (unitId) { selectClicked(unitId, (e.originalEvent as MouseEvent).altKey); return; }
           const placed = editorStore.placeUnitAt(e.lngLat.lng, e.lngLat.lat);
-          // 蜂群放置已由 placeUnitAt 全選；單艘放置才選取單一單位
-          if (placed && !(placed.kind === "usv" && editorStore.getSwarmSize() > 1)) {
+          // 蜂群放置已由 placeUnitAt 全選；單台放置才選取單一單位
+          if (placed && !(isSuicideSwarmKind(placed.kind) && editorStore.getSwarmSize() > 1)) {
             scenarioStore.setSelectedUnitId(placed.id);
           }
           return;
@@ -472,7 +479,7 @@ export default function WargameApp() {
             if (curIds.length > 1 && curIds.includes(hu.id)) {
               scenarioStore.setSelectedUnitIds(curIds, hu.id);
             } else {
-              scenarioStore.selectUnitOrSwarm(hu.id, hu.kind === "usv" && !oe.altKey);
+              scenarioStore.selectUnitOrSwarm(hu.id, isSuicideSwarmKind(hu.kind) && !oe.altKey);
             }
             unitMenuStore.openMenu(hu.id, oe.clientX, oe.clientY);
             return;

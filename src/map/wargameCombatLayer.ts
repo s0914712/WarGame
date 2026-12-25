@@ -27,7 +27,7 @@ function projectileKind(m: Missile): ProjectileKind {
   if (m.role === "interceptor") return "interceptor";
   if (m.weaponId === "torpedo") return "torpedo";
   if (m.weaponId === "gun") return "shell";
-  if (m.profile === "surface_run" || m.weaponId === "usv_charge") return "usv";
+  if (m.profile === "surface_run" || m.weaponId === "usv_charge" || m.weaponId === "owa_small" || m.weaponId === "owa_medium") return "usv";
   return "missile";
 }
 

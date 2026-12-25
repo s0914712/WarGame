@@ -4,7 +4,7 @@
  *   地面單位沿道路（無資料包時走陸地格網繞水域與道路阻絕）。關掉 = 直線航點。
  */
 import { useSyncExternalStore } from "react";
-import { Route } from "lucide-react";
+import { Eye, Route } from "lucide-react";
 import { autoRouteStore, type RouteAlgorithm, type RouteSearchStats } from "../../map/autoRoute";
 import { useLang } from "../../wargame/i18n/lang";
 
@@ -85,6 +85,7 @@ export function RouteAlgorithmPills({ compact = false }: { compact?: boolean }) 
 export function AutoRouteToggle() {
   const on = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.isEnabled);
   const algo = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getAlgorithm);
+  const showRoutes = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.isShowPlannedRoutes);
   const stats = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getLastStats);
   const roadSource = useSyncExternalStore(autoRouteStore.subscribe, autoRouteStore.getRoadSource);
   const en = useLang() === "en";
@@ -157,6 +158,21 @@ export function AutoRouteToggle() {
         {algoBtn("astar", "A*", en ? "Fastest / shortest" : "啟發式最短", "#fb923c")}
         {algoBtn("bfs", "BFS", en ? "Breadth-first" : "廣度優先搜尋", "#38bdf8")}
       </div>
+
+      {/* 地圖上顯示已規劃路徑開關 */}
+      <label data-testid="autoroute-show-routes" style={{
+        display: "flex", alignItems: "center", gap: 6, paddingLeft: 22, fontSize: 12.5,
+        color: "#cbd5e1", cursor: "pointer", userSelect: "none",
+      }}>
+        <input
+          type="checkbox"
+          checked={showRoutes}
+          onChange={(e) => autoRouteStore.setShowPlannedRoutes(e.target.checked)}
+          style={{ accentColor: "#38bdf8", margin: 0 }}
+        />
+        <Eye size={13} color={showRoutes ? "#38bdf8" : "#64748b"} />
+        {en ? "Show planned routes on map" : "在地圖顯示規劃路徑"}
+      </label>
 
       {/* 最近一次路徑規劃搜尋統計 */}
       {on && stats && (
