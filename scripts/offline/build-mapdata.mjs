@@ -13,6 +13,10 @@
  *
  * 用法：
  *   node scripts/offline/build-mapdata.mjs [選項]
+ *     --osm-only            僅打包 OSM 圖層（不含衛星與正射影像），自動納入地名 / 河川水系 / 綠地土地利用 / 行政界線 + 道路
+ *     --osm-vectors         於一般衛星包中也額外納入 OSM 地名 / 河川 / 綠地 / 行政界線向量圖層
+ *     --osm-z 11            OSM 土地利用 / 河川 / 界線抓取層級（預設 11，約 4.5 m 精度）
+ *     --reuse-roads FILE    直接沿用既有 .wgmap 內的 roads / detailRoads（免重抓 z14 細部道路）
  *     --bbox w,s,e,n        整體範圍（EOX 衛星 + 主要道路）
  *     --sat-zmax 12         EOX 衛星最大縮放（最多 14 ≈ 10 m/像素，Sentinel-2 原生解析度）
  *     --photo-zmax 15       NLSC 正射影像最大縮放（0 = 不收）；13 ≈ 0.05 GB、14 ≈ 0.2 GB、15 ≈ 0.8 GB、16 ≈ 3 GB
@@ -20,7 +24,7 @@
  *     --no-detail-roads     不收細部道路
  *     --protomaps YYYYMMDD  指定 Protomaps build 日期
  *     --cache DIR           下載快取（預設 .cache/mapdata，可中斷續傳；需要網路）
- *     --out FILE            輸出檔（預設 dist-offline/WarGame-mapdata.wgmap）
+ *     --out FILE            輸出檔（預設 dist-offline/WarGame-mapdata.wgmap；--osm-only 為 dist-offline/WarGame-mapdata-osm.wgmap）
  *
  * 檔案格式（app 端見 src/map/mapPack.ts）：
  *   [0..8)   magic "WGMAP\0\1\0"
@@ -54,6 +58,10 @@ for (let i = 0; i < argv.length; i++) {
 }
 const CACHE = resolve(ROOT, args.cache ?? ".cache/mapdata");
 const [W, S, E, N] = (args.bbox ?? "117.8,21.7,122.4,26.6").split(",").map(Number);
+const OSM_ONLY = !!args["osm-only"];
+const INCLUDE_OSM_VECTORS = OSM_ONLY || !!args["osm-vectors"];
+const OSM_Z = Math.min(12, Math.max(9, Number(args["osm-z"] ?? 11)));
+const REUSE_ROADS = args["reuse-roads"] ? resolve(ROOT, String(args["reuse-roads"])) : null;
 const ZMIN = 5;
 const SAT_ZMAX = Math.min(14, Number(args["sat-zmax"] ?? args.zmax ?? 12));
 const PHOTO_ZMIN = 13;
@@ -69,7 +77,7 @@ const ROAD_Z = 12;
 const DETAIL_Z = 14;      // 細部道路取樣層級（Protomaps z14 才有完整巷道 / 服務道路 / 農路）
 const CHUNK_Z = 12;       // 細部道路分塊層級
 const CHUNK_Q = 16384;    // 區塊內量化格數（z12 區塊約 9.7 km → 0.6 m）
-const OUT = resolve(ROOT, args.out ?? "dist-offline/WarGame-mapdata.wgmap");
+const OUT = resolve(ROOT, args.out ?? (OSM_ONLY ? "dist-offline/WarGame-mapdata-osm.wgmap" : "dist-offline/WarGame-mapdata.wgmap"));
 const SAT_URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg";
 const PHOTO_URL = "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}";
 /** NLSC 對範圍外 / 海面回單色佔位 JPEG（~1.7 KB）→ 小於此值視為無資料，改用下層 EOX 放大 */
@@ -265,6 +273,13 @@ function clipLine(pts, ext) {
 
 async function latestProtomapsBuild() {
   if (args.protomaps) return args.protomaps;
+  try {
+    const meta = await fetch("https://build-metadata.protomaps.dev/builds.json").then((r) => (r.ok ? r.json() : null));
+    if (Array.isArray(meta) && meta.length) {
+      const key = String(meta[meta.length - 1].key ?? "").replace(/\.pmtiles$/i, "");
+      if (/^\d{8}$/.test(key)) return key;
+    }
+  } catch { /* fallback to date scan */ }
   for (let d = 0; d < 10; d++) {
     const day = new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10).replace(/-/g, "");
     const r = await fetch(`https://build.protomaps.com/${day}.pmtiles`, { headers: { Range: "bytes=0-15" } });
@@ -280,12 +295,16 @@ function protomaps() {
   });
   return pmtiles;
 }
-async function roadsLayer(z, x, y) {
+async function readVectorTile(z, x, y) {
   const t = await (await protomaps()).getZxy(z, x, y);
   if (!t) return null;
   let buf = Buffer.from(t.data);
   if (buf[0] === 0x1f) buf = gunzipSync(buf);
-  return new VectorTile(new Pbf(buf)).layers.roads ?? null;
+  return new VectorTile(new Pbf(buf));
+}
+async function roadsLayer(z, x, y) {
+  const vt = await readVectorTile(z, x, y);
+  return vt?.layers.roads ?? null;
 }
 
 async function extractRoads() {
@@ -383,10 +402,467 @@ async function extractDetailRoads() {
   return out;
 }
 
+// ── 2b. 強化 OSM 向量圖層（土地利用 / 河川水系 / 行政界線 / 中文地名 + 公路編號） ──
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+const r4 = (v) => Math.round(v * 1e4) / 1e4;
+
+/** Douglas–Peucker 簡化折線，壓低 GeoJSON 頂點數，加速瀏覽器 Mapbox 索引 */
+function simplifyPts(pts, eps) {
+  if (pts.length <= 3 || eps <= 0) return pts;
+  const eps2 = eps * eps;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = 1;
+  keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    let maxD2 = 0, idx = -1;
+    const ax = pts[a][0], ay = pts[a][1];
+    const dx = pts[b][0] - ax, dy = pts[b][1] - ay;
+    const len2 = dx * dx + dy * dy;
+    for (let i = a + 1; i < b; i++) {
+      const px = pts[i][0] - ax, py = pts[i][1] - ay;
+      let d2;
+      if (len2 === 0) d2 = px * px + py * py;
+      else {
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
+        const ex = px - t * dx, ey = py - t * dy;
+        d2 = ex * ex + ey * ey;
+      }
+      if (d2 > maxD2) { maxD2 = d2; idx = i; }
+    }
+    if (maxD2 > eps2 && idx > a && idx < b) {
+      keep[idx] = 1;
+      stack.push([a, idx], [idx, b]);
+    }
+  }
+  const out = [];
+  for (let i = 0; i < pts.length; i++) if (keep[i]) out.push(pts[i]);
+  return out;
+}
+
+const LU_FARMLAND = new Set(["farmland", "orchard", "vineyard", "farmyard", "meadow", "allotments", "plant_nursery"]);
+const LU_FOREST = new Set(["forest", "wood"]);
+const LU_PARK = new Set([
+  "park", "garden", "grass", "grassland", "scrub", "heath",
+  "nature_reserve", "national_park", "recreation_ground", "golf_course",
+  "pitch", "playground", "cemetery", "village_green", "protected_area",
+]);
+const LU_INDUSTRIAL = new Set(["industrial", "commercial", "retail", "railway", "quarry", "port", "harbour", "brownfield", "construction"]);
+const LU_CAMPUS = new Set(["university", "school", "college", "hospital"]);
+const LU_AERO = new Set(["aerodrome", "airfield", "runway", "apron"]);
+
+function landuseBucket(kind, detail) {
+  for (const raw of [detail, kind]) {
+    if (!raw) continue;
+    if (LU_FOREST.has(raw)) return "forest";
+    if (LU_PARK.has(raw)) return "park";
+    if (LU_FARMLAND.has(raw)) return "farmland";
+    if (raw === "wetland") return "wetland";
+    if (raw === "beach" || raw === "sand") return "beach";
+    if (raw === "residential") return "residential";
+    if (LU_INDUSTRIAL.has(raw)) return "industrial";
+    if (LU_CAMPUS.has(raw)) return "campus";
+    if (LU_AERO.has(raw)) return "aerodrome";
+    if (raw === "military") return "military";
+  }
+  return null;
+}
+
+/** MVT screen-space ring signed area2 (> 0 = CW = exterior ring per MVT v2 spec) */
+function ringArea2(ring) {
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    a += ring[j].x * ring[i].y - ring[i].x * ring[j].y;
+  }
+  return a;
+}
+
+/** 把 MVT polygon rings 轉成合法 GeoJSON Polygon 座標陣列（含洞），簡化並略過極小雜訊面 */
+function mvtPolysToGeo(rings, tx, ty, n, ext, minSpanDeg = 0.00035, simplifyDeg = 0.00018, roundFn = r4) {
+  const polys = [];
+  let cur = null;
+  for (const ring of rings) {
+    if (ring.length < 4) continue;
+    const isOuter = ringArea2(ring) > 0;
+    let pts = [];
+    let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (const pt of ring) {
+      const lon = roundFn(x2lon(tx + pt.x / ext, n));
+      const lat = roundFn(y2lat(ty + pt.y / ext, n));
+      if (pts.length === 0 || pts[pts.length - 1][0] !== lon || pts[pts.length - 1][1] !== lat) {
+        pts.push([lon, lat]);
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+    }
+    if (isOuter && maxLon - minLon < minSpanDeg && maxLat - minLat < minSpanDeg) { cur = null; continue; }
+    if (!isOuter && maxLon - minLon < minSpanDeg * 0.6 && maxLat - minLat < minSpanDeg * 0.6) continue;
+    if (simplifyDeg > 0 && pts.length > 5) {
+      const closed = pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
+      const open = closed ? pts.slice(0, -1) : pts;
+      const mid = Math.floor(open.length / 2);
+      const half1 = simplifyPts(open.slice(0, mid + 1), simplifyDeg);
+      const half2 = simplifyPts([...open.slice(mid), open[0]], simplifyDeg);
+      pts = [...half1, ...half2.slice(1)];
+    }
+    if (pts.length >= 3 && (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1])) {
+      pts.push([pts[0][0], pts[0][1]]);
+    }
+    if (pts.length < 4) continue;
+    if (isOuter) {
+      cur = [pts];
+      polys.push(cur);
+    } else if (cur) {
+      cur.push(pts);
+    }
+  }
+  return polys;
+}
+
+function zhName(p) {
+  const raw = p["name:zh-Hant"] ?? p.name ?? p["name:zh-Hans"] ?? p["name:en"] ?? "";
+  return String(raw).trim();
+}
+
+function formatHwyShield(p) {
+  const s = String(p.shield_text ?? p.ref ?? "").split(";")[0].trim();
+  if (!s || s.length > 8) return "";
+  const net = String(p.network ?? "");
+  if (net === "TW:freeway") return /^\d/.test(s) ? `國${s}` : s;
+  if (net.startsWith("TW:") && (p.kind === "highway" || p.kind_detail === "trunk")) {
+    return /^\d/.test(s) ? `台${s}` : s;
+  }
+  if (p.kind === "highway" && /^G\d+/i.test(s)) return s.toUpperCase();
+  return "";
+}
+
+function boxIntersectsTw([w, s, e, n]) {
+  return TW_AREAS.some(([twW, twS, twE, twN]) => !(e <= twW || w >= twE || n <= twS || s >= twN));
+}
+
+async function extractOsmVectors() {
+  const tag = `osm-v2-z${OSM_Z}-${W}_${S}_${E}_${N}`;
+  const files = {
+    landuse: `${CACHE}/${tag}-landuse.json.gz`,
+    water: `${CACHE}/${tag}-water.json.gz`,
+    boundaries: `${CACHE}/${tag}-boundaries.json.gz`,
+    places: `${CACHE}/${tag}-places.json.gz`,
+  };
+  if (Object.values(files).every((f) => existsSync(f))) {
+    console.log(`OSM 向量圖層：使用快取 ${tag}`);
+    return {
+      landuse: readFileSync(files.landuse),
+      water: readFileSync(files.water),
+      boundaries: readFileSync(files.boundaries),
+      places: readFileSync(files.places),
+    };
+  }
+
+  const bboxMask = new LandMask([[W, S, E, N]]);
+  // 台澎金馬以 z11 精細擷取（~160 張），其餘海峽西岸以 z9 精簡擷取（~35 張），大幅縮小 GeoJSON 讓瀏覽器秒開
+  const twTiles = landTiles(twMask, OSM_Z, TW_AREAS);
+  const outerZ = Math.min(9, OSM_Z);
+  const outerTiles = landTiles(bboxMask, outerZ, [[W, S, E, N]]).filter(([tx, ty]) => !boxIntersectsTw(tileBox(outerZ, tx, ty)));
+  const tilesZ8 = tileRange(8, [W, S, E, N]);
+  const tilesTw12 = landTiles(twMask, 12, TW_AREAS);
+
+  const luByKind = new Map();
+  const waterPolys = [];
+  const waterLines = { river: [], stream: [] };
+  const boundaryLines = { region: [], locality: [] };
+  const placeMap = new Map();
+  const addPlace = (k, n, lon, lat, r, gridDeg = 0.04) => {
+    if (!n || lon < W || lon > E || lat < S || lat > N) return;
+    const gx = Math.round(lon / gridDeg), gy = Math.round(lat / gridDeg);
+    const key = `${k}|${n}|${gx}|${gy}`;
+    const prev = placeMap.get(key);
+    if (!prev || r > prev.r) placeMap.set(key, { k, n, lon: r5(lon), lat: r5(lat), r });
+  };
+
+  const ingestPlacesAndPois = (vt, z, tx, ty, allowVillages) => {
+    const nn = 2 ** z;
+    const pl = vt.layers.places;
+    if (pl) {
+      for (let i = 0; i < pl.length; i++) {
+        const f = pl.feature(i);
+        if (f.type !== 1) continue;
+        const p = f.properties;
+        const n = zhName(p);
+        if (!n) continue;
+        const kd = String(p.kind_detail ?? "");
+        const kind = String(p.kind ?? "");
+        let bucket = null;
+        let rank = Number(p.population_rank ?? 0);
+        if (kd === "city" || p.capital === "yes") { bucket = "city"; rank = Math.max(rank, p.capital === "yes" ? 15 : 10); }
+        else if (kd === "town") { bucket = "town"; rank = Math.max(rank, 7); }
+        else if (kind === "neighbourhood" || kd === "suburb" || kd === "quarter" || kd === "borough" || kd === "district") {
+          bucket = "suburb"; rank = Math.max(rank, 5);
+        } else if (allowVillages && (kd === "village" || kd === "hamlet" || kd === "locality")) {
+          bucket = "village"; rank = Math.max(rank, 3);
+        }
+        if (!bucket) continue;
+        for (const ring of f.loadGeometry()) for (const pt of ring) {
+          if (pt.x < 0 || pt.x >= pl.extent || pt.y < 0 || pt.y >= pl.extent) continue;
+          const lon = x2lon(tx + pt.x / pl.extent, nn);
+          const lat = y2lat(ty + pt.y / pl.extent, nn);
+          addPlace(bucket, n, lon, lat, rank, bucket === "village" ? 0.015 : 0.04);
+        }
+      }
+    }
+    const pois = vt.layers.pois;
+    if (pois) {
+      for (let i = 0; i < pois.length; i++) {
+        const f = pois.feature(i);
+        if (f.type !== 1) continue;
+        const p = f.properties;
+        const kind = String(p.kind ?? "");
+        const mz = Number(p.min_zoom ?? 15);
+        const n = zhName(p);
+        if (!n) continue;
+        let bucket = null;
+        let rank = 5;
+        if (kind === "national_park" || kind === "nature_reserve") {
+          if (mz > 11) continue;
+          bucket = "park"; rank = kind === "national_park" ? 9 : 6;
+        } else if (kind === "aerodrome" || kind === "airfield") {
+          if (mz > 11) continue;
+          bucket = "suburb"; rank = 8;
+        } else if (kind === "water" && mz <= 11) {
+          bucket = "water"; rank = 6;
+        }
+        if (!bucket) continue;
+        for (const ring of f.loadGeometry()) for (const pt of ring) {
+          if (pt.x < 0 || pt.x >= pois.extent || pt.y < 0 || pt.y >= pois.extent) continue;
+          addPlace(bucket, n, x2lon(tx + pt.x / pois.extent, nn), y2lat(ty + pt.y / pois.extent, nn), rank, 0.05);
+        }
+      }
+    }
+  };
+
+  console.log(`OSM 地名概覽：z8（${tilesZ8.length} 張）`);
+  await pool(tilesZ8, 8, async ([tx, ty]) => {
+    const vt = await readVectorTile(8, tx, ty);
+    if (vt) ingestPlacesAndPois(vt, 8, tx, ty, false);
+  });
+
+  const ingestVectorTile = (vt, z, tx, ty, isTw) => {
+    const nn = 2 ** z;
+    ingestPlacesAndPois(vt, z, tx, ty, isTw);
+
+    // 1. Landuse（台澎金馬精細，對岸較粗略以壓低總多邊形數）
+    const lu = vt.layers.landuse;
+    if (lu) {
+      for (let i = 0; i < lu.length; i++) {
+        const f = lu.feature(i);
+        if (f.type !== 3) continue;
+        const b = landuseBucket(f.properties.kind, f.properties.kind_detail);
+        if (!b) continue;
+        const minSpan = isTw
+          ? (b === "beach" || b === "military" || b === "aerodrome" ? 0.00015 : 0.00045)
+          : 0.0012;
+        const simp = isTw ? 0.00022 : 0.0006;
+        const polys = mvtPolysToGeo(f.loadGeometry(), tx, ty, nn, lu.extent, minSpan, simp, r4);
+        if (!polys.length) continue;
+        if (!luByKind.has(b)) luByKind.set(b, []);
+        luByKind.get(b).push(...polys);
+      }
+    }
+
+    // 2. Water (exclude ocean)
+    const wa = vt.layers.water;
+    if (wa) {
+      for (let i = 0; i < wa.length; i++) {
+        const f = wa.feature(i);
+        const kind = String(f.properties.kind ?? "");
+        const kd = String(f.properties.kind_detail ?? "");
+        if (kind === "ocean" || kd === "ocean" || kind === "sea") continue;
+        if (f.type === 3) {
+          const polys = mvtPolysToGeo(f.loadGeometry(), tx, ty, nn, wa.extent, isTw ? 0.0002 : 0.0008, isTw ? 0.00014 : 0.00045, r4);
+          if (polys.length) {
+            waterPolys.push(...polys);
+            const n = zhName(f.properties);
+            if (n) {
+              const ring = polys[0][0];
+              const mid = ring[Math.floor(ring.length / 2)];
+              addPlace("water", n, mid[0], mid[1], kd === "lake" || kd === "reservoir" ? 8 : 6, 0.06);
+            }
+          }
+        } else if (f.type === 2) {
+          const bucket = kind === "stream" || kd === "stream" ? "stream" : "river";
+          if (!isTw && bucket === "stream") continue;
+          const n = zhName(f.properties);
+          for (const line of f.loadGeometry()) {
+            for (const piece of clipLine(line, wa.extent)) {
+              const ll = piece.map((pt) => [r5(x2lon(tx + pt.x / wa.extent, nn)), r5(y2lat(ty + pt.y / wa.extent, nn))]);
+              const dd = simplifyPts(ll.filter((c, j) => j === 0 || c[0] !== ll[j - 1][0] || c[1] !== ll[j - 1][1]), isTw ? 0.0001 : 0.00035);
+              if (dd.length < 2) continue;
+              waterLines[bucket].push(dd);
+              if (n && bucket === "river" && dd.length >= 2) {
+                const mid = dd[Math.floor(dd.length / 2)];
+                addPlace("water", n, mid[0], mid[1], 7, 0.12);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Boundaries (county & township)
+    const bd = vt.layers.boundaries;
+    if (bd) {
+      for (let i = 0; i < bd.length; i++) {
+        const f = bd.feature(i);
+        if (f.type !== 2) continue;
+        const kind = String(f.properties.kind ?? "");
+        const kd = Number(f.properties.kind_detail ?? 0);
+        let bucket = null;
+        if (kind === "region" || kd === 4) bucket = "region";
+        else if (isTw && kind === "locality" && (kd === 7 || kd === 8)) bucket = "locality";
+        if (!bucket) continue;
+        for (const line of f.loadGeometry()) {
+          for (const piece of clipLine(line, bd.extent)) {
+            const ll = piece.map((pt) => [r5(x2lon(tx + pt.x / bd.extent, nn)), r5(y2lat(ty + pt.y / bd.extent, nn))]);
+            const dd = simplifyPts(ll.filter((c, j) => j === 0 || c[0] !== ll[j - 1][0] || c[1] !== ll[j - 1][1]), 0.00012);
+            if (dd.length >= 2) boundaryLines[bucket].push(dd);
+          }
+        }
+      }
+    }
+
+    // 4. Highway shields along motorways / trunks
+    const rd = vt.layers.roads;
+    if (rd) {
+      for (let i = 0; i < rd.length; i++) {
+        const f = rd.feature(i);
+        if (f.type !== 2) continue;
+        const label = formatHwyShield(f.properties);
+        if (!label) continue;
+        const geom = f.loadGeometry();
+        const line = geom[0];
+        if (!line || line.length < 2) continue;
+        const pt = line[Math.floor(line.length / 2)];
+        if (pt.x < 0 || pt.x >= rd.extent || pt.y < 0 || pt.y >= rd.extent) continue;
+        addPlace("hwy", label, x2lon(tx + pt.x / rd.extent, nn), y2lat(ty + pt.y / rd.extent, nn),
+          f.properties.kind === "highway" ? 9 : 6, 0.18);
+      }
+    }
+  };
+
+  console.log(`OSM 台澎金馬向量圖層：z${OSM_Z}（${twTiles.length} 張）+ 海峽周邊 z${outerZ}（${outerTiles.length} 張）`);
+  let doneTw = 0;
+  await pool(twTiles, 10, async ([tx, ty]) => {
+    const vt = await readVectorTile(OSM_Z, tx, ty);
+    if (++doneTw % 100 === 0) console.log(`  TW z${OSM_Z} ${doneTw}/${twTiles.length}`);
+    if (vt) ingestVectorTile(vt, OSM_Z, tx, ty, true);
+  });
+  await pool(outerTiles, 10, async ([tx, ty]) => {
+    const vt = await readVectorTile(outerZ, tx, ty);
+    if (vt) ingestVectorTile(vt, outerZ, tx, ty, false);
+  });
+
+  if (OSM_Z < 12) {
+    console.log(`OSM 台灣細部地名：z12（${tilesTw12.length} 張台澎金馬陸地 tile）`);
+    let done12 = 0;
+    await pool(tilesTw12, 12, async ([tx, ty]) => {
+      const vt = await readVectorTile(12, tx, ty);
+      if (++done12 % 150 === 0) console.log(`  z12 ${done12}/${tilesTw12.length}`);
+      if (vt) ingestPlacesAndPois(vt, 12, tx, ty, true);
+    });
+  }
+
+  const luFc = {
+    type: "FeatureCollection",
+    features: [...luByKind].map(([k, coordinates]) => ({
+      type: "Feature", properties: { k }, geometry: { type: "MultiPolygon", coordinates },
+    })),
+  };
+  const waterFeatures = [];
+  if (waterPolys.length) waterFeatures.push({ type: "Feature", properties: { k: "poly" }, geometry: { type: "MultiPolygon", coordinates: waterPolys } });
+  if (waterLines.river.length) waterFeatures.push({ type: "Feature", properties: { k: "river" }, geometry: { type: "MultiLineString", coordinates: waterLines.river } });
+  if (waterLines.stream.length) waterFeatures.push({ type: "Feature", properties: { k: "stream" }, geometry: { type: "MultiLineString", coordinates: waterLines.stream } });
+  const waterFc = { type: "FeatureCollection", features: waterFeatures };
+
+  const bdFeatures = [];
+  if (boundaryLines.region.length) bdFeatures.push({ type: "Feature", properties: { k: "region" }, geometry: { type: "MultiLineString", coordinates: boundaryLines.region } });
+  if (boundaryLines.locality.length) bdFeatures.push({ type: "Feature", properties: { k: "locality" }, geometry: { type: "MultiLineString", coordinates: boundaryLines.locality } });
+  const bdFc = { type: "FeatureCollection", features: bdFeatures };
+
+  const placesFc = {
+    type: "FeatureCollection",
+    features: [...placeMap.values()].map((p) => ({
+      type: "Feature",
+      properties: { n: p.n, k: p.k, r: p.r },
+      geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+    })),
+  };
+
+  mkdirSync(CACHE, { recursive: true });
+  const out = {
+    landuse: gzipSync(Buffer.from(JSON.stringify(luFc)), { level: 9 }),
+    water: gzipSync(Buffer.from(JSON.stringify(waterFc)), { level: 9 }),
+    boundaries: gzipSync(Buffer.from(JSON.stringify(bdFc)), { level: 9 }),
+    places: gzipSync(Buffer.from(JSON.stringify(placesFc)), { level: 9 }),
+  };
+  writeFileSync(files.landuse, out.landuse);
+  writeFileSync(files.water, out.water);
+  writeFileSync(files.boundaries, out.boundaries);
+  writeFileSync(files.places, out.places);
+  console.log(`  OSM 向量完成：landuse ${fmtMB(out.landuse.length)} · water ${fmtMB(out.water.length)} · boundaries ${fmtMB(out.boundaries.length)} · places ${placeMap.size} 筆 (${fmtMB(out.places.length)})`);
+  return out;
+}
+
+/** 從既有 .wgmap 直接讀取已壓縮的 roads 與 detailRoads（免重新下載 z12/z14 道路） */
+function loadReusedRoads(packPath) {
+  console.log(`沿用既有資料包道路資料：${packPath}`);
+  const fd = openSync(packPath, "r");
+  const pre = Buffer.alloc(12);
+  readSync(fd, pre, 0, 12, 0);
+  if (pre.subarray(0, 8).toString("latin1") !== "WGMAP\0\x01\0") {
+    closeSync(fd);
+    throw new Error(`--reuse-roads 檔案格式錯誤：${packPath}`);
+  }
+  const hLen = pre.readUInt32LE(8);
+  const hb = Buffer.alloc(hLen);
+  readSync(fd, hb, 0, hLen, 12);
+  const h = JSON.parse(hb.toString("utf8"));
+  const dataStart = 12 + hLen;
+  const readSlice = (off, len) => {
+    const b = Buffer.alloc(len);
+    readSync(fd, b, 0, len, dataStart + off);
+    return b;
+  };
+  const roadsGz = h.roads ? readSlice(h.roads.offset, h.roads.length) : null;
+  let detailMeta = null;
+  const detailBuffers = [];
+  if (DETAIL_ROADS && h.detailRoads) {
+    detailMeta = { z: h.detailRoads.z, q: h.detailRoads.q, kinds: h.detailRoads.kinds };
+    for (const [key, [off, len]] of Object.entries(h.detailRoads.chunks)) {
+      detailBuffers.push({ key, buf: readSlice(off, len) });
+    }
+  }
+  closeSync(fd);
+  console.log(`  沿用完成：主要道路 ${roadsGz ? fmtMB(roadsGz.length) : "無"} · 細部道路 ${detailBuffers.length} 區塊`);
+  return { roadsGz, detailMeta, detailBuffers };
+}
+
 // ── 3. 打包 ──
-const satTiles = await satelliteJobs();
-const roadsJson = await extractRoads();
-const detail = DETAIL_ROADS ? await extractDetailRoads() : [];
+const satTiles = OSM_ONLY ? [] : await satelliteJobs();
+let roadsGz;
+let detail = [];
+let reusedDetail = null;
+if (REUSE_ROADS && existsSync(REUSE_ROADS)) {
+  const reused = loadReusedRoads(REUSE_ROADS);
+  roadsGz = reused.roadsGz ?? gzipSync(Buffer.from(await extractRoads()), { level: 9 });
+  reusedDetail = reused.detailMeta ? { meta: reused.detailMeta, chunks: reused.detailBuffers } : null;
+} else {
+  const roadsJson = await extractRoads();
+  roadsGz = gzipSync(Buffer.from(roadsJson), { level: 9 });
+  detail = DETAIL_ROADS ? await extractDetailRoads() : [];
+}
+const osmVectors = INCLUDE_OSM_VECTORS ? await extractOsmVectors() : null;
 
 const OUT_TMP = `${OUT}.part`;
 mkdirSync(dirname(OUT), { recursive: true });
@@ -407,30 +883,51 @@ for (const t of satTiles) {
   if (t.z > SAT_ZMAX) photoCount++; else eoxCount++;
   maxZoom = Math.max(maxZoom, t.z);
 }
-const roadsGz = gzipSync(Buffer.from(roadsJson), { level: 9 });
 const [roadsOff, roadsLen] = add(roadsGz);
 const detailChunks = {};
 let detailBytes = 0;
-for (const c of detail) {
-  const buf = readFileSync(c.file);
-  detailChunks[`${c.x}/${c.y}`] = add(buf);
-  detailBytes += buf.length;
+let detailCount = 0;
+let detailMeta = { z: CHUNK_Z, q: CHUNK_Q, kinds: DETAIL_KINDS };
+if (reusedDetail) {
+  detailMeta = reusedDetail.meta;
+  for (const c of reusedDetail.chunks) {
+    detailChunks[c.key] = add(c.buf);
+    detailBytes += c.buf.length;
+    detailCount++;
+  }
+} else {
+  for (const c of detail) {
+    const buf = readFileSync(c.file);
+    detailChunks[`${c.x}/${c.y}`] = add(buf);
+    detailBytes += buf.length;
+    detailCount++;
+  }
+}
+let osmHeader = {};
+if (osmVectors) {
+  const addSec = (buf) => { const [o, l] = add(buf); return { offset: o, length: l, encoding: "gzip-json" }; };
+  osmHeader = {
+    osmLanduse: addSec(osmVectors.landuse),
+    osmWater: addSec(osmVectors.water),
+    osmBoundaries: addSec(osmVectors.boundaries),
+    osmPlaces: addSec(osmVectors.places),
+  };
 }
 closeSync(dataFd);
 
-const attribution = [
-  "Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0",
-  "Roads © OpenStreetMap contributors (ODbL), via Protomaps",
-];
+const attribution = [];
+if (eoxCount) attribution.push("Sentinel-2 cloudless 2016 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0");
+attribution.push("Map data & roads © OpenStreetMap contributors (ODbL), via Protomaps");
 if (photoCount) attribution.push("正射影像 © 內政部國土測繪中心 NLSC（政府資料開放授權條款－第 1 版）");
 const header = {
   version: 1,
   created: new Date().toISOString(),
   bounds: [W, S, E, N],
   attribution,
-  satellite: { minzoom: ZMIN, maxzoom: maxZoom || SAT_ZMAX, format: "jpeg", tiles },
+  ...(eoxCount + photoCount > 0 ? { satellite: { minzoom: ZMIN, maxzoom: maxZoom || SAT_ZMAX, format: "jpeg", tiles } } : {}),
   roads: { offset: roadsOff, length: roadsLen, encoding: "gzip-json" },
-  ...(detail.length ? { detailRoads: { z: CHUNK_Z, q: CHUNK_Q, kinds: DETAIL_KINDS, encoding: "gzip-json", chunks: detailChunks } } : {}),
+  ...(detailCount > 0 ? { detailRoads: { z: detailMeta.z, q: detailMeta.q, kinds: detailMeta.kinds, encoding: "gzip-json", chunks: detailChunks } } : {}),
+  ...osmHeader,
 };
 const headerBuf = Buffer.from(JSON.stringify(header));
 const prefix = Buffer.alloc(12);
@@ -456,5 +953,12 @@ closeSync(fd);
 unlinkSync(OUT_TMP);
 
 console.log(`完成 → ${OUT}`);
-console.log(`  ${fmtMB(statSync(OUT).size)} · 衛星 EOX ${eoxCount} 張 + 正射 NLSC ${photoCount} 張（${fmtMB(satBytes)}，略過無資料 ${skipped}）`);
-console.log(`  主要道路 ${fmtMB(roadsLen)} gzip · 細部道路 ${detail.length} 區塊 ${fmtMB(detailBytes)}`);
+if (eoxCount + photoCount > 0) {
+  console.log(`  ${fmtMB(statSync(OUT).size)} · 衛星 EOX ${eoxCount} 張 + 正射 NLSC ${photoCount} 張（${fmtMB(satBytes)}，略過無資料 ${skipped}）`);
+} else {
+  console.log(`  ${fmtMB(statSync(OUT).size)} · 僅 OSM 離線向量圖層（不含衛星影像）`);
+}
+console.log(`  主要道路 ${fmtMB(roadsLen)} gzip · 細部道路 ${detailCount} 區塊 ${fmtMB(detailBytes)}`);
+if (osmVectors) {
+  console.log(`  OSM 向量：土地利用 ${fmtMB(osmVectors.landuse.length)} · 水系 ${fmtMB(osmVectors.water.length)} · 界線 ${fmtMB(osmVectors.boundaries.length)} · 地名 ${fmtMB(osmVectors.places.length)}`);
+}

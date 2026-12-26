@@ -65,11 +65,20 @@ export function localMapOptions(): Partial<mapboxgl.MapOptions> {
     : { localIdeographFontFamily: LOCAL_FONT_FAMILY };
 }
 
-/** 開機時的底圖：有 token 用預設暗色，否則用離線底圖 */
-export const INITIAL_STYLE_ID = USE_LOCAL_BASEMAP ? OFFLINE_STYLE_ID : DEFAULT_STYLE_ID;
+/** 開機時的底圖：離線打包版預設 OSM 標準地圖；無 token 線上版用離線底圖；有 token 用暗色 */
+export const INITIAL_STYLE_ID = IS_OFFLINE_BUILD
+  ? OSM_STYLE_ID
+  : USE_LOCAL_BASEMAP
+    ? OFFLINE_STYLE_ID
+    : DEFAULT_STYLE_ID;
 
 const PACK_STYLE_IDS = new Set([OFFLINE_ROADS_STYLE_ID, OFFLINE_SAT_STYLE_ID]);
 const LOCAL_STYLE_IDS = new Set([OSM_STYLE_ID, OFFLINE_STYLE_ID, OFFLINE_ROADS_STYLE_ID, OFFLINE_SAT_STYLE_ID]);
+
+/** 是否為本機產生（不需要 Mapbox token / style 網路請求）的底圖樣式 */
+export function isLocalStyle(id: string): boolean {
+  return LOCAL_STYLE_IDS.has(id);
+}
 
 /**
  * 底圖切換器可選的項目：
@@ -230,17 +239,183 @@ const OSM_TILES_SOURCE: mapboxgl.RasterSourceSpecification = {
   attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
 };
 
+/** OSM 土地利用（綠地 / 森林 / 農田 / 聚落 / 工業 / 機場 / 軍事區 / 沙灘），依 OSM Carto 由底到頂疊繪（不透明、零接縫） */
+function osmLanduseLayers(): mapboxgl.LayerSpecification[] {
+  const fill = (id: string, k: string, color: string, minzoom = 0): mapboxgl.LayerSpecification => ({
+    id, type: "fill", source: "osm-landuse",
+    filter: ["==", ["get", "k"], k],
+    ...(minzoom > 0 ? { minzoom } : {}),
+    paint: { "fill-color": color, "fill-opacity": 1 },
+  });
+  return [
+    fill("osm-lu-farmland", "farmland", "#eef0d5", 7),
+    fill("osm-lu-forest", "forest", "#add19e", 6),
+    fill("osm-lu-park", "park", "#c8facc", 8),
+    fill("osm-lu-wetland", "wetland", "#d6e9e1", 9),
+    fill("osm-lu-beach", "beach", "#fff1ba", 9),
+    fill("osm-lu-residential", "residential", "#e0dfdf", 7),
+    fill("osm-lu-industrial", "industrial", "#ebdbe8", 8),
+    fill("osm-lu-campus", "campus", "#ffffe5", 10),
+    fill("osm-lu-aerodrome", "aerodrome", "#e9e7e2", 8),
+    fill("osm-lu-military", "military", "#f5d5d5", 8),
+    {
+      id: "osm-lu-military-line", type: "line", source: "osm-landuse",
+      filter: ["==", ["get", "k"], "military"], minzoom: 9,
+      paint: { "line-color": "#d97777", "line-opacity": 0.55, "line-width": 0.9, "line-dasharray": [3, 2] },
+    },
+  ];
+}
+
+/** OSM 內陸水系（湖泊 / 水庫 / 寬河面 + 河川 / 溪流線） */
+function osmWaterLayers(): mapboxgl.LayerSpecification[] {
+  return [
+    {
+      id: "osm-water-poly", type: "fill", source: "osm-water",
+      filter: ["==", ["get", "k"], "poly"],
+      paint: { "fill-color": "#aad3df", "fill-opacity": 1 },
+    },
+    {
+      id: "osm-water-river", type: "line", source: "osm-water",
+      filter: ["==", ["get", "k"], "river"], minzoom: 7,
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#8ec6da",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.5, 10, 1.3, 13, 2.8, 16, 5],
+      },
+    },
+    {
+      id: "osm-water-stream", type: "line", source: "osm-water",
+      filter: ["==", ["get", "k"], "stream"], minzoom: 11,
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#8ec6da",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.5, 14, 1.4],
+      },
+    },
+  ];
+}
+
+/** OSM 行政界線（縣市界 + 鄉鎮區界） */
+function osmBoundaryLayers(): mapboxgl.LayerSpecification[] {
+  return [
+    {
+      id: "osm-boundary-region", type: "line", source: "osm-boundaries",
+      filter: ["==", ["get", "k"], "region"], minzoom: 6,
+      paint: {
+        "line-color": "#9e7bb5",
+        "line-opacity": 0.65,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.7, 10, 1.2, 14, 1.8],
+        "line-dasharray": [5, 3],
+      },
+    },
+    {
+      id: "osm-boundary-locality", type: "line", source: "osm-boundaries",
+      filter: ["==", ["get", "k"], "locality"], minzoom: 10,
+      paint: {
+        "line-color": "#b093c4",
+        "line-opacity": 0.5,
+        "line-width": 0.85,
+        "line-dasharray": [2, 2],
+      },
+    },
+  ];
+}
+
+/** OSM 中文地名 / 河川 / 國家公園 / 公路編號標註（本機字型產生，完全離線） */
+function osmPlaceLayers(): mapboxgl.LayerSpecification[] {
+  const font = ["Open Sans Regular", "Arial Unicode MS Regular"];
+  const boldFont = ["Open Sans Bold", "Arial Unicode MS Bold"];
+  const sortKey: mapboxgl.ExpressionSpecification = ["-", 100, ["coalesce", ["get", "r"], 5]];
+  return [
+    {
+      id: "osm-label-water", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "water"], minzoom: 9,
+      layout: {
+        "text-field": ["get", "n"], "text-font": font,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 9, 10.5, 13, 12.5],
+        "text-padding": 6, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#23628f", "text-halo-color": "rgba(255,255,255,0.88)", "text-halo-width": 1.4 },
+    },
+    {
+      id: "osm-label-park", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "park"], minzoom: 9,
+      layout: {
+        "text-field": ["get", "n"], "text-font": font,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 9, 10, 13, 12],
+        "text-max-width": 8, "text-padding": 6, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#276336", "text-halo-color": "rgba(255,255,255,0.88)", "text-halo-width": 1.4 },
+    },
+    {
+      id: "osm-label-hwy", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "hwy"], minzoom: 8.5,
+      layout: {
+        "text-field": ["get", "n"], "text-font": boldFont,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8.5, 9.5, 12, 11],
+        "text-padding": 14, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#9a3412", "text-halo-color": "rgba(255,247,237,0.95)", "text-halo-width": 2 },
+    },
+    {
+      id: "osm-label-village", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "village"], minzoom: 11.5,
+      layout: {
+        "text-field": ["get", "n"], "text-font": font,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 11.5, 10.5, 14, 12],
+        "text-padding": 6, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#4b5563", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 },
+    },
+    {
+      id: "osm-label-suburb", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "suburb"], minzoom: 10,
+      layout: {
+        "text-field": ["get", "n"], "text-font": font,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 13, 13],
+        "text-padding": 6, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#374151", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 },
+    },
+    {
+      id: "osm-label-town", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "town"], minzoom: 8,
+      layout: {
+        "text-field": ["get", "n"], "text-font": boldFont,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 13.5, 14, 15],
+        "text-padding": 5, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#1f2937", "text-halo-color": "rgba(255,255,255,0.95)", "text-halo-width": 1.8 },
+    },
+    {
+      id: "osm-label-city", type: "symbol", source: "osm-places",
+      filter: ["==", ["get", "k"], "city"], minzoom: 5,
+      layout: {
+        "text-field": ["get", "n"], "text-font": boldFont,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 11.5, 8, 14.5, 12, 17],
+        "text-padding": 4, "symbol-sort-key": sortKey,
+      },
+      paint: { "text-color": "#111827", "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2.2 },
+    },
+  ];
+}
+
 /**
- * osm：同配色的本機海陸（+ 資料包道路）墊底，線上版再疊 OSM 圖磚 ——
- * 斷網抓不到圖磚時看到的仍是同一套配色，不會是空白。離線版不連外，只有墊底那層。
+ * osm：同配色的本機海陸（+ 資料包 OSM 土地利用 / 河川 / 行政界線 / 道路 / 中文地名）墊底，
+ * 線上版再疊 OSM 圖磚 —— 斷網或離線版改由本機 OSM 向量完整呈現。
  */
 function offlineStyle(variant: "plain" | "roads" | "sat" | "osm" = "plain"): mapboxgl.StyleSpecification {
   const roads = variant !== "plain" ? mapPackStore.roads() : null;
   const detail = roads !== null && mapPackStore.detailRoadsZoom() !== null;
   const sat = variant === "sat";
   const osm = variant === "osm";
+  const osmLanduse = osm ? mapPackStore.osmLanduse() : null;
+  const osmWater = osm ? mapPackStore.osmWater() : null;
+  const osmBoundaries = osm ? mapPackStore.osmBoundaries() : null;
+  const osmPlaces = osm ? mapPackStore.osmPlaces() : null;
   const osmTiles = osm && !IS_OFFLINE_BUILD;
   const roadTheme: RoadTheme = sat ? "sat" : osm ? "osm" : "dark";
+  const osmAttr = "© OpenStreetMap contributors (ODbL)";
   return {
     version: 8,
     name: "offline",
@@ -253,7 +428,11 @@ function offlineStyle(variant: "plain" | "roads" | "sat" | "osm" = "plain"): map
     sources: {
       basemap: { type: "geojson", data: basemapData(), tolerance: 0.3 },
       graticule: { type: "geojson", data: graticule() },
-      ...(roads ? { roads: { type: "geojson" as const, data: roads, tolerance: 0.4, attribution: "© OpenStreetMap contributors" } } : {}),
+      ...(osmLanduse ? { "osm-landuse": { type: "geojson" as const, data: osmLanduse, maxzoom: 13, tolerance: 0.6, attribution: osmAttr } } : {}),
+      ...(osmWater ? { "osm-water": { type: "geojson" as const, data: osmWater, maxzoom: 13, tolerance: 0.45, attribution: osmAttr } } : {}),
+      ...(osmBoundaries ? { "osm-boundaries": { type: "geojson" as const, data: osmBoundaries, maxzoom: 13, tolerance: 0.45, attribution: osmAttr } } : {}),
+      ...(osmPlaces ? { "osm-places": { type: "geojson" as const, data: osmPlaces, maxzoom: 13, attribution: osmAttr } } : {}),
+      ...(roads ? { roads: { type: "geojson" as const, data: roads, maxzoom: 14, tolerance: 0.5, attribution: osmAttr } } : {}),
       ...(osmTiles ? { "osm-tiles": OSM_TILES_SOURCE } : {}),
       // 細部道路：先給空資料，detailRoadsLayer 依畫面範圍填
       ...(detail ? { [DETAIL_ROADS_SOURCE]: { type: "geojson" as const, data: { type: "FeatureCollection" as const, features: [] }, tolerance: 0.25 } } : {}),
@@ -264,11 +443,14 @@ function offlineStyle(variant: "plain" | "roads" | "sat" | "osm" = "plain"): map
       // 衛星層由 applyStyleExtras 在 style.load 後插在 offline-grid 之前 —— 必須在不透明的陸地填色之上，
       // 否則陸地上只看得到灰底（舊版就是這樣：衛星圖只在海岸邊露出來）
       ...(osm ? [landLayer("#f2efe9")] : sat ? [landLayer("#1a2433"), gridLayer] : [gridLayer, landLayer("#1a2433")]),
+      ...(osmLanduse ? osmLanduseLayers() : []),
+      ...(osmWater ? osmWaterLayers() : []),
       {
         id: "offline-border", type: "line", source: "basemap",
         filter: ["==", ["get", "k"], "border"],
         paint: { "line-color": osm ? "#8d618b" : "#64748b", "line-opacity": 0.55, "line-width": 0.8, "line-dasharray": [3, 2] },
       },
+      ...(osmBoundaries ? osmBoundaryLayers() : []),
       {
         id: "offline-coast", type: "line", source: "basemap",
         filter: ["==", ["get", "k"], "coast"],
@@ -280,6 +462,7 @@ function offlineStyle(variant: "plain" | "roads" | "sat" | "osm" = "plain"): map
       },
       ...(detail ? detailRoadLayers(roadTheme) : []),   // 壓在主要道路下
       ...(roads ? roadLayers(roadTheme) : []),
+      ...(osmPlaces ? osmPlaceLayers() : []),
       ...(osmTiles ? [{ id: "osm-tiles", type: "raster" as const, source: "osm-tiles", paint: { "raster-fade-duration": 0 } }] : []),
     ],
   };
@@ -338,11 +521,11 @@ export function styleKey(id: string, packVersion: number): string {
   return styleNeedsPack(id) || id === OSM_STYLE_ID ? `${id}#${packVersion}` : id;
 }
 
-// 記住使用者選的「資料包底圖」（衛星 / 道路）：下次開啟、資料包從 IndexedDB 還原後自動切回
+// 記住使用者選的「資料包底圖」（衛星 / 道路 / 離線 OSM）：下次開啟、資料包從 IndexedDB 還原後自動切回
 const PACK_STYLE_KEY = "wargame.packStyle.v1";
 export function rememberPackStyle(id: string): void {
   try {
-    if (styleNeedsPack(id)) localStorage.setItem(PACK_STYLE_KEY, id);
+    if (styleNeedsPack(id) || (USE_LOCAL_BASEMAP && id === OSM_STYLE_ID)) localStorage.setItem(PACK_STYLE_KEY, id);
     else localStorage.removeItem(PACK_STYLE_KEY);
   } catch { /* ignore */ }
 }

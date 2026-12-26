@@ -24,6 +24,8 @@ export interface MapPackState {
   hasRoads: boolean;
   /** 有細部道路（巷道 / 產業道路 / 農路，按區塊讀） */
   hasDetailRoads: boolean;
+  /** 有離線 OSM 向量圖層（地名 / 河川水系 / 綠地土地利用 / 行政界線） */
+  hasOsmVectors: boolean;
   /** 影像最大縮放（13+ = 含 NLSC 正射影像） */
   satMaxZoom?: number;
   /** 資料包是否已記在瀏覽器（下次自動載入） */
@@ -32,13 +34,23 @@ export interface MapPackState {
   version: number;
 }
 
+interface GzipSection {
+  offset: number;
+  length: number;
+  encoding: "gzip-json";
+}
+
 interface PackHeader {
   version: number;
   bounds: [number, number, number, number];
   attribution: string[];
   satellite?: { minzoom: number; maxzoom: number; tiles: Record<string, [number, number]> };
-  roads?: { offset: number; length: number; encoding: "gzip-json" };
+  roads?: GzipSection;
   detailRoads?: { z: number; q: number; kinds: string[]; encoding: "gzip-json"; chunks: Record<string, [number, number]> };
+  osmLanduse?: GzipSection;
+  osmWater?: GzipSection;
+  osmBoundaries?: GzipSection;
+  osmPlaces?: GzipSection;
 }
 
 const MAGIC = "WGMAP\0\x01\0";
@@ -46,13 +58,17 @@ const DB_NAME = "wargame-offline";
 const STORE = "kv";
 const KEY = "mappack";
 
-let state: MapPackState = { status: "none", hasSatellite: false, hasRoads: false, hasDetailRoads: false, remembered: false, version: 0 };
+let state: MapPackState = { status: "none", hasSatellite: false, hasRoads: false, hasDetailRoads: false, hasOsmVectors: false, remembered: false, version: 0 };
 const listeners = new Set<() => void>();
 let blob: Blob | null = null;
 let dataStart = 0;
 let header: PackHeader | null = null;
 let roadsFC: GeoJSON.FeatureCollection | null = null;
 let roadGraph: RoadGraph | null = null;
+let osmLanduseFC: GeoJSON.FeatureCollection | null = null;
+let osmWaterFC: GeoJSON.FeatureCollection | null = null;
+let osmBoundariesFC: GeoJSON.FeatureCollection | null = null;
+let osmPlacesFC: GeoJSON.FeatureCollection | null = null;
 let restoreStarted = false;
 
 function set(patch: Partial<MapPackState>): void {
@@ -126,6 +142,25 @@ async function open(file: Blob, name: string, persist: boolean): Promise<void> {
       graph = buildRoadGraph(fc);
     }
 
+    const readSection = async (sec?: GzipSection): Promise<GeoJSON.FeatureCollection | null> => {
+      if (!sec) return null;
+      return (await gunzipJson(file.slice(start + sec.offset, start + sec.offset + sec.length))) as GeoJSON.FeatureCollection;
+    };
+    let landuse: GeoJSON.FeatureCollection | null = null;
+    let water: GeoJSON.FeatureCollection | null = null;
+    let boundaries: GeoJSON.FeatureCollection | null = null;
+    let places: GeoJSON.FeatureCollection | null = null;
+    if (h.osmLanduse || h.osmWater || h.osmBoundaries || h.osmPlaces) {
+      set({ message: "解壓 OSM 向量圖層（地名 / 水系 / 綠地）…", messageEn: "Unpacking OSM vector layers (places / water / landuse)…" });
+      await nextFrame();
+      [landuse, water, boundaries, places] = await Promise.all([
+        readSection(h.osmLanduse),
+        readSection(h.osmWater),
+        readSection(h.osmBoundaries),
+        readSection(h.osmPlaces),
+      ]);
+    }
+
     blob = file;
     dataStart = start;
     header = h;
@@ -133,6 +168,10 @@ async function open(file: Blob, name: string, persist: boolean): Promise<void> {
     parentCache.clear();
     roadsFC = fc;
     roadGraph = graph;
+    osmLanduseFC = landuse;
+    osmWaterFC = water;
+    osmBoundariesFC = boundaries;
+    osmPlacesFC = places;
 
     let remembered = !persist;   // 從 IndexedDB 還原的本來就記住了
     if (persist) {
@@ -150,6 +189,7 @@ async function open(file: Blob, name: string, persist: boolean): Promise<void> {
       hasSatellite: !!h.satellite && Object.keys(h.satellite.tiles).length > 0,
       hasRoads: !!fc,
       hasDetailRoads: !!h.detailRoads && Object.keys(h.detailRoads.chunks).length > 0,
+      hasOsmVectors: !!(landuse || water || boundaries || places),
       satMaxZoom: h.satellite?.maxzoom,
       remembered,
       version: state.version + 1,
@@ -197,6 +237,10 @@ export const mapPackStore = {
   attribution(): string[] { return header?.attribution ?? []; },
   roads(): GeoJSON.FeatureCollection | null { return roadsFC; },
   roadGraph(): RoadGraph | null { return roadGraph; },
+  osmLanduse(): GeoJSON.FeatureCollection | null { return osmLanduseFC; },
+  osmWater(): GeoJSON.FeatureCollection | null { return osmWaterFC; },
+  osmBoundaries(): GeoJSON.FeatureCollection | null { return osmBoundariesFC; },
+  osmPlaces(): GeoJSON.FeatureCollection | null { return osmPlacesFC; },
 
   satellite(): { minzoom: number; maxzoom: number; bounds: [number, number, number, number] } | null {
     if (!header?.satellite) return null;

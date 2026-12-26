@@ -5,6 +5,7 @@ import { attachGridLayer } from "./map/gridLayer";
 import { attachCivilDefenseLayer } from "./map/civilDefenseLayer";
 import { attachMaritimeRefLayer } from "./map/maritimeRefLayer";
 import { attachWargameEaipAirspaceLayer } from "./map/wargameEaipAirspaceLayer";
+import { attachWargameTacticalRefLayer } from "./map/wargameTacticalRefLayer";
 import { attachWargameCaaDroneLayer } from "./map/wargameCaaDroneLayer";
 import { attachWargameGrgLayer } from "./map/wargameGrgLayer";
 import { grgStore } from "./wargame/editor/grgStore";
@@ -85,7 +86,7 @@ import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
 import { useAiSideLoop } from "./hooks/useAiSideLoop";
-import { INITIAL_STYLE_ID, applyStyleExtras, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleKey } from "./map/offlineBasemap";
+import { INITIAL_STYLE_ID, applyStyleExtras, isLocalStyle, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleKey } from "./map/offlineBasemap";
 import { OFFLINE_STYLE_ID } from "./wargame/mapStyles";
 import { mapPackStore } from "./map/mapPack";
 import { autoRouteStore, preloadLandForRouting } from "./map/autoRoute";
@@ -291,6 +292,7 @@ export default function WargameApp() {
       ["detailRoads", attachDetailRoads],
       ["grid", attachGridLayer],
       ["maritimeRef", attachMaritimeRefLayer],
+      ["tacticalRef", attachWargameTacticalRefLayer],
       ["eaipAirspace", attachWargameEaipAirspaceLayer],
       ["caaDrone", attachWargameCaaDroneLayer],
       ["civilDefense", attachCivilDefenseLayer],
@@ -366,7 +368,7 @@ export default function WargameApp() {
     map.boxZoom.disable();   // 釋放 Shift+拖曳 給兵棋多選框選使用
     map.addControl(new CursorCoordControl(), "bottom-right");   // 右下角游標經緯度
     // 記下載入完成前的錯誤，線上底圖失效或卡住時自動降級回內建離線底圖，不讓開機畫面報錯卡死
-    const isInitialLocal = INITIAL_STYLE_ID === OFFLINE_STYLE_ID;
+    const isInitialLocal = isLocalStyle(INITIAL_STYLE_ID);
     let bootStyleReady = false;
     let loadedOnce = false;
     let fellBackOffline = false;
@@ -396,7 +398,7 @@ export default function WargameApp() {
       fellBackOffline = true;
       if (onlineFallbackTimer !== null) { window.clearTimeout(onlineFallbackTimer); onlineFallbackTimer = null; }
       console.warn("[WargameApp] Online basemap failed/timed out during boot, falling back to offline basemap:", reason);
-      appliedStyleRef.current = OFFLINE_STYLE_ID;
+      appliedStyleRef.current = styleKey(OFFLINE_STYLE_ID, mapPackStore.get().version);
       setStyleId(OFFLINE_STYLE_ID);
       try {
         map.setStyle(resolveMapStyle(OFFLINE_STYLE_ID), { diff: false } as Parameters<mapboxgl.Map["setStyle"]>[1]);
@@ -733,7 +735,7 @@ export default function WargameApp() {
   // 以「已套用的底圖 id」判斷是否真的要換：mapReady 首次變 true 也會觸發此 effect，
   // 若此時 detach 再 setStyle(同一個 url)，Mapbox diff 出無變更而不發 style.load，
   // 所有兵棋圖層就掛不回來（原本以 sprite url 比對，遇到無 sprite 的樣式會失效）。
-  const appliedStyleRef = useRef(INITIAL_STYLE_ID);
+  const appliedStyleRef = useRef(styleKey(INITIAL_STYLE_ID, 0));
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;

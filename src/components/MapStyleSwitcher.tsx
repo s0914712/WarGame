@@ -11,7 +11,7 @@ import { Map as MapIcon, FolderOpen } from "lucide-react";
 import { availableMapStyles } from "../map/offlineBasemap";
 import { mapPackStore } from "../map/mapPack";
 import { useLang } from "../wargame/i18n/lang";
-import { OFFLINE_SAT_STYLE_ID } from "../wargame/mapStyles";
+import { OFFLINE_SAT_STYLE_ID, OSM_STYLE_ID } from "../wargame/mapStyles";
 
 interface Props {
   selectedId: string;
@@ -33,14 +33,18 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
     if (!file) return;
     await mapPackStore.load(file);
     const st = mapPackStore.get();
-    // 首次載入成功 → 直接切到衛星圖讓使用者看到效果
-    if (st.status === "ready" && st.hasSatellite) onChange(OFFLINE_SAT_STYLE_ID);
+    // 首次載入成功 → 有衛星切衛星，否則切 OSM 標準地圖（顯示地名 / 河川 / 綠地 / 道路）
+    if (st.status === "ready") {
+      if (st.hasSatellite) onChange(OFFLINE_SAT_STYLE_ID);
+      else if (st.hasOsmVectors || st.hasRoads) onChange(OSM_STYLE_ID);
+    }
   };
 
   const size = pack.sizeMB !== undefined && pack.sizeMB >= 1000 ? `${(pack.sizeMB / 1000).toFixed(2)} GB` : `${pack.sizeMB} MB`;
-  // 細節：影像最大縮放（≥ 13 含正射影像）、有無細部道路
+  // 細節：影像最大縮放（≥ 13 含正射影像）、OSM 向量圖層、有無細部道路
   const detail = pack.status !== "ready" ? "" : [
     pack.satMaxZoom && pack.satMaxZoom >= 13 ? (en ? `imagery to z${pack.satMaxZoom}` : `影像至 z${pack.satMaxZoom}`) : "",
+    pack.hasOsmVectors ? (en ? "OSM vectors" : "OSM 地名/水系/綠地") : "",
     pack.hasDetailRoads ? (en ? "detailed roads" : "細部道路") : "",
   ].filter(Boolean).join(" · ");
   const statusText = pack.status === "loading"

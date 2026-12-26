@@ -18,6 +18,7 @@ import { hexStore } from "../../wargame/hex/hexStore";
 import { GridLayerToggles } from "./GridLayerToggles";
 import { MaritimeLayerControls } from "./MaritimeLayerControls";
 import { EaipAirspaceControls } from "./EaipAirspaceControls";
+import { TacticalRefControls } from "./TacticalRefControls";
 import { CaaDroneAirspaceControls } from "./CaaDroneAirspaceControls";
 import { CivilLayerControls } from "./CivilLayerControls";
 import { WindFarmControls } from "./WindFarmControls";
@@ -55,6 +56,10 @@ export function HexToolbar({ top, isMobile = false, maxHeight }: {
 
       <div style={sectionDivider}>
         <EaipAirspaceControls />
+      </div>
+
+      <div style={sectionDivider}>
+        <TacticalRefControls />
       </div>
 
       <div style={sectionDivider}>

@@ -11,6 +11,7 @@ import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { CivilLayerControls } from "./CivilLayerControls";
 import { MaritimeLayerControls } from "./MaritimeLayerControls";
 import { EaipAirspaceControls } from "./EaipAirspaceControls";
+import { TacticalRefControls } from "./TacticalRefControls";
 import { CaaDroneAirspaceControls } from "./CaaDroneAirspaceControls";
 import { GridLayerToggles } from "./GridLayerToggles";
 import { hexStore } from "../../wargame/hex/hexStore";
@@ -59,6 +60,9 @@ export function WargameMobileSettings({
         <GridLayerToggles fontSize={14} />
         <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
           <EaipAirspaceControls />
+        </div>
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <TacticalRefControls />
         </div>
         <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
           <CaaDroneAirspaceControls />
