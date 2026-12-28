@@ -66,11 +66,11 @@ button.wg-btn:active {
   transform: scale(0.96);
 }
 
-/* 桌面頂部列 (56px) + 底部控制台 (196px)：Mapbox 內建控制項 / 版權列移到可視區內 */
+/* 桌面頂部列 (56px) + 底部控制台 (CommandConsole CONSOLE_HEIGHT 212 + 邊距 6 + 間隔 4)：Mapbox 內建控制項 / 版權列移到可視區內 */
 .wg-desktop-chrome .mapboxgl-ctrl-top-left,
 .wg-desktop-chrome .mapboxgl-ctrl-top-right { top: 56px; }
 .wg-desktop-chrome .mapboxgl-ctrl-bottom-left,
-.wg-desktop-chrome .mapboxgl-ctrl-bottom-right { bottom: 196px; }
+.wg-desktop-chrome .mapboxgl-ctrl-bottom-right { bottom: 222px; }
 /* Plan Mode 收掉底部控制台 */
 .wg-desktop-chrome.wg-no-console .mapboxgl-ctrl-bottom-left,
 .wg-desktop-chrome.wg-no-console .mapboxgl-ctrl-bottom-right { bottom: 0; }

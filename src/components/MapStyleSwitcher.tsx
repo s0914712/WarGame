@@ -51,6 +51,10 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
     ? (en ? pack.messageEn : pack.message)
     : pack.status === "error"
       ? (en ? pack.messageEn : pack.message)
+      : pack.status === "ready" && pack.builtin
+        ? (en
+          ? `Built-in Taiwan OSM data (${size}${detail ? ` · ${detail}` : ""}) · satellite needs a map pack`
+          : `已內建台灣 OSM 圖資（${size}${detail ? ` · ${detail}` : ""}）· 衛星圖需另載資料包`)
       : pack.status === "ready"
         ? (en
           ? `Map pack loaded (${size}${detail ? ` · ${detail}` : ""})${pack.remembered ? " · auto-loads next time" : ""}`
@@ -125,7 +129,7 @@ export function MapStyleSwitcher({ selectedId, onChange, embedded = false }: Pro
           }}
         >
           <FolderOpen size={14} />
-          {pack.status === "ready"
+          {pack.status === "ready" && !pack.builtin
             ? (en ? "Change pack" : "更換資料包")
             : (en ? "Load map pack…" : "載入地圖資料包…")}
         </button>

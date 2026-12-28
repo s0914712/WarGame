@@ -88,8 +88,9 @@ export function isLocalStyle(id: string): boolean {
 export function availableMapStyles(): WargameMapStyle[] {
   const pack = mapPackStore.get();
   return WARGAME_MAP_STYLES.filter((s) => {
-    if (s.id === OFFLINE_ROADS_STYLE_ID) return pack.status === "ready" && pack.hasRoads;
-    if (s.id === OFFLINE_SAT_STYLE_ID) return pack.status === "ready" && pack.hasSatellite;
+    // 看已載入的內容而不是 status：換資料包途中 / 選錯檔時，原本那份仍在用
+    if (s.id === OFFLINE_ROADS_STYLE_ID) return pack.hasRoads;
+    if (s.id === OFFLINE_SAT_STYLE_ID) return pack.hasSatellite;
     return USE_LOCAL_BASEMAP ? LOCAL_STYLE_IDS.has(s.id) : true;
   });
 }
