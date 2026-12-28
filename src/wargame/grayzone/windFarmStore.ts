@@ -1,7 +1,7 @@
 /**
  * 離岸風場情資 store — 兵推地圖「情資」下拉的風場圖層。
  *
- * 資料：public/geo/wind_farms.geojson（靜態，一次載入約 120 KB），properties.kind：
+ * 資料：public/geo/wind_farms.geojson（靜態，一次載入約 120 KB；離線單檔版內嵌於 HTML），properties.kind：
  *   - farm       風場範圍（stage: approved = 能源署已配發 / phase3 = 第三階段區塊得標）
  *   - channel    彰化風場航道分道通航制（航港局 114-09-17 施行指南）
  *   - reportLine 彰化 VTS 報告線 T / N / C / P / S / M
@@ -11,12 +11,15 @@
  * - 純本機顯示：多人連線不同步，也不進模擬
  */
 
+import { parseGeoBytes } from "../civil/civilLayerStore";
+import { loadGeoAsset } from "../io/geoAsset";
+
 export type WindFarmLayerKey = "farms" | "channel" | "turbines";
 export const WIND_FARM_LAYER_KEYS: WindFarmLayerKey[] = ["farms", "channel", "turbines"];
 
 export type WindFarmStatus = "idle" | "loading" | "ready" | "error";
 
-export const WIND_FARM_URL = `${import.meta.env.BASE_URL}geo/wind_farms.geojson`;
+const DATA_FILE = "geo/wind_farms.geojson";
 
 const VISIBLE_KEY = "wargame.windfarm.layers.v1";
 
@@ -48,11 +51,7 @@ async function load(): Promise<void> {
   error = "";
   notify();
   try {
-    const res = await fetch(WIND_FARM_URL);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as GeoJSON.FeatureCollection;
-    if (!json || !Array.isArray(json.features)) throw new Error("格式不符");
-    data = json;
+    data = await parseGeoBytes(await loadGeoAsset(DATA_FILE));
     status = "ready";
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
