@@ -349,7 +349,7 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 
 ## 八、離線單檔版（無網路 / 無 npm 的電腦）
 
-`npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 9 MB 單一檔案 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
+`npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 29 MB 單一檔案，內嵌台灣 OSM 圖資與圖層 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
 GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 artifact `WarGame-offline`（Actions 頁面下載，保留 90 天）。
 
 | 項目 | 作法 |
@@ -357,6 +357,8 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 | 單檔打包 | `vite-plugin-singlefile`（`vite.config.ts` 的 `mode === "offline"` 分支）。一般 `dist/` 用外部 `<script type="module">`，`file://` 會被瀏覽器擋 |
 | 底圖 | `src/map/offlineBasemap.ts`：本地 GeoJSON（Natural Earth 陸地 / 海岸線 / 國界；東亞 10m、其他 50m）+ 經緯網格。資料由 `scripts/preprocess/build-offline-basemap.mjs` 產生 |
 | Mapbox token | 離線版**不帶真 token**；Mapbox GL v3 無 token 拒絕初始化 → 給格式正確的假 token，並把 `mapboxgl.baseApiUrl` 清空。⚠️ 不清空的話，**有網路**的電腦會把假 token 送去 map-sessions → 401 → Mapbox 關掉繪圖、地圖全黑（完全斷網時不會發生，所以斷網測試抓不到） |
+| 內嵌圖資 | `file://` 不能 fetch、offline build 不帶 `public/` → `scripts/offline/package-offline.mjs` 在 vite build 後把資料以 base64 `<script data-wg-file="…">` 塞進 HTML，app 端統一用 `src/wargame/io/geoAsset.ts` `loadGeoAsset(path)`（有內嵌用內嵌，否則 fetch）。清單 `EMBED`：空拍機空域、離岸風場、防空避難、下水道。**新圖層要離線可用：資料放 `public/geo/`、用 `loadGeoAsset` 讀、`EMBED` 加一行**（直接 `fetch(BASE_URL…)` 在離線版一定失敗） |
+| 內嵌 OSM 資料包 | `scripts/offline/osm-taiwan.wgmap`（8.8 MB，不含細部巷道，進 repo → CI artifact 也有）。app 開機沒有記住的資料包就自動載入；使用者選的資料包缺哪一段（例：只有衛星影像）由內嵌的補上（`mapPack.ts`）。含巷道的完整版：`node scripts/offline/build-mapdata.mjs --osm-only --out <檔>` 後 `node scripts/offline/package-offline.mjs --pack <檔> --out <資料夾>`（HTML ~44 MB，zip 超過 Gmail 25 MB 上限）。更新圖資：`build-mapdata.mjs --osm-only --no-detail-roads --out scripts/offline/osm-taiwan.wgmap`（先清 `.cache/mapdata`） |
 | 字型 | 不向 Mapbox 取 glyphs，`localFontFamily` 用系統字型在本機產生（含中文） |
 | 需要 WebGL 2 | Mapbox GL v3 需要 WebGL 2。離線 / 內網電腦常見「圖形加速關閉、VM、遠端桌面、舊驅動被列黑名單」→ 地圖引擎起不來（Chrome 137+ 不再自動退回軟體繪圖）。`src/map/mapSupport.ts` 先探測 WebGL 2，失敗時開機畫面 / 搜索規劃器顯示原因與排除方式（不再誤報 token） |
 | 軟體繪圖啟動器 | `scripts/offline/Start-WarGame.bat`：用獨立設定檔啟動 Chrome / Edge，帶 `--ignore-gpu-blocklist --enable-unsafe-swiftshader`，無顯示卡加速也能畫地圖 |
@@ -364,7 +366,7 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 
 一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。
 
-**OSM 標準地圖**（底圖選單，id `osm`，不需 token）：淺藍海 / 米色陸地 / 綠林地 / 紅色公路 / 紫灰界線的 OpenStreetMap 標準樣式。線上版 = `tile.openstreetmap.org` 官方圖磚，底下墊同配色的本機海陸（`offlineStyle("osm")`），斷網抓不到圖磚時仍是同一套配色；離線單檔版不連外，只有海陸 + 國界 + 資料包道路（無地名、林地）。OSM 圖磚使用政策：標註必須看得到、不可大量預抓或打包成離線圖磚。
+**OSM 標準地圖**（底圖選單，id `osm`，不需 token）：淺藍海 / 米色陸地 / 綠林地 / 紅色公路 / 紫灰界線的 OpenStreetMap 標準樣式。線上版 = `tile.openstreetmap.org` 官方圖磚，底下墊同配色的本機海陸（`offlineStyle("osm")`），斷網抓不到圖磚時仍是同一套配色；離線單檔版不連外，改由內嵌的 OSM **向量**資料包畫地名 / 水系 / 綠地 / 界線 / 道路。OSM 圖磚使用政策：標註必須看得到、不可大量預抓或打包成離線圖磚。
 
 ### 8.1 離線地圖資料包（衛星 / 正射影像、道路 / 細部道路、沿道路路徑規劃）
 
@@ -400,7 +402,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 檔案格式 | magic `WGMAP\0\1\0` + uint32 表頭長度 + 表頭 JSON + 資料區（衛星 / 正射 JPEG 逐張 offset/len、道路 gzip GeoJSON、細部道路 `detailRoads.chunks` 逐塊 offset/len）。表頭版本仍為 1（新欄位皆選填，舊版 app 讀新資料包只是看不到細部道路）。app 用 `Blob.slice` 按需讀（`file://` 不能 fetch 同資料夾檔案，只能 `<input type=file>`） |
 | 衛星底圖 | Mapbox `CustomSourceInterface` raster source（`loadTile` → `createImageBitmap`），style JSON 放不進去 → `applyStyleExtras()` 在 style.load 後加 |
 | 出處標示 | 地圖右下角 attribution 自動顯示 OSM / EOX / NLSC，**不可移除**（授權條件） |
-| 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）與底部控制台演算法切換（**A\*** / **BFS** / 直線）。右鍵移動 / 規劃航線 / 移動指令時：**地面單位**開機自動背景載入內建本島主要道路網（`public/geo/taiwan_roads.geojson.gz`，~3.9 MB，免載入 1 GB 衛星資料包即可沿道路走 A\* 最快路徑／BFS 最少節點段數並自動避開道路阻絕；`file://` 離線單檔未載資料包時自動退回陸地格網繞水域與阻絕）；**水面艦 / 潛艦**繞過內建海岸線，非掃雷水面艦同時避開可見敵方雷區；空中維持直線。選用 BFS 時上方提示列回報走訪格數／節點數與耗時。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
+| 自動路徑 | ☰ → 底圖下方「自動路徑規劃」開關（預設開）與底部控制台演算法切換（**A\*** / **BFS** / 直線）。右鍵移動 / 規劃航線 / 移動指令時：**地面單位**開機自動背景載入內建本島主要道路網（`public/geo/taiwan_roads.geojson.gz`，~3.9 MB，免載入 1 GB 衛星資料包即可沿道路走 A\* 最快路徑／BFS 最少節點段數並自動避開道路阻絕；離線單檔版用內嵌資料包的道路）；**水面艦 / 潛艦**繞過內建海岸線，非掃雷水面艦同時避開可見敵方雷區；空中維持直線。選用 BFS 時上方提示列回報走訪格數／節點數與耗時。自動中途點畫成小點、不編號；「刪最後航點」連同自動點一起退回上一次點擊 |
 | 程式位置 | 純函式 `src/wargame/routing/{bfsRoute,seaRoute,landGridRoute,roadGraph}.ts`（MCP server 也能用）；資料包 `src/map/mapPack.ts`；接線 `src/map/autoRoute.ts` 注入 `editorStore.setRouteAssist()`（`src/wargame` 不依賴 `src/map`） |
 
 坑：
@@ -500,6 +502,13 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 **右鍵選單**（`src/components/wargame/UnitContextMenu.tsx`，`WargameApp` contextmenu）：所有可控制的己方單位（地面 / 海上 / 空中）右鍵都有：
 屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」、刪除單位（單機才有，確認後刪、Ctrl+Z 復原）。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
 控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）；控制台「刪除」鈕在一般推演也有（單機：己方單位；FoW 關或 Plan Mode：任何單位）。
+**Plan Mode 拖曳單位**（`src/map/unitDrag.ts` 滑鼠 + 預覽圖層、`editorStore.moveUnits` 規則、`scenarioStore.repositionUnits` 改狀態）：左鍵按住單位拖曳 → 放開定位，只改經緯度，HP / 彈藥 / 名稱 / 設定不變；拖已多選單位之一 = 整組平移（Plan Mode 也能 Shift+拖曳框選）。
+- 拖曳中原圖示不動，另畫預覽 + 虛線（綠 = 可放、紅 = 不可放）；Esc 取消拖曳、Ctrl+Z 一次復原整組。
+- 地形：`movement.canPlaceAt`（`forbidDomains`，岸邊容差：船 2 km / 車 1 km，因為海岸線把填海港區算成陸地）。任一單位不合法 → 整組退回並提示。內建海岸線沒有馬祖 / 小琉球 / 烏坵等小島 → 放開時按住 Alt 可強制。
+- 已有航線：玩家點的航點 / 行程站點保留，只重算「新位置 → 第一個點」；時鐘暫停時還排在 `pendingCommands` 的移動指令同樣處理。
+- 不能拖：多人對戰；回合制玩家方「狀態檔帶進來的單位」（`turnStore.isPositionLocked`，計畫卡不送位置，拖了統裁也收不到）— 本回合新增的單位可以；嚴格迷霧下沒畫出來的敵方單位。觸控裝置沒有拖曳。
+- Plan Mode 中 `useCameraFollow` 不跟隨選取單位（地圖一動，拖曳與下一次點擊就對不準）。
+
 **Plan Mode 入口**：頂部列「Plan」鈕（開 / 關，多人隱藏）或 ☰ 選單；面板「退出」後再按一次即可打開。
 
 **火力範圍 / 偵蒐範圍圈**（右鍵選單「顯示火力範圍」「顯示偵蒐範圍」，`src/wargame/editor/rangeRingStore.ts` + `src/map/wargameRangeRings.ts` 的 `wargame-unit-rings-src`）：
@@ -735,7 +744,7 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
 - 輸出是 gzip 的 GeoJSON（GitHub Pages 不保證壓縮 `.geojson`）；app 用 `DecompressionStream` 解，若伺服器已用 `Content-Encoding` 解過也能讀。QGIS 可直接開 `/vsigzip/…geojson.gz`。屬性鍵名見兩支腳本開頭。
 - 資料品質處理：文字 NFC 正規化（來源混有 CJK 相容字，如 U+F97E「量」）；避難點座標落在所屬縣市範圍外的略過並列出（本版 14 筆：掉一位數、`122,25` 佔位、緯度差 0.4° 跑到海上）；臺北污水管線用上下游人孔連線，人孔資料只有約 4 成（47,807 段缺人孔座標），兩端直線距離與記載長度差太多的 23 段略過；桃園公共管線雨水段與竣工圖重疊（~20 m 格網）的不重畫；桃園「測量點（箱涵 / 明溝）」與明溝不收。
 
-**離線單檔版**：`file://` 抓不到檔案 → 勾選時提示「載入圖層檔…」；按鈕選 `wg_air_raid_shelters.geojson` / `wg_sewers.geojson`（`.gz` 或解壓後的 `.geojson` 都可，可一次選兩個，依檔內 `name` 判斷是哪一層；`build:offline` 會把 .gz 複製到 `dist-offline/WarGame-offline/layers/`），存進 IndexedDB，下次開啟自動還原。兩檔合計 3.5 MB，可跟離線版一起寄。
+**離線單檔版**：兩份資料已內嵌在 HTML（§八「內嵌圖資」），勾選即顯示。「載入圖層檔…」仍可換成較新的 `wg_air_raid_shelters.geojson` / `wg_sewers.geojson`（`.gz` 或解壓後都可，依檔內 `name` 判斷是哪一層），存進 IndexedDB、優先於內嵌版本。
 
 **程式**：狀態 / 載入 `src/wargame/civil/civilLayerStore.ts`（開關 localStorage `wargame.civilLayers.v1`、IndexedDB key `civil:shelters` / `civil:sewers`，與地圖資料包共用 DB `wargame-offline`）；地圖 `src/map/civilDefenseLayer.ts`（掛在方格線之上、所有兵棋圖層之下，換底圖重掛時用快取資料）；選單 `src/components/wargame/CivilLayerControls.tsx`（中英雙語、圖例、載入圖層檔）。
 

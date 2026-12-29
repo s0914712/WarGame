@@ -108,7 +108,7 @@ function activeRoadGraph(): RoadGraph | null {
 /**
  * 背景自動載入內建本島道路網（public/geo/taiwan_roads.geojson.gz，~3.9 MB）。
  * 不必載入 1 GB 衛星資料包即可沿台灣主要道路做 A* / BFS 路徑規劃與阻絕改道。
- * file:// 離線單檔版略過（仍走資料包或陸地格網）；若使用者之後載入 .wgmap 資料包則釋放內建複本。
+ * file:// 離線單檔版略過（道路來自 HTML 內嵌的資料包）；若使用者之後載入 .wgmap 資料包則釋放內建複本。
  */
 export function preloadBuiltinRoads(): void {
   if (builtinRoadsStatus === "loading" || builtinRoadsStatus === "ready") return;

@@ -7,10 +7,11 @@
  *
  * 取得順序：
  *   http(s)  → 抓網站上的 .gz（失敗再試瀏覽器記住的檔）
- *   file://  → 離線單檔版抓不到同資料夾的檔案 → 用「載入圖層檔…」選 .geojson(.gz)，存 IndexedDB 下次自動還原
+ *   離線單檔版 → 使用者用「載入圖層檔…」選過的檔（IndexedDB）優先，否則用 HTML 內嵌的複本（io/geoAsset.ts）
  * 開關存 localStorage（讀寫失敗 = 只在本次生效）。純 UI 偏好，不進場景 / 存檔。
  */
 import { loadingRegistry } from "../../lib/loadingRegistry";
+import { loadGeoAsset } from "../io/geoAsset";
 
 export type CivilLayerId = "shelters" | "sewers";
 export const CIVIL_LAYERS: CivilLayerId[] = ["shelters", "sewers"];
@@ -141,10 +142,7 @@ async function fromIdb(id: CivilLayerId): Promise<GeoJSON.FeatureCollection | nu
 }
 
 async function fromWeb(id: CivilLayerId): Promise<GeoJSON.FeatureCollection> {
-  const url = `${import.meta.env.BASE_URL}${FILE[id]}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new CivilError(`下載失敗（HTTP ${res.status}）`, `Download failed (HTTP ${res.status})`);
-  return parseGeoBytes(await res.arrayBuffer());
+  return parseGeoBytes(await loadGeoAsset(FILE[id]));
 }
 
 function load(id: CivilLayerId): Promise<void> {
@@ -159,10 +157,6 @@ function load(id: CivilLayerId): Promise<void> {
       if (isFile) {
         const saved = await fromIdb(id);
         if (saved) { accept(id, saved, "file"); return; }
-        throw new CivilError(
-          "離線版請按「載入圖層檔…」選 layers 資料夾的 wg_*.geojson",
-          "Offline build: use “Load layer file…” and pick wg_*.geojson from the layers folder",
-        );
       }
       try {
         accept(id, await fromWeb(id), "web");

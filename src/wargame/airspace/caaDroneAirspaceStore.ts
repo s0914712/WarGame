@@ -1,7 +1,7 @@
 /**
  * 空拍機（民航局遙控無人機）空域圖層開關與懶載入：
  * 資料來源：TonyPepeBear/taiwan-drone-caa-data（同步自民航局 drone.caa.gov.tw）
- * 檔案：public/geo/caa_drone_airspace.geojson.gz（0.78 MB，任一子層勾選時才下載解壓）。
+ * 檔案：public/geo/caa_drone_airspace.geojson.gz（0.78 MB，任一子層勾選時才下載解壓；離線單檔版內嵌於 HTML）。
  *
  * 5 個獨立子圖層：
  *   - red    ：紅區 禁止區（uav_restricted_airspace，~5,008 筆）
@@ -11,12 +11,13 @@
  *   - port   ：商港管制飛行區（commercial_port，~30 筆）
  */
 import { parseGeoBytes } from "../civil/civilLayerStore";
+import { loadGeoAsset } from "../io/geoAsset";
 
 export type CaaDroneLayerId = "red" | "yellow" | "temp" | "park" | "port";
 export const CAA_DRONE_LAYER_IDS: readonly CaaDroneLayerId[] = ["red", "yellow", "temp", "park", "port"];
 
 const KEY = "wargame.caaDroneAirspace.v1";
-const DATA_URL = `${import.meta.env.BASE_URL}geo/caa_drone_airspace.geojson.gz`;
+const DATA_FILE = "geo/caa_drone_airspace.geojson.gz";
 const DEFAULTS: Record<CaaDroneLayerId, boolean> = {
   red: false,
   yellow: false,
@@ -69,9 +70,7 @@ async function load(): Promise<void> {
   status = "loading";
   notify();
   try {
-    const res = await fetch(DATA_URL);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const fc = (await parseGeoBytes(await res.arrayBuffer())) as GeoJSON.FeatureCollection & { meta?: CaaDroneMeta };
+    const fc = (await parseGeoBytes(await loadGeoAsset(DATA_FILE))) as GeoJSON.FeatureCollection & { meta?: CaaDroneMeta };
     data = fc;
     if (fc.meta) meta = fc.meta;
     status = "ready";

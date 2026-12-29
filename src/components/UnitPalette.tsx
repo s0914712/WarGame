@@ -364,10 +364,12 @@ function UnitPaletteInner({ embedded = false, hideLauncher = false }: { embedded
           {en ? <>
             Click anywhere on the map → place unit<br/>
             Click an existing unit → edit attributes<br/>
+            Drag a unit → move it (Shift+drag a box or Ctrl+click to select several, then drag one to move them all)<br/>
             Select a unit and press Delete to remove (Ctrl+Z undoes)
           </> : <>
             點地圖任意位置 → 放單位<br/>
             點現有單位 → 編輯屬性<br/>
+            按住單位拖曳 → 移動位置（Shift+拖曳框選或 Ctrl+點選多個，再拖其中一個 = 整組移動）<br/>
             選中單位後按 Delete 刪除（Ctrl+Z 復原）
           </>}
         </div>

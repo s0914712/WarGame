@@ -24,7 +24,7 @@
  *     --no-detail-roads     不收細部道路
  *     --protomaps YYYYMMDD  指定 Protomaps build 日期
  *     --cache DIR           下載快取（預設 .cache/mapdata，可中斷續傳；需要網路）
- *     --out FILE            輸出檔（預設 dist-offline/WarGame-mapdata.wgmap；--osm-only 為 dist-offline/WarGame-mapdata-osm.wgmap）
+ *     --out FILE            輸出檔（離線版內嵌用：--osm-only --no-detail-roads --out scripts/offline/osm-taiwan.wgmap；預設 dist-offline/WarGame-mapdata.wgmap；--osm-only 為 dist-offline/WarGame-mapdata-osm.wgmap）
  *
  * 檔案格式（app 端見 src/map/mapPack.ts）：
  *   [0..8)   magic "WGMAP\0\1\0"

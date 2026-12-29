@@ -52,7 +52,8 @@ function hpColorOf(frac: number): string {
   return "#ef4444";                    // red
 }
 
-function buildFeatureCollection(): GeoJSON.FeatureCollection<GeoJSON.Point, FeatureProps> {
+/** 目前畫面上的單位圖示（已套用戰爭迷霧 / 匿名接觸）；拖曳預覽共用 */
+export function buildUnitFeatures(): GeoJSON.FeatureCollection<GeoJSON.Point, FeatureProps> {
   const { units, scenario, simTimeSec } = scenarioStore.getState();
   const selectedId = scenarioStore.getSelectedUnitId();
   const fogStrict = scenarioStore.isFogOfWar();
@@ -143,7 +144,7 @@ export function attachWargameSymbolLayer(map: MapboxMap): () => void {
 
   map.addSource(SOURCE_ID, {
     type: "geojson",
-    data: buildFeatureCollection(),
+    data: buildUnitFeatures(),
   });
 
   map.addLayer({
@@ -217,7 +218,7 @@ export function attachWargameSymbolLayer(map: MapboxMap): () => void {
   const refresh = () => {
     const src = map.getSource(SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
     if (!src) return;
-    src.setData(buildFeatureCollection());
+    src.setData(buildUnitFeatures());
   };
 
   const unsub1 = scenarioStore.subscribe(refresh);

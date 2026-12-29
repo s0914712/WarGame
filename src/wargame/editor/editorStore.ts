@@ -11,11 +11,13 @@
  *   3. ✓ 確認 → editorStore.commit() → enqueueCommand 寫進 scenarioStore
  *   4. ✗ 取消 → editorStore.cancel() → 清空 pending
  */
-import type { LngLat, ScheduleStop, SideId, Unit, UnitId, UnitKind } from "../types";
+import type { Command, LngLat, ScheduleStop, SideId, Unit, UnitId, UnitKind } from "../types";
 import { scenarioStore } from "../scenarioStore";
 import { viewStore } from "../viewStore";
 import { wargameClock } from "../clock";
 import { allowedKinds, isKindAllowed } from "../catalog/sideCatalog";
+import { canPlaceAt } from "../sim/movement";
+import { keepSchedule } from "../sim/schedule";
 import { DEFAULT_MDR_KM } from "../sim/sonobuoyField";
 import { submitCommand } from "../net/commandBus";
 import { netStore } from "../net/netStore";
@@ -85,6 +87,19 @@ function expandLeg(unit: Unit | undefined, from: LngLat, to: LngLat): LngLat[] {
   } catch {
     return [to];   // 路徑計算出錯不擋操作，退回直線
   }
+}
+
+/** 起點換了 → 重算到第一個「玩家點的航點 / 行程站點」為止，後面不變 */
+function rerouteFirstLeg(unit: Unit, waypoints: LngLat[], schedule: ScheduleStop[] | undefined): LngLat[] {
+  const isStop = (p: LngLat) => !!schedule?.some((s) => s.lng === p[0] && s.lat === p[1]);
+  let i = waypoints.findIndex((p) => isStop(p) || !routeAssist?.isAuto(p));
+  if (i < 0) i = waypoints.length - 1;
+  const target = waypoints[i]!;
+  const leg = expandLeg(unit, [unit.position.lng, unit.position.lat], target);
+  const end = leg[leg.length - 1];
+  // 道路被阻絕、停在阻絕點前 → 後面的航點也到不了
+  if (!end || end[0] !== target[0] || end[1] !== target[1]) return leg;
+  return [...leg, ...waypoints.slice(i + 1)];
 }
 
 function notify() {
@@ -195,6 +210,38 @@ export const editorStore = {
     const waypoints = expandLeg(unit, [unit.position.lng, unit.position.lat], [lng, lat]);
     submitCommand({ id: makeCmdId(), unitId, simAtSec: wargameClock.getSimTime(), kind: "relocate", waypoints });
     return true;
+  },
+
+  /**
+   * Plan Mode 拖曳：整組平移（Ctrl+Z 一次復原）。有單位落在不能待的地形（船在陸上 / 車在海上）
+   * → 全部不動並回傳是哪幾個；force = 略過地形檢查。
+   * 有航線的單位：玩家點的航點不變，只重算「新位置 → 第一個航點」這一段。
+   */
+  moveUnits(unitIds: readonly UnitId[], dLng: number, dLat: number, force = false): { blocked: UnitId[] } {
+    if (mode !== "placeUnit" || netStore.isMultiplayer()) return { blocked: [] };
+    const { units, pendingCommands } = scenarioStore.getState();
+    const moved = unitIds.map((id) => units[id]).filter((u): u is Unit => !!u).map((u): Unit =>
+      ({ ...u, position: { ...u.position, lng: u.position.lng + dLng, lat: u.position.lat + dLat } }));
+    if (moved.length === 0) return { blocked: [] };
+    if (!force) {
+      const blocked = moved.filter((u) => !canPlaceAt(u, u.position.lng, u.position.lat)).map((u) => u.id);
+      if (blocked.length > 0) return { blocked };
+    }
+    const commands: Command[] = [];
+    const next = moved.map((u): Unit => {
+      for (const c of pendingCommands) {
+        if (c.unitId !== u.id || c.kind !== "set_waypoints" || c.waypoints.length === 0) continue;
+        const waypoints = rerouteFirstLeg(u, c.waypoints, c.schedule ?? u.schedule);
+        commands.push({ ...c, waypoints, ...(c.schedule ? { schedule: keepSchedule(c.schedule, waypoints) ?? null } : {}) });
+      }
+      if (u.waypoints.length === 0) return u;
+      const waypoints = rerouteFirstLeg(u, u.waypoints, u.schedule);
+      return { ...u, waypoints, schedule: keepSchedule(u.schedule, waypoints) };
+    });
+    const undo = scenarioStore.repositionUnits(next, commands);
+    undoStore.recordCustom(
+      langStore.get() === "en" ? `Move ${next.length} unit(s)` : `移動 ${next.length} 個單位`, undo);
+    return { blocked: [] };
   },
 
   /**
