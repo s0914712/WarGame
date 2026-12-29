@@ -663,8 +663,8 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 - **例**：左營軍港 22°41.7′N 120°16.2′E = `CH127-6`；正西 20 浬目標 22°41.7′N 119°54.5′E = `CA127-6`（3′ 格中心 22°42′N 119°54′E，子格中心 22°42′N 119°55′E）。
 - **純函式**：`src/wargame/grid/gridRef.ts`（`lngLatToGrid` / `gridRefOf` / `colLetters` …）。
 - **右下角游標座標**（`src/map/cursorCoordControl.ts`）後面附所在子格名；涵蓋範圍外不顯示。
-- **地圖方格線**：兵推在頂部列 ⬡「格線 / 六角格」面板（和六角格放一起，`GridLayerToggles.tsx`；☰ 選單底圖區有入口鈕；行動版在設定頁「格線 / 六角格」區）、搜索規劃器在地圖選單（`MapStyleSwitcher gridToggles`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–9 每 5 格（15′）一線；≥ 9 每格 3′ 線、≥ 10 每格標格名；≥ 12 加 1′ 子格虛線、≥ 13 標九宮格碼。開關存 localStorage（`wargame.gridOverlay.v1`，`src/wargame/grid/gridOverlayStore.ts`）。
-- **2′ 經緯網格線**（與方格座標無關、同一面板另一個勾選「2′ 經緯網格線」）：純經緯度格線，z ≥ 8.5 每 2′、7–8.5 每 10′、< 7 每 1°；畫面左緣標緯度、上緣標經度（度分），青色細線；`buildGraticule(view, zoom)`（`gridLayer.ts`，最多 400 條）、開關 localStorage `wargame.graticule2.v1`（`graticuleStore`）。
+- **地圖方格線**：兵推在頂部列 ⬡「格線 / 六角格」面板（和六角格放一起，`GridLayerToggles.tsx`；☰ 選單底圖區有入口鈕；行動版在設定頁「格線 / 六角格」區）、搜索規劃器在地圖選單（`MapStyleSwitcher gridToggles`）勾「方格座標線」→ `src/map/gridLayer.ts`。z < 7 只畫外框；7–9 每 5 格（15′）一線；≥ 9 每格 3′ 線、≥ 10 每格標格名；≥ 12 加 1′ 子格虛線、≥ 13 標九宮格碼。開關存 localStorage（`wargame.gridOverlay.v2`，`src/wargame/grid/gridOverlayStore.ts`）。
+- **2′ 經緯網格線**（與方格座標無關；**目前沒有 UI 開關**，圖層程式保留）：純經緯度格線，z ≥ 8.5 每 2′、7–8.5 每 10′、< 7 每 1°；畫面左緣標緯度、上緣標經度（度分），青色細線；`buildGraticule(view, zoom)`（`gridLayer.ts`，最多 400 條）、狀態 `graticuleStore`（不存檔）。
 - **CSV**：單位 CSV（`unitCsv.ts`）與行程表 CSV（`scheduleCsv.ts`）最後一欄「方格」= 1′ 子格名（只匯出；匯入依表頭對欄，方格欄略過）。
 
 ### 8.15 火協（火力協調）— 聯合目標作業循環（Fire 面板「火協流程」分頁）
@@ -802,7 +802,7 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
   - 點線 / 站 → popup（名稱、類型、狀態、啟用年、長度、台灣登陸點；界線說明來源 / 計算方式）。
 - **資料**：`src/map/maritimeRef.geojson`（82 KB，lazy `import(?raw)` 打包進 app，離線單檔版也有，不用載入任何檔）。重新產生：`scripts/preprocess/build-maritime-ref.py <基線 SHP zip>`（需 pyshp / shapely / pyproj / numpy，用法見檔頭）。
 - **程式**：狀態 `src/wargame/maritime/maritimeLayerStore.ts`、圖層 `src/map/maritimeRefLayer.ts`（掛在方格線之上、兵棋圖層之下）、開關 `MaritimeLayerControls.tsx`。
-- **格線面板**：頂部列 ⬡ 鈕 = 「格線 · 六角格」面板（`HexToolbar.tsx` + `GridLayerToggles.tsx`）：收整六角格 / 3′ 方格座標線 / 2′ 經緯網格線、海域界線 / 海底電纜（`MaritimeLayerControls`）、防空疏散 / 下水道（`CivilLayerControls`）與離岸風場（`WindFarmControls`）勾選；六角格開著時下面顯示自訂六角格圖層與塗格工具（原內建「勢力範圍標示」已取消）。面板開關與各圖層顯示脫鉤（`hexStore.isPanelOpen / setPanelOpen`）：✕ 只收面板，已勾圖層留在地圖上。
+- **格線面板**：頂部列 ⬡ 鈕 = 「格線 · 六角格」面板（`HexToolbar.tsx` + `GridLayerToggles.tsx`）：收整六角格 / 3′ 方格座標線、海域界線 / 海底電纜（`MaritimeLayerControls`）、防空疏散 / 下水道（`CivilLayerControls`）與離岸風場（`WindFarmControls`）勾選；六角格開著時下面顯示自訂六角格圖層與塗格工具（原內建「勢力範圍標示」已取消）。面板開關與各圖層顯示脫鉤（`hexStore.isPanelOpen / setPanelOpen`）：✕ 只收面板，已勾圖層留在地圖上。
 
 
 ### 8.23 六角格自訂圖層 + 格內狀態
