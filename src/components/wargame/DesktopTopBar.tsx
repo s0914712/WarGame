@@ -13,6 +13,7 @@ import { windowLayoutStore } from "../../wargame/windowLayoutStore";
 import { cursorCoordStore, type CursorCoordMode } from "../../map/cursorCoordControl";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { hexStore } from "../../wargame/hex/hexStore";
+import { gridOverlayStore } from "../../wargame/grid/gridOverlayStore";
 import { WargameClockHUD } from "../WargameClockHUD";
 import { BattleStatsHud } from "../BattleStatsHud";
 import { ScenarioPicker } from "../ScenarioPicker";
@@ -248,12 +249,13 @@ function HexButton() {
   useSyncExternalStore(windFarmStore.subscribe, windFarmStore.getVersion, windFarmStore.getVersion);
   useSyncExternalStore(caaDroneAirspaceStore.subscribe, caaDroneAirspaceStore.get);
   const panel = hexStore.isPanelOpen();
-  const anyGrid = hexStore.isVisible();
+  const gridOn = useSyncExternalStore(gridOverlayStore.subscribe, gridOverlayStore.get);
+  const anyGrid = hexStore.isVisible() || gridOn;
   const anyExtra = civilAll.shelters.on || civilAll.sewers.on || windFarmStore.anyOn() || caaDroneAirspaceStore.anyOn();
   return (
     <BarButton active={panel || anyGrid || anyExtra} accent="#a78bfa" testId="topbar-grid" title={en
-      ? (panel ? "Close the grids panel (layers stay on)" : "Grids · hex · eAIP / CAA drone map / maritime / civil / wind / custom layers")
-      : (panel ? "收起格線面板（已勾圖層保持顯示）" : "格線 · 六角格（eAIP 空域 / 空拍機 / 海域 / 防空 / 下水道 / 風場 / 自訂圖層）")}
+      ? (panel ? "Close the grids panel (layers stay on)" : "Grids · hex · 3′ grid ref · eAIP / CAA drone map / maritime / civil / wind / custom layers")
+      : (panel ? "收起格線面板（已勾圖層保持顯示）" : "格線 · 六角格（3′ 方格 / eAIP 空域 / 空拍機 / 海域 / 防空 / 下水道 / 風場 / 自訂圖層）")}
       onClick={() => {
         if (panel) { hexStore.setPanelOpen(false); return; }
         if (!anyGrid && !anyExtra) hexStore.setVisible(true);
