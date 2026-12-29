@@ -353,6 +353,27 @@ export const scenarioStore = {
     notify();
   },
 
+  /**
+   * Plan Mode 拖曳：直接改位置（連同換過的航線 / 尚未執行的移動指令）。回傳復原函式（只還原這幾項）。
+   */
+  repositionUnits(moved: readonly Unit[], commands: readonly Command[]): () => void {
+    const swap = (units: readonly Unit[], cmds: readonly Command[]) => {
+      const next = { ...state.units };
+      for (const u of units) {
+        const cur = next[u.id];
+        if (cur) next[u.id] = { ...cur, position: { ...cur.position, lng: u.position.lng, lat: u.position.lat }, waypoints: u.waypoints, schedule: u.schedule };
+      }
+      const byId = new Map(cmds.map((c) => [c.id, c]));
+      state = { ...state, units: next, pendingCommands: state.pendingCommands.map((c) => byId.get(c.id) ?? c) };
+      notify();
+    };
+    const prevUnits = moved.map((u) => state.units[u.id]).filter((u): u is Unit => !!u);
+    const ids = new Set(commands.map((c) => c.id));
+    const prevCmds = state.pendingCommands.filter((c) => ids.has(c.id));
+    swap(moved, commands);
+    return () => swap(prevUnits, prevCmds);
+  },
+
   /** CSV 匯入（取代）/ 復原：一次移除多個單位 */
   removeUnits(unitIds: UnitId[]): void {
     if (unitIds.length === 0) return;

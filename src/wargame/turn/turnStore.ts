@@ -180,6 +180,11 @@ export const turnStore = {
     return controlledSides(st, session.side).includes(sideId) || controlledSides(st, session.opponentSide).includes(sideId);
   },
 
+  /** 玩家方：狀態檔帶進來的單位，位置以統裁為準（計畫卡只送指令與新增單位，直接改位置不會送出） */
+  isPositionLocked(unitId: UnitId): boolean {
+    return session?.role === "player" && baseCallsigns[unitId] !== undefined;
+  },
+
   start(role: TurnRole, side: SideId, opponentSide: SideId): void {
     session = {
       role, side, opponentSide,

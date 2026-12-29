@@ -33,6 +33,24 @@ function isForbiddenPos(unit: Unit, lng: number, lat: number): boolean {
   return false;
 }
 
+/** 海岸線資料較粗（填海港區、碼頭常被算成陸地）→ 離岸這個距離內視為可放 */
+const SHIP_COAST_TOLERANCE_KM = 2;
+const GROUND_COAST_TOLERANCE_KM = 1;
+
+/** 人工擺放位置是否合理：不違反 forbidDomains，或就在岸邊容差內（Plan Mode 拖曳用） */
+export function canPlaceAt(unit: Unit, lng: number, lat: number): boolean {
+  if (!isForbiddenPos(unit, lng, lat)) return true;
+  const max = UNIT_CATALOG[unit.kind].constraints.forbidDomains?.includes("land") ? SHIP_COAST_TOLERANCE_KM : GROUND_COAST_TOLERANCE_KM;
+  const kmPerLng = 111.32 * Math.cos((lat * Math.PI) / 180);
+  for (const km of [max / 2, max]) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * 2 * Math.PI;
+      if (!isForbiddenPos(unit, lng + (Math.sin(a) * km) / kmPerLng, lat + (Math.cos(a) * km) / 111.32)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 漸變下潛深度 — 朝 targetDepthM 以固定速率調整 altMeters（潛艦專用）。
  * 在 engine 移動步驟後套用。沒設 targetDepthM 或非潛艦 → 原樣返回。

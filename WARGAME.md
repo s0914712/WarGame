@@ -502,6 +502,13 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 **右鍵選單**（`src/components/wargame/UnitContextMenu.tsx`，`WargameApp` contextmenu）：所有可控制的己方單位（地面 / 海上 / 空中）右鍵都有：
 屬性…、行程表…（可移動單位）、重新命名…、插旗（目的地）…、前往旗子「X」、刪除單位（單機才有，確認後刪、Ctrl+Z 復原）。右鍵點到旗子 → 旗子選單（編輯旗名 / 單位、命令 X 前往、移動旗子、刪除）。
 控制台單位列與 Plan Mode 單位卡也有「屬性」按鈕（觸控裝置沒有右鍵）；控制台「刪除」鈕在一般推演也有（單機：己方單位；FoW 關或 Plan Mode：任何單位）。
+**Plan Mode 拖曳單位**（`src/map/unitDrag.ts` 滑鼠 + 預覽圖層、`editorStore.moveUnits` 規則、`scenarioStore.repositionUnits` 改狀態）：左鍵按住單位拖曳 → 放開定位，只改經緯度，HP / 彈藥 / 名稱 / 設定不變；拖已多選單位之一 = 整組平移（Plan Mode 也能 Shift+拖曳框選）。
+- 拖曳中原圖示不動，另畫預覽 + 虛線（綠 = 可放、紅 = 不可放）；Esc 取消拖曳、Ctrl+Z 一次復原整組。
+- 地形：`movement.canPlaceAt`（`forbidDomains`，岸邊容差：船 2 km / 車 1 km，因為海岸線把填海港區算成陸地）。任一單位不合法 → 整組退回並提示。內建海岸線沒有馬祖 / 小琉球 / 烏坵等小島 → 放開時按住 Alt 可強制。
+- 已有航線：玩家點的航點 / 行程站點保留，只重算「新位置 → 第一個點」；時鐘暫停時還排在 `pendingCommands` 的移動指令同樣處理。
+- 不能拖：多人對戰；回合制玩家方「狀態檔帶進來的單位」（`turnStore.isPositionLocked`，計畫卡不送位置，拖了統裁也收不到）— 本回合新增的單位可以；嚴格迷霧下沒畫出來的敵方單位。觸控裝置沒有拖曳。
+- Plan Mode 中 `useCameraFollow` 不跟隨選取單位（地圖一動，拖曳與下一次點擊就對不準）。
+
 **Plan Mode 入口**：頂部列「Plan」鈕（開 / 關，多人隱藏）或 ☰ 選單；面板「退出」後再按一次即可打開。
 
 **火力範圍 / 偵蒐範圍圈**（右鍵選單「顯示火力範圍」「顯示偵蒐範圍」，`src/wargame/editor/rangeRingStore.ts` + `src/map/wargameRangeRings.ts` 的 `wargame-unit-rings-src`）：

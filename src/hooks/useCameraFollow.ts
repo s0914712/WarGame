@@ -5,9 +5,11 @@
  *   - 選單位 → 相機 panTo 該單位（throttled 500ms）
  *   - 使用者拖地圖 / scroll zoom → 自動解除跟隨（直到下次選新單位）
  *   - 取消選單位 → 跟隨停止
+ *   - Plan Mode（放置 / 拖曳單位）不跟隨：地圖一動，拖曳和下一次點擊的位置就對不準
  */
 import { useEffect } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
+import { editorStore } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
 
 const FOLLOW_THROTTLE_MS = 500;
@@ -35,6 +37,7 @@ export function useCameraFollow(map: MapboxMap | null) {
         lastFollowedId = id;
         userOverrode = false;
       }
+      if (editorStore.getMode() === "placeUnit") userOverrode = true;   // 離開 Plan Mode 後也不突然跳過去，直到重新選單位
       if (!id || userOverrode) return;
 
       const unit = scenarioStore.getState().units[id];

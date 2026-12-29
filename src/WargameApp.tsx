@@ -66,6 +66,7 @@ import { scenarioStore } from "./wargame/scenarioStore";
 import { editorStore } from "./wargame/editor/editorStore";
 import { attachWargameRangeRings } from "./map/wargameRangeRings";
 import { attachWargameSymbolLayer, SYMBOL_LAYER_ID } from "./map/wargameSymbolLayer";
+import { attachUnitDrag } from "./map/unitDrag";
 import { attachWargameRouteLayer } from "./map/wargameRouteLayer";
 import { attachWargameRoadblockLayer, ROADBLOCK_HIT_LAYERS } from "./map/wargameRoadblockLayer";
 import { attachWargameFlagLayer, FLAG_HIT_LAYERS } from "./map/wargameFlagLayer";
@@ -141,6 +142,13 @@ function unitAtPoint(map: mapboxgl.Map, pt: mapboxgl.Point): string | null {
 }
 
 function isPlaceMode(): boolean { return editorStore.getMode() === "placeUnit"; }
+
+/** 有別的工具正在用滑鼠（尺規 / 繪圖 / 塗色 / 選點 / GRG / 放雷區或阻絕）→ 不框選、不拖單位 */
+function isMapToolBusy(): boolean {
+  return rulerStore.isActive() || drawStore.isCapturing() || !!hexStore.getBrush()
+    || searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking() || !!grgStore.getMapMode()
+    || minefieldStore.isPlacing() || roadblockStore.isPlacing();
+}
 
 /** 開機載入逾時：底圖遲遲載不完（網路慢 / token 失效）時，仍讓使用者先進主選單 */
 const BOOT_SLOW_MS = 9000;
@@ -466,6 +474,32 @@ export default function WargameApp() {
       map.off("style.load", onInitialStyleLoad);
       mountAllLayers(map);
 
+      const selectClicked = (id: string | null, oe: MouseEvent) => {
+        if (!id) {
+          if (!oe.ctrlKey && !oe.metaKey) scenarioStore.setSelectedUnitId(null);
+          return;
+        }
+        const u = scenarioStore.getState().units[id];
+        const pov = handoffViewStore.getActiveSideId();
+        const isOwnControllable = !!u && u.hpCurrent > 0
+          && netStore.canControlSide(u.sideId) && (!pov || pov === u.sideId);
+        // Ctrl / ⌘ + 點擊：任意己方單位加入／移出多選編隊
+        if ((oe.ctrlKey || oe.metaKey) && isOwnControllable) {
+          scenarioStore.toggleSelectedUnitId(id);
+          return;
+        }
+        const ownSwarm = isOwnControllable && isSuicideSwarmKind(u.kind);
+        scenarioStore.selectUnitOrSwarm(id, ownSwarm && !oe.altKey);
+      };
+
+      // Plan Mode：按住單位拖曳 → 直接移動位置
+      cursorUnsubs.push(attachUnitDrag(map, {
+        unitAtPoint: (pt) => unitAtPoint(map, pt),
+        select: selectClicked,
+        isBusy: isMapToolBusy,
+        suppressClick: () => { suppressClickUntilRef.current = performance.now() + 250; },
+      }));
+
       // Click：三種模式（view / planRoute / placeUnit）
       map.on("click", (e) => {
         if (performance.now() < suppressClickUntilRef.current) return;   // 剛完成 Shift+拖曳 框選，略過後續 click
@@ -525,23 +559,6 @@ export default function WargameApp() {
           roadblockStore.add(lng, lat);
           return;
         }
-        const selectClicked = (id: string | null, oe: MouseEvent) => {
-          if (!id) {
-            if (!oe.ctrlKey && !oe.metaKey) scenarioStore.setSelectedUnitId(null);
-            return;
-          }
-          const u = scenarioStore.getState().units[id];
-          const pov = handoffViewStore.getActiveSideId();
-          const isOwnControllable = !!u && u.hpCurrent > 0
-            && netStore.canControlSide(u.sideId) && (!pov || pov === u.sideId);
-          // Ctrl / ⌘ + 點擊：任意己方單位加入／移出多選編隊
-          if ((oe.ctrlKey || oe.metaKey) && isOwnControllable) {
-            scenarioStore.toggleSelectedUnitId(id);
-            return;
-          }
-          const ownSwarm = isOwnControllable && isSuicideSwarmKind(u.kind);
-          scenarioStore.selectUnitOrSwarm(id, ownSwarm && !oe.altKey);
-        };
         if (mode === "placeUnit") {
           // 點到（或點在旁邊）既有單位 → 選取（Ctrl+點多選，自殺無人艇/無人機自動全選整群，Alt+點只選單台）；空白處 → 放新單位
           const unitId = unitAtPoint(map, e.point);
@@ -643,9 +660,8 @@ export default function WargameApp() {
     let dragCur: { x: number; y: number } | null = null;
     const onMarqueeDown = (ev: MouseEvent) => {
       if (ev.button !== 0 || !ev.shiftKey) return;
-      if (editorStore.getMode() !== "view") return;
-      if (rulerStore.isActive() || drawStore.isCapturing() || hexStore.getBrush()
-          || searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking()) return;
+      if (editorStore.getMode() !== "view" && !isPlaceMode()) return;
+      if (isMapToolBusy()) return;
       ev.preventDefault();
       const rect = container.getBoundingClientRect();
       dragStart = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
