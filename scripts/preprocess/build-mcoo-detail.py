@@ -35,7 +35,7 @@ import shapely
 from PIL import Image
 from scipy import ndimage as nd
 from shapely import STRtree, wkb
-from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
+from shapely.geometry import LineString, MultiLineString, MultiPoint, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -445,6 +445,15 @@ def peak_name(s):
     return ""
 
 
+def cluster(v, same):
+    """單鏈分群：same(a, b) 成立的放同一群"""
+    out = []
+    for x in v:
+        hit = [c for c in out if any(same(x, y) for y in c)]
+        out = [c for c in out if not any(c is h for h in hit)] + [[x] + [y for c in hit for y in c]]
+    return out
+
+
 def points(fr, osm, mil, dem, main_land):
     out = []
     inside = lambda g: fr.box.contains(g) and not (mil is not None and mil.contains(g))
@@ -485,38 +494,54 @@ def points(fr, osm, mil, dem, main_land):
     peaks.sort(key=lambda p: -p[0])
     kept = []
     for h, g, t, nm in peaks:
-        d = min((g.distance(k) for k in kept), default=99900)
-        if d < 250:
+        d = min((g.distance(k) for k, _ in kept), default=99900)
+        if d < 250 or any(n == nm and g.distance(k) < 600 for k, n in kept):   # 同一座山重複登錄
             continue
-        kept.append(g)
+        kept.append((g, nm))
         add("peak", g, t, h, min(999, d / 100), nm)
+    seen = defaultdict(list)
     for t, g in osm["place"]:
         k = t["place"]
         g = g if g.geom_type == "Point" else g.representative_point()
         if k in ("town", "suburb"):   # 鄉鎮市區才算城鎮，其他是里鄰 / 舊地名
             k = "town" if re.search("[區鎮鄉市]$", t.get("name", "")) else "village"
         if k in ("city", "town", "village"):
-            add(k, g, t, 0, int(t.get("name", "").endswith("里")))   # rank 1 = 里：更近才標
+            same = seen[t.get("name")]
+            if not any(g.distance(o) < 1000 for o in same):
+                add(k, g, t, 0, int(t.get("name", "").endswith("里")))   # rank 1 = 里：更近才標
+            same.append(g)
         elif not main_land.contains(g):   # 本島內的是水池、河中的小洲
             add("island", g, t)
-    seen = {}
     for t, g in osm["shore"]:
+        g = g.intersection(fr.box)
         if t.get("name") and g.area > 40000:
             add("shore", g.representative_point(), t)
+    lakes = defaultdict(list)
     for t, g in osm["water"]:
-        if t.get("name") and g.area > 200000 and t.get("water") in ("lake", "reservoir", "pond", None, "basin") and t["name"] not in seen:
-            seen[t["name"]] = 1
+        g = g.intersection(fr.box)
+        if t.get("name") and g.area > 200000 and t.get("water") in ("lake", "reservoir", "pond", None, "basin"):
+            lakes[t["name"]].append((t, g))
+    for v in lakes.values():
+        for c in cluster(v, lambda a, b: a[1].distance(b[1]) < 1000):
+            t, g = max(c, key=lambda x: x[1].area)
             add("lake", g.representative_point(), t)
-    # 交流道：各方向出口各一點 → 同名合併
+    # 交流道：各方向出口各一點。同一條路上同名 = 同一座；不同路上同名要在 1.5 km 內（系統交流道）才算同一座，
+    # 否則分開標（國3 大甲與台61 大甲相距 8 km）。取出口範圍的中心，再貼到所在道路上
+    main = [(ref_of(CLASS[t["highway"]], t.get("ref"), t.get("name")), g) for t, g in osm["road"] if t["highway"] in ("motorway", "trunk", "primary")]
+    mt = STRtree([g for _, g in main])
     js = defaultdict(list)
     for t, g in osm["junction"]:
         nm = re.sub(r"[（(].*$", "", t.get("name", "")).strip()
         if re.search("交流道|交 流道|系統|轉接道|端$", nm):   # 出口、平交匝道、服務區不標
-            js[nm.replace(" ", "")].append((t, g))
+            js[nm.replace(" ", "")].append((t, g, main[mt.nearest(g)][0]))
     for nm, v in js.items():
-        c = MultiLineString([]) if not v else shapely.centroid(shapely.multipoints([g for _, g in v]))
-        add("junction", c, next((t for t, _ in v if t.get("name:en")), {}), 0, 0, nm)
-    # 橋（跨河、150 m 以上）與隧道（200 m 以上）：同名路段合起來量長度
+        en = re.sub(r" Top$", " End", next((t["name:en"] for t, _, _ in v if t.get("name:en")), ""))
+        for c in cluster(v, lambda a, b: a[1].distance(b[1]) < (4500 if a[2] and a[2] == b[2] else 1500)):
+            at = box(*MultiPoint([g for _, g, _ in c]).bounds).centroid if len(c) > 1 else c[0][1]
+            on = {r for _, _, r in c}
+            near_road = min((g for r, g in main if r in on), key=at.distance)
+            add("junction", near_road.interpolate(near_road.project(at)), {}, 0, 0, nm, en)
+    # 橋（跨河、150 m 以上）與隧道（200 m 以上）：同名又相連的路段合起來量長度；同名但在別處的各標各的
     wet = [g for t, g in osm["waterway"] if t.get("waterway") in ("river", "canal")]
     wt = STRtree(wet)
     for kind, tag, end, least in (("bridge", "bridge", "橋", 150), ("tunnel", "tunnel", "隧道", 200)):
@@ -528,12 +553,13 @@ def points(fr, osm, mil, dem, main_land):
             if nm.endswith(end) and not re.search("高架|天橋|陸橋|跨線|引橋|便橋", nm):
                 by[nm].append((t, g))
         for nm, v in by.items():
-            m = unary_union([g for _, g in v])
-            ln = max(g.length for g in lines_of(shapely.line_merge(m) if m.geom_type == "MultiLineString" else m))
-            c = m.representative_point() if m.length < 1 else Point(shapely.get_coordinates(max((g for _, g in v), key=lambda g: g.length).interpolate(0.5, normalized=True))[0])
-            if ln < least or (kind == "bridge" and not len(wt.query(m, "intersects"))):
-                continue
-            add(kind, c, next((t for t, _ in v if t.get(f"{tag}:name:en")), {}), ln, 0, nm)
+            en = next((t["name:en"] for t, _ in v if t.get("name") == nm and t.get("name:en")), "")
+            for c in cluster(v, lambda a, b: a[1].distance(b[1]) < 300):
+                m = unary_union([g for _, g in c])
+                ln = max(g.length for g in lines_of(shapely.line_merge(m) if m.geom_type == "MultiLineString" else m))
+                if ln < least or (kind == "bridge" and not len(wt.query(m, "intersects"))):
+                    continue
+                add(kind, max((g for _, g in c), key=lambda g: g.length).interpolate(0.5, normalized=True), {}, ln, 0, nm, en)
     return out
 
 
@@ -643,10 +669,10 @@ def build(args):
 def load_osm(d, fr):
     with open(f"{d}/osm.pkl", "rb") as f:
         raw = pickle.load(f)
-    b = fr.box.buffer(1500)
     out = {}
     for k, v in raw.items():
         g = fr.m(shapely.from_wkb([x for _, x in v]))
+        b = fr.box.buffer(5000 if k in ("road", "junction") else 1500)   # 圖邊的交流道：兩端出口都要讀到，中心才準
         out[k] = [(v[i][0], g[i]) for i in np.where(shapely.intersects(g, b))[0]]
     return out
 
