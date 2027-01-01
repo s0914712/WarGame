@@ -48,6 +48,9 @@ import { ObjectivesHud } from "./components/wargame/ObjectivesHud";
 import { ThreatAlert } from "./components/wargame/ThreatAlert";
 import { hexStore } from "./wargame/hex/hexStore";
 import { HexToolbar } from "./components/wargame/HexToolbar";
+import { McooToolWindow } from "./components/wargame/McooToolWindow";
+import { attachWargameMcooLayer } from "./map/wargameMcooLayer";
+import { mcooStore } from "./wargame/mcoo/mcooStore";
 import { attachWargameRadarLayer } from "./map/wargameRadarLayer";
 import { attachWargameWrecksLayer } from "./map/wargameWrecksLayer";
 import { attachWargameConvoyLayer } from "./map/wargameConvoyLayer";
@@ -145,7 +148,7 @@ function isPlaceMode(): boolean { return editorStore.getMode() === "placeUnit"; 
 
 /** 有別的工具正在用滑鼠（尺規 / 繪圖 / 塗色 / 選點 / GRG / 放雷區或阻絕）→ 不框選、不拖單位 */
 function isMapToolBusy(): boolean {
-  return rulerStore.isActive() || drawStore.isCapturing() || !!hexStore.getBrush()
+  return rulerStore.isActive() || drawStore.isCapturing() || mcooStore.isCapturing() || !!hexStore.getBrush()
     || searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking() || !!grgStore.getMapMode()
     || minefieldStore.isPlacing() || roadblockStore.isPlacing();
 }
@@ -305,6 +308,7 @@ export default function WargameApp() {
       ["caaDrone", attachWargameCaaDroneLayer],
       ["civilDefense", attachCivilDefenseLayer],
       ["hex", attachWargameHexLayer],
+      ["mcoo", attachWargameMcooLayer],
       ["grg", attachWargameGrgLayer],
       ["windFarm", attachWargameWindFarmLayer],
       ["grayzone", attachWargameGrayzoneLayer],
@@ -506,6 +510,7 @@ export default function WargameApp() {
         if (isMapClickConsumed(e)) return;   // 搜索區 / 繪圖工具已處理這次點擊（含雙擊完成的那一下）
         if (rulerStore.isActive()) return;  // 尺規量測中：點擊由 rulerTool 處理
         if (drawStore.isCapturing()) return;   // 繪圖中：點擊由 drawTool 處理
+        if (mcooStore.isCapturing()) return;   // MCOO 塗抹 / 標示中：點擊由 wargameMcooLayer 處理
         if (hexStore.getBrush()) return;   // 六角格塗色中：點擊由 hex layer 處理
         // 搜索規劃器繪製搜索區（點擊由 searchAreaDraw 處理；這裡只攔下，避免選到單位）
         if (searchPlannerStore.isPicking()) return;
@@ -579,6 +584,7 @@ export default function WargameApp() {
       map.on("contextmenu", (e) => {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
+        if (isMapClickConsumed(e)) return;              // MCOO 標示中：右鍵 = 退一點
         if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
         if (grgStore.getMapMode()) { e.preventDefault(); grgStore.setMapMode(null); return; }
         if (editorStore.getMode() === "moveTarget" || editorStore.getMode() === "attackTarget") {
@@ -644,10 +650,10 @@ export default function WargameApp() {
         unitMenuStore.subscribe(updateCursor),
       );
       map.on("mouseenter", SYMBOL_LAYER_ID, () => {
-        if (editorStore.getMode() === "view" && !hexStore.getBrush() && !drawStore.isCapturing() && !rulerStore.isActive()) map.getCanvas().style.cursor = "pointer";
+        if (editorStore.getMode() === "view" && !hexStore.getBrush() && !drawStore.isCapturing() && !mcooStore.isCapturing() && !rulerStore.isActive()) map.getCanvas().style.cursor = "pointer";
       });
       map.on("mouseleave", SYMBOL_LAYER_ID, () => {
-        if (editorStore.getMode() === "view" && !hexStore.getBrush() && !drawStore.isCapturing() && !rulerStore.isActive()) map.getCanvas().style.cursor = "";
+        if (editorStore.getMode() === "view" && !hexStore.getBrush() && !drawStore.isCapturing() && !mcooStore.isCapturing() && !rulerStore.isActive()) map.getCanvas().style.cursor = "";
       });
 
       setMapProblem(null);
@@ -874,6 +880,8 @@ export default function WargameApp() {
             onOpenCheat={() => setCheatOpen(true)}
           />
           <HexToolbar top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
+          {/* 混合障礙透明圖工具：入口在 ⬡ 面板「MCOO」區 */}
+          <McooToolWindow top={TOP_BAR_HEIGHT + 12} />
           {/* 資產面板（攻擊優序）：入口在頂部列「資產」鈕；高度停在底部控制台之上 */}
           <AssetPanel top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
           {/* 入口在頂部列「尺規」鈕；這裡只在量測中顯示控制面板（資產面板開著時讓到右側） */}

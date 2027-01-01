@@ -16,6 +16,7 @@ import { editorStore } from "../wargame/editor/editorStore";
 import { hexStore } from "../wargame/hex/hexStore";
 import { searchPlannerStore } from "../wargame/search/searchPlannerStore";
 import { rulerStore } from "./rulerTool";
+import { mcooStore } from "../wargame/mcoo/mcooStore";
 import { drawStore } from "./drawTool";
 import { langStore } from "../wargame/i18n/lang";
 
@@ -66,7 +67,7 @@ function esc(s: unknown): string {
 
 function interactive(): boolean {
   return editorStore.getMode() === "view" && !rulerStore.isActive() && !hexStore.getBrush()
-    && !searchPlannerStore.isMapClickMode() && !drawStore.isCapturing();
+    && !searchPlannerStore.isMapClickMode() && !drawStore.isCapturing() && !mcooStore.isCapturing();
 }
 
 const INFRA_BADGE: Record<string, { zh: string; en: string; color: string }> = {

@@ -820,3 +820,17 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
     - 匯入：接受 .json（附加到現有圖層，同名者改名為「地形 2」，不覆蓋）/ .csv（依欄位對應；hex `(q,r)` / lat、lon / 方格座標 三種定位方式），自動建立不重名的圖層與狀態。
   - **程式**：純函式 `src/wargame/hex/hexLayers.ts`、狀態 `src/wargame/hex/hexLayerStore.ts`（localStorage `wargame.hexLayers.v1.<scenarioId>`）、`hexStore.ts` 整合（activeLayer / isPainting / inspect）、圖層 `src/map/wargameHexLayer.ts`（新增 sources `wg-hex-custom-src` / `wg-hex-custom-label-src`，layers `wg-hex-custom-fill` / `wg-hex-custom-line` / `wg-hex-custom-label`）、UI `src/components/wargame/HexLayersSection.tsx`。
   - **行動版**：設定頁「六角格圖層 / 塗格…」鈕直接開面板並收起 dock。
+
+### 8.24 混合障礙透明圖（MCOO，Modified Combined Obstacle Overlay）
+
+- **位置**：頂部列 ⬡ 面板 →「混合障礙透明圖」；行動版在設定頁。勾「範例：大安海濱 → 臺中盆地北緣」即顯示（唯讀，按「複製來編輯」才能改）；「工具」開編輯視窗。所有場景共用，不影響模擬（純參考圖層，單位移動不受分級限制）。
+- **圖例**：空白 = 可通行（U）、綠色斜線 = 受限（R）、綠色交叉線 = 嚴重受限（SR）；紅 / 藍空心箭頭 = 敵 / 我接近路線（AA，空中為虛線交叉）、虛線 = 機動走廊（MC）、`)(` = 最窄處、紫 K = 關鍵地形、橘 = 接戰區、青 = 可防禦地形、深綠齒線 = 障礙。
+- **作業步驟**：
+  1. **通行性分級**：選履帶 / 輪型 / 徒步 → 坡度門檻（`MOBILITY_PRESET` 履帶 30 / 45 %、輪型 15 / 30 %、徒步 45 / 100 %，可改）＋ 地表（林地、建成區、濕地、水域、河川；可勾「農地視為受限」）。兩項以上受限因素疊加 → SR；河上有主要道路的格視為橋梁 → R。依現地情報可用筆刷改判，「查格」看成因 / 坡度 / 高程。
+  2. **接近路線**：設起點與目標 → 「分析接近路線」找 2–5 條走廊，量最窄處 → 依寬度判定可容納層級，相鄰走廊合併成高一級的接近路線；「建議關鍵地形」列渡河點 / 橋梁與瞰制高地（**只是候選，需人工判斷**）。
+  3. **手動標示**：接近路線 / 空中接近路線 / 走廊 / 關鍵地形 / 障礙 / 接戰區 / 可防禦地形 / 目標；Enter 或雙擊完成、右鍵退一點、Esc 取消。可改名、備註、敵我、層級；Ctrl+Z 復原；JSON 匯出入（`wargame-mcoo` v1）。
+- **資料**：`public/geo/wg_terrain_grid.bin.gz`（1.3 MB，台灣 / 澎湖 / 金門 / 馬祖，0.002° ≈ 200 m 格，只存坡度級距 / 地表 / 高程等事實，分級在前端算）。來源 SRTM（AWS Terrain Tiles）、ESA WorldCover 2021（CC BY 4.0）、OSM 河川與道路（ODbL，取自 `scripts/offline/osm-taiwan.wgmap`）。離線版已內嵌。
+- **限制**：無土壤承載力、天候、植被胸徑 / 間距、橋梁載重、小型障礙（圍牆、溝渠、雷區）；地表為 2021 年；坡度是 200 m 格平均，會低估短陡坡。作業區單邊上限 80 km。
+- **準則依據**：坡度級距、「障礙畫交叉線、空白處為可機動」與「接近路線應含至少兩條走廊」有查到公開教材；走廊寬度（連 0.5 / 營 1.5 / 旅 3 / 師 6 km）與輪型 / 徒步坡度為**未核對準則原文的預設值**，請依所用準則調整。
+- **程式**：引擎 `src/wargame/mcoo/mcoo.ts`（分級 / 描邊 / A* 走廊 / 合併，純函式）、圖資模型與 JSON `mcooOverlay.ts`、狀態 `mcooStore.ts`（localStorage `wargame.mcoo.v1`）、範例 `mcooExample.ts`（產生檔，勿手改）、圖層 `src/map/wargameMcooLayer.ts`（`wg-mcoo-*`）、UI `McooLayerControls.tsx` / `McooToolWindow.tsx`。工具啟用時其他參考圖層的點擊讓位（`mcooStore.isCapturing()`）。
+- **重新產生**：`python3 scripts/preprocess/build-terrain-grid.py --fetch <資料夾>`（需 rasterio / scipy / pillow）→ `npx tsx scripts/preprocess/build-mcoo-example.ts`；改引擎或網格後要重跑後者。

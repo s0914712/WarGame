@@ -29,6 +29,7 @@ const EMBED = [
   "geo/wind_farms.geojson",                 // 離岸風場 / 航道 / 風機
   "geo/wg_air_raid_shelters.geojson.gz",    // 防空疏散避難設施
   "geo/wg_sewers.geojson.gz",               // 下水道
+  "geo/wg_terrain_grid.bin.gz",             // 混合障礙透明圖（MCOO）地形網格
 ];
 /** 與 src/wargame/io/geoAsset.ts 的 EMBEDDED_PACK 相同 */
 const EMBEDDED_PACK = "wargame-osm.wgmap";

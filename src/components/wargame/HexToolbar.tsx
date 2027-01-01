@@ -24,6 +24,7 @@ import { CivilLayerControls } from "./CivilLayerControls";
 import { WindFarmControls } from "./WindFarmControls";
 import { CustomDrawLayersSummary } from "./CustomDrawLayersSummary";
 import { HexLayersSection } from "./HexLayersSection";
+import { McooLayerControls } from "./McooLayerControls";
 import { FloatingWindow } from "./FloatingWindow";
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { useLang } from "../../wargame/i18n/lang";
@@ -53,6 +54,10 @@ export function HexToolbar({ top, isMobile = false, maxHeight }: {
   const body = (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <GridLayerToggles />
+
+      <div style={sectionDivider}>
+        <McooLayerControls />
+      </div>
 
       <div style={sectionDivider}>
         <EaipAirspaceControls />

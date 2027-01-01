@@ -6,6 +6,7 @@
  */
 import { useState } from "react";
 import { HexToolbar } from "./HexToolbar";
+import { McooToolWindow } from "./McooToolWindow";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { WargameMobileTopBar } from "./WargameMobileTopBar";
 import { WargameMobileDock } from "./WargameMobileDock";
@@ -34,6 +35,7 @@ export function WargameMobileLayout({
     <>
       <WargameMobileTopBar />
       <HexToolbar top={64} isMobile maxHeight={`calc(100dvh - ${64 + dockHeight + 16}px)`} />
+      <McooToolWindow top={64} isMobile />
       {/* 資產（攻擊優序）與尺規：入口在「設定」分頁的動作鈕 */}
       <AssetPanel top={64} left={8} width="calc(100vw - 16px)" maxHeight={`calc(100dvh - ${64 + dockHeight + 16}px)`} />
       <RulerControl hideLauncher withDraw lang={lang} style={{ top: 64, left: 8 }} />

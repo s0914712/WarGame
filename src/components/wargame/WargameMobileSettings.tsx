@@ -28,6 +28,7 @@ import { SeaVectorControls } from "./SeaVectorControls";
 import { useLang } from "../../wargame/i18n/lang";
 import { WindFarmControls } from "./WindFarmControls";
 import { CustomDrawLayersSummary } from "./CustomDrawLayersSummary";
+import { McooLayerControls } from "./McooLayerControls";
 
 interface Props {
   map: MapboxMap | null;
@@ -58,6 +59,9 @@ export function WargameMobileSettings({
 
       <Section label={L("格線 / 六角格", "Grids / hex")}>
         <GridLayerToggles fontSize={14} />
+        <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
+          <McooLayerControls onOpenTools={() => onCloseDock?.()} />
+        </div>
         <div style={{ borderTop: "1px solid rgba(148, 163, 184, 0.2)", paddingTop: 8, marginTop: 4 }}>
           <EaipAirspaceControls />
         </div>
