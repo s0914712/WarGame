@@ -359,7 +359,7 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 
 ## 八、離線單檔版（無網路 / 無 npm 的電腦）
 
-`npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 29 MB 單一檔案，內嵌台灣 OSM 圖資與圖層 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
+`npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 39 MB 單一檔案、zip 約 24.6 MB，內嵌台灣 OSM 圖資與圖層 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
 GitHub Actions（`.github/workflows/offline.yml`）每次 push main 也會產出 artifact `WarGame-offline`（Actions 頁面下載，保留 90 天）。本專案**不發布公開網頁**，離線版就是交付方式。
 
 | 項目 | 作法 |
@@ -368,7 +368,7 @@ GitHub Actions（`.github/workflows/offline.yml`）每次 push main 也會產出
 | 底圖 | `src/map/offlineBasemap.ts`：本地 GeoJSON（Natural Earth 陸地 / 海岸線 / 國界；東亞 10m、其他 50m）+ 經緯網格。資料由 `scripts/preprocess/build-offline-basemap.mjs` 產生 |
 | Mapbox token | 離線版**不帶真 token**；Mapbox GL v3 無 token 拒絕初始化 → 給格式正確的假 token，並把 `mapboxgl.baseApiUrl` 清空。⚠️ 不清空的話，**有網路**的電腦會把假 token 送去 map-sessions → 401 → Mapbox 關掉繪圖、地圖全黑（完全斷網時不會發生，所以斷網測試抓不到） |
 | 內嵌圖資 | `file://` 不能 fetch、offline build 不帶 `public/` → `scripts/offline/package-offline.mjs` 在 vite build 後把資料以 base64 `<script data-wg-file="…">` 塞進 HTML，app 端統一用 `src/wargame/io/geoAsset.ts` `loadGeoAsset(path)`（有內嵌用內嵌，否則 fetch）。清單 `EMBED`：空拍機空域、離岸風場、防空避難、下水道、查地點地名、混合障礙透明圖網格與五區細圖。**新圖層要離線可用：資料放 `public/geo/`、用 `loadGeoAsset` 讀、`EMBED` 加一行**（直接 `fetch(BASE_URL…)` 在離線版一定失敗） |
-| 內嵌 OSM 資料包 | `scripts/offline/osm-taiwan.wgmap`（8.8 MB，不含細部巷道，進 repo → CI artifact 也有）。app 開機沒有記住的資料包就自動載入；使用者選的資料包缺哪一段（例：只有衛星影像）由內嵌的補上（`mapPack.ts`）。含巷道的完整版：`node scripts/offline/build-mapdata.mjs --osm-only --out <檔>` 後 `node scripts/offline/package-offline.mjs --pack <檔> --out <資料夾>`（HTML ~44 MB，zip 超過 Gmail 25 MB 上限）。更新圖資：`build-mapdata.mjs --osm-only --no-detail-roads --out scripts/offline/osm-taiwan.wgmap`（先清 `.cache/mapdata`） |
+| 內嵌 OSM 資料包 | `scripts/offline/osm-taiwan.wgmap`（8.8 MB，不含細部巷道，進 repo → CI artifact 也有）。app 開機沒有記住的資料包就自動載入；使用者選的資料包缺哪一段（例：只有衛星影像）由內嵌的補上（`mapPack.ts`）。含巷道的完整版：`node scripts/offline/build-mapdata.mjs --osm-only --out <檔>` 後 `node scripts/offline/package-offline.mjs --pack <檔> --out <資料夾>`（HTML ~55 MB、zip ~36 MB，超過 Gmail 25 MB 上限）。一般版的 zip 也已貼近上限：再加圖資前先量大小；內嵌的 gzip 用 zopfli 重壓可省約 0.7 MB（內容不變）。更新圖資：`build-mapdata.mjs --osm-only --no-detail-roads --out scripts/offline/osm-taiwan.wgmap`（先清 `.cache/mapdata`） |
 | 字型 | 不向 Mapbox 取 glyphs，`localFontFamily` 用系統字型在本機產生（含中文） |
 | 需要 WebGL 2 | Mapbox GL v3 需要 WebGL 2。離線 / 內網電腦常見「圖形加速關閉、VM、遠端桌面、舊驅動被列黑名單」→ 地圖引擎起不來（Chrome 137+ 不再自動退回軟體繪圖）。`src/map/mapSupport.ts` 先探測 WebGL 2，失敗時開機畫面 / 搜索規劃器顯示原因與排除方式（不再誤報 token） |
 | 軟體繪圖啟動器 | `scripts/offline/Start-WarGame.bat`：用獨立設定檔啟動 Chrome / Edge，帶 `--ignore-gpu-blocklist --enable-unsafe-swiftshader`，無顯示卡加速也能畫地圖 |
