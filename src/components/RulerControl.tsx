@@ -7,7 +7,7 @@
  * 與量測共用單位；模式列切換「量測 ↔ 繪圖工具」，兩者互斥（都要攔地圖點擊）。
  */
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Ruler, Undo2, Trash2, Check, X, Spline, Square, Circle, Pentagon, Radar, Eye, EyeOff, Plus, Upload, Download, Pencil, Layers, MapPin, Tent, FileSpreadsheet, FolderOpen, ChevronDown, Type, Copy, Star } from "lucide-react";
+import { Ruler, Undo2, Trash2, Check, X, Move, Spline, Square, Circle, Pentagon, Radar, Eye, EyeOff, Plus, Upload, Download, Pencil, Layers, MapPin, Tent, FileSpreadsheet, FolderOpen, ChevronDown, Type, Copy, Star } from "lucide-react";
 import { formatBearing, formatDistance, rulerStore, KM_PER_NM, type RulerUnit } from "../map/rulerTool";
 import {
   drawStore, describeShape, layerName, DRAW_COLORS, DRAW_FILL_STYLES, DRAW_SYMBOLS, drawSymbolLabel, TEXT_SIZES,
@@ -46,6 +46,7 @@ const TEXT = {
       text: "先在下方輸入文字，再點地圖放置（可連續放）；放好可在屬性裡改內容、字級、顏色 · Esc 離開",
       none: "選擇工具後在地圖上畫；或用「新增」建立空白圖層、匯入圖形檔 / CSV · 點地圖上的圖形可選取 → 複製 / 改 TAG 與屬性（Del 刪除、Ctrl+D 複製）",
     },
+    dragHint: "按住圖形拖曳 = 移動（很大的圖形抓邊線或名稱）· Esc 取消 · Ctrl+Z 復原",
     clearAll: "清除此圖層", del: "刪除",
     layers: "圖層", addLayer: "新增", importLayer: "匯入", exportLayer: "匯出 GeoJSON", rename: "重新命名",
     show: "顯示", hide: "隱藏", delLayer: "刪除圖層", activeTip: "作用中圖層（新圖形畫在這裡）",
@@ -103,6 +104,7 @@ const TEXT = {
       text: "Type the text below, then click the map to place it (repeatable); edit content, size and colour in its properties · Esc to leave",
       none: "Pick a tool and draw on the map, or use New to create a blank layer / import shapes · click a shape to select → copy / edit TAG & attributes (Del deletes, Ctrl+D copies)",
     },
+    dragHint: "Drag a shape to move it (grab very large ones by the outline or name) · Esc cancels · Ctrl+Z undoes",
     clearAll: "Clear layer", del: "Delete",
     layers: "Layers", addLayer: "New", importLayer: "Import", exportLayer: "Export GeoJSON", rename: "Rename",
     show: "Show", hide: "Hide", delLayer: "Delete layer", activeTip: "Active layer (new shapes go here)",
@@ -520,6 +522,11 @@ function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
         onStrokeWidth={(v) => drawStore.setStrokeWidth(v)}
       />
       <div style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.45 }}>{t.drawHint[tool ?? "none"]}</div>
+      {drawStore.getShapes().length > 0 && (
+        <div data-testid="draw-drag-hint" style={{ display: "flex", gap: 6, fontSize: 12, color: "#fbcfe8", lineHeight: 1.45 }}>
+          <Move size={13} style={{ flexShrink: 0, marginTop: 2 }} /> {t.dragHint}
+        </div>
+      )}
       {tool && tool !== "text" && <TagDraftInput t={t} />}
       {tool === "text" && <TextToolInput t={t} />}
       {tool === "point" && <PointCoordInput t={t} iconBtn={iconBtn} />}
@@ -532,7 +539,7 @@ function DrawSection({ t, iconBtn }: { t: T; iconBtn: React.CSSProperties }) {
       <LayerList t={t} iconBtn={iconBtn} />
       <ShapeList t={t} iconBtn={iconBtn} onlyActive />
       <div style={{ display: "flex", gap: 5 }}>
-        <button className="wg-btn" style={iconBtn} onClick={() => drawStore.undoShape()} disabled={!inLayer}>
+        <button className="wg-btn" style={iconBtn} data-testid="draw-undo" onClick={() => drawStore.undo()} disabled={!drawStore.canUndo()}>
           <Undo2 size={12} /> {t.undo}
         </button>
         <button className="wg-btn" style={iconBtn} data-testid="draw-clear" onClick={() => drawStore.clearLayer()} disabled={!inLayer}>

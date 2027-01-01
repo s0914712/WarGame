@@ -17,7 +17,9 @@ import { BattleStatsHud } from "./components/BattleStatsHud";
 import { UnitPalette, CAMERA_REQUEST_EVENT } from "./components/UnitPalette";
 import { SearchPlannerPanel } from "./components/SearchPlannerPanel";
 import { attachRulerLayer, rulerStore } from "./map/rulerTool";
+import { attachEmptyLayerGuard } from "./map/emptyLayerGuard";
 import { attachDrawLayer, drawStore } from "./map/drawTool";
+import { attachDrawDrag } from "./map/drawDrag";
 import { attachDetailRoads } from "./map/detailRoadsLayer";
 import { attachWargameReconLayer } from "./map/wargameReconLayer";
 import { attachWargameGrayzoneLayer } from "./map/wargameGrayzoneLayer";
@@ -37,7 +39,7 @@ import { uiStore } from "./wargame/uiStore";
 import { attachWargameCombatLayer } from "./map/wargameCombatLayer";
 import { attachWargameFireLayer } from "./map/wargameFireLayer";
 import { attachWargameTargetingLayer } from "./map/wargameTargetingLayer";
-import { isMapClickConsumed } from "./map/mapClickGuard";
+import { isMapClickConsumed, muteMapClicks } from "./map/mapClickGuard";
 import { attachWargameSearchLayer } from "./map/wargameSearchLayer";
 import { searchPlannerStore } from "./wargame/search/searchPlannerStore";
 import { attachWargameHexLayer } from "./map/wargameHexLayer";
@@ -147,12 +149,15 @@ function unitAtPoint(map: mapboxgl.Map, pt: mapboxgl.Point): string | null {
 
 function isPlaceMode(): boolean { return editorStore.getMode() === "placeUnit"; }
 
-/** 有別的工具正在用滑鼠（尺規 / 繪圖 / 塗色 / 選點 / GRG / 放雷區或阻絕）→ 不框選、不拖單位 */
-function isMapToolBusy(): boolean {
-  return rulerStore.isActive() || drawStore.isCapturing() || mcooStore.isCapturing() || !!hexStore.getBrush()
+/** 繪圖以外的工具正在用滑鼠（尺規 / 塗色 / 選點 / GRG / 放雷區或阻絕 / 規劃航線…）→ 不拖圖形 */
+function isOtherToolBusy(): boolean {
+  return !["view", "placeUnit"].includes(editorStore.getMode())
+    || rulerStore.isActive() || mcooStore.isCapturing() || !!hexStore.getBrush()
     || searchPlannerStore.isMapClickMode() || unitMenuStore.isPicking() || !!grgStore.getMapMode()
     || minefieldStore.isPlacing() || roadblockStore.isPlacing();
 }
+/** 有工具正在用滑鼠 → 不框選、不拖單位 */
+const isMapToolBusy = (): boolean => drawStore.isCapturing() || isOtherToolBusy();
 
 /** 開機載入逾時：底圖遲遲載不完（網路慢 / token 失效）時，仍讓使用者先進主選單 */
 const BOOT_SLOW_MS = 9000;
@@ -234,7 +239,6 @@ export default function WargameApp() {
   const [mapProblem, setMapProblem] = useState<{ title: string; body: string } | null>(null);
   const mapErrorRef = useRef<string | null>(null);
   const [marqueeBox, setMarqueeBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const suppressClickUntilRef = useRef(0);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [cheatOpen, setCheatOpen] = useState(false);
   const demoMode = useSyncExternalStore(uiStore.subscribe, isDemo, isDemo);
@@ -337,6 +341,7 @@ export default function WargameApp() {
       ["fx", attachWargameFxLayer],
       ["draw", attachDrawLayer],
       ["ruler", attachRulerLayer],
+      ["emptyLayers", attachEmptyLayerGuard],   // 一定排最後：沒有內容的圖層先停用
     ];
     for (const [name, attach] of attachers) {
       try {
@@ -371,7 +376,7 @@ export default function WargameApp() {
         zoom: scenario.camera.zoom,
         pitch: scenario.camera.pitch,
         bearing: scenario.camera.bearing,
-        antialias: true,
+        antialias: false,   // 兵棋圖層都是 2D，Mapbox 自己會把邊緣畫平滑；多重取樣只會讓沒有顯示卡的電腦慢一倍以上
         ...localMapOptions(),
       });
     } catch (e) {
@@ -503,13 +508,17 @@ export default function WargameApp() {
         unitAtPoint: (pt) => unitAtPoint(map, pt),
         select: selectClicked,
         isBusy: isMapToolBusy,
-        suppressClick: () => { suppressClickUntilRef.current = performance.now() + 250; },
       }));
+      // 繪圖面板開著：按住圖形拖曳 → 移動圖形
+      cursorUnsubs.push(attachDrawDrag(map, isOtherToolBusy));
+
+      // 等這一下的其他 handler 都跑完才判斷有沒有被工具用掉：切底圖後圖層會重掛，它們的 handler 會排到這裡後面
+      const afterTools = (handle: (e: mapboxgl.MapMouseEvent) => void) => (e: mapboxgl.MapMouseEvent) => queueMicrotask(() => {
+        if (!isMapClickConsumed(e)) handle(e);   // 搜索區 / 繪圖 / MCOO 已處理（含雙擊完成的那一下），或剛拖曳完
+      });
 
       // Click：三種模式（view / planRoute / placeUnit）
-      map.on("click", (e) => {
-        if (performance.now() < suppressClickUntilRef.current) return;   // 剛完成 Shift+拖曳 框選，略過後續 click
-        if (isMapClickConsumed(e)) return;   // 搜索區 / 繪圖工具已處理這次點擊（含雙擊完成的那一下）
+      map.on("click", afterTools((e) => {
         if (rulerStore.isActive()) return;  // 尺規量測中：點擊由 rulerTool 處理
         if (drawStore.isCapturing()) return;   // 繪圖中：點擊由 drawTool 處理
         if (mcooStore.isCapturing()) return;   // MCOO 塗抹 / 標示中：點擊由 wargameMcooLayer 處理
@@ -578,15 +587,14 @@ export default function WargameApp() {
           return;
         }
         selectClicked(unitAtPoint(map, e.point), e.originalEvent as MouseEvent);
-      });
+      }));
 
       // 右鍵：RTS 式指令（已選單位）。
       //   右鍵點到敵方單位 → 下達「接戰」攻擊計畫
       //   右鍵點空白海面 → 移動（Shift = 接續排隊航點）
-      map.on("contextmenu", (e) => {
+      map.on("contextmenu", afterTools((e) => {
         if (rulerStore.isActive()) return;              // 尺規：右鍵 = 刪最後一點
         if (drawStore.isCapturing()) return;            // 繪圖：右鍵 = 退一點
-        if (isMapClickConsumed(e)) return;              // MCOO 標示中：右鍵 = 退一點
         if (unitMenuStore.isPicking()) { e.preventDefault(); unitMenuStore.cancelPick(); return; }
         if (grgStore.getMapMode()) { e.preventDefault(); grgStore.setMapMode(null); return; }
         if (editorStore.getMode() === "moveTarget" || editorStore.getMode() === "attackTarget") {
@@ -634,7 +642,7 @@ export default function WargameApp() {
         if (targetId && editorStore.quickEngageMany(selectedIds, targetId)) return;   // 攻擊敵方單位
         const additive = (e.originalEvent as MouseEvent).shiftKey;
         editorStore.quickMoveMany(selectedIds, e.lngLat.lng, e.lngLat.lat, additive);
-      });
+      }));
 
       // cursor
       const updateCursor = () => {
@@ -698,7 +706,7 @@ export default function WargameApp() {
       map.dragPan.enable();
       setMarqueeBox(null);
       if (x1 - x0 < 6 && y1 - y0 < 6) return;
-      suppressClickUntilRef.current = performance.now() + 250;
+      muteMapClicks();
       const pov = handoffViewStore.getActiveSideId();
       const picked: string[] = [];
       for (const u of Object.values(scenarioStore.getState().units)) {

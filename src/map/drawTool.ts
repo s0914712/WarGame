@@ -14,24 +14,33 @@
  *   - 線型：實線 / 虛線（setDash）套用到新畫的圖形；圖形可命名（renameShape）→ 地圖標籤顯示名稱
  *   - Esc：取消目前草稿；沒有草稿時離開工具
  * 完成一個圖形後工具保持啟用，可連續畫。
+ *   - 拖曳：面板開著時按住任何圖形直接拖到新位置（滑鼠 / 觸控在 drawDrag.ts，平移幾何在 io/drawMove.ts）
+ *
+ * 畫圖、拖曳、拉樣式滑桿時不動地圖：圖形由預覽層（drawOverlay.ts，SVG）畫，完成 / 放開 / 停手才寫回地圖一次。
  *
  * 自訂圖層：圖形歸屬於使用者建立的圖層（可命名 / 隱藏 / 刪除 / 匯出 GeoJSON），
  * 新畫的圖形放進「作用中圖層」。匯入（GeoJSON / KML / 圖形 CSV / 潛在隱蔽地點 CSV）由
  * wargame/io/drawImport.ts 解析成 ImportedShape[] 再 importShapes；隱蔽地點圖層 kind = "hide"（虛線外框 + 標籤名）。
  *
  * 圖形依場景 id 存 localStorage（wg-draw-v2:<scenarioId>；舊版 v1 陣列自動搬進預設圖層）；
+ * 每一步都進復原紀錄（面板「復原」與 Ctrl+Z 共用）；
  * 標籤單位跟尺規（海里 / 公里）、文字跟介面語言。
  * 狀態與圖層同檔（同 rulerTool）：drawStore 給 React 訂閱，attachDrawLayer 掛到 map。
  * 各 app 的 map click / contextmenu handler 須在 drawStore.isCapturing() 時讓路。
  */
-import { consumeMapClick } from "./mapClickGuard";
-import type { Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
+import { consumeMapClick, isMapClickConsumed } from "./mapClickGuard";
+import type { Map as MapboxMap, MapMouseEvent, Point } from "mapbox-gl";
 import type { LngLat } from "../wargame/types";
 import { bearingDeg, haversineKm } from "../wargame/sim/geo";
 import { scenarioStore } from "../wargame/scenarioStore";
+import { undoStore } from "../wargame/editor/undoStore";
 import { langStore } from "../wargame/i18n/lang";
 import { formatBearing, formatDistance, rulerStore } from "./rulerTool";
 import { formatDms } from "./parseDmsCoords";
+import { attachDrawOverlay } from "./drawOverlay";
+import { ensureFillPatterns, ensureSymbolImages, fillPatternImageId, symImageId } from "./drawIcons";
+import { movePts } from "../wargame/io/drawMove";
+import { pointInPolygon } from "../wargame/search/tracks";
 import { destination, parseGeoJson, minPtsOf, IMPORT_KINDS, DRAW_FILL_STYLES, type DrawFillStyle, type ImportedShape } from "../wargame/io/drawImport";
 import { DRAW_SYMBOLS, drawSymbolLabel, parseDrawSymbol, type DrawSymbolId } from "../wargame/io/drawSymbols";
 
@@ -127,10 +136,18 @@ let symbolDraft: DrawSymbolId = "star";
 /** 預設 TAG 名稱：選用點 / 符號 / 線 / 圓等工具時自動帶入（空白 = 顯示座標或量測值） */
 let tagDraft = "";
 let cursor: LngLat | null = null;
+/** 暫時由預覽層畫、地圖先不畫的圖形：拖曳中（pts = 拖到的位置）或正在拉樣式滑桿 */
+let live: { id: string; pts: LngLat[] } | null = null;
+/** 不為 0 = live 是拉滑桿暫留的（停手就放回地圖）；0 = 拖曳中 */
+let holdTimer = 0;
+/** 剛畫好 / 剛放下的圖形：地圖還沒畫出來之前先留在預覽層，免得閃一下 */
+let settling: string | null = null;
 let scenarioId = "";
 let version = 0;
 const listeners = new Set<Listener>();
 function notify() { version++; for (const cb of listeners) cb(); }
+/** 只重畫預覽層（游標移動、拖曳）；不通知面板、不動地圖。掛上地圖後由 attachDrawLayer 提供 */
+let paintPreview = () => {};
 
 const storageKey = (id: string) => `wg-draw-v2:${id}`;
 const legacyKey = (id: string) => `wg-draw-v1:${id}`;
@@ -175,8 +192,17 @@ function load(id: string): Saved {
   }
 }
 
-function save(): void {
-  if (!scenarioId) return;
+interface Snapshot { shapes: DrawShape[]; layers: DrawLayer[]; active: string }
+const snapshot = (): Snapshot => ({ shapes, layers, active: activeLayer });
+const HISTORY_MAX = 50;
+let history: Snapshot[] = [];
+let current = snapshot();
+let mergeKey = "", mergeAt = 0, writeTimer = 0;
+
+function writeNow(): void {
+  window.clearTimeout(writeTimer);
+  if (!writeTimer || !scenarioId) return;
+  writeTimer = 0;
   try {
     const empty = shapes.length === 0 && layers.length === 1 && !layers[0]!.name && layers[0]!.visible;
     if (empty) localStorage.removeItem(storageKey(scenarioId));
@@ -184,11 +210,42 @@ function save(): void {
     localStorage.removeItem(legacyKey(scenarioId));   // 已搬到 v2
   } catch { /* 無痕模式 / 配額 → 只是不記住 */ }
 }
+/** 停手 0.4 秒才寫（圖形多時轉 JSON 要好幾毫秒，拉滑桿會一直觸發）；離開頁面前補寫 */
+function writeSoon(): void {
+  window.clearTimeout(writeTimer);
+  writeTimer = window.setTimeout(writeNow, 400);
+}
+window.addEventListener("pagehide", writeNow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) writeNow(); });
+
+/** Ctrl+Z：可連按，一路退回 */
+function recordUndo(): void {
+  undoStore.recordCustom(langStore.get() === "en" ? "Drawing" : "繪圖", () => {
+    drawStore.undo();
+    if (history.length > 0) recordUndo();
+  });
+}
+
+/** 每次改動後呼叫：記進復原紀錄並存檔。同一個 key 連續改（拉滑桿、打字）算一步 */
+function save(key = ""): void {
+  const now = Date.now();
+  if (shapes !== current.shapes || layers !== current.layers) {
+    if (!key || key !== mergeKey || now - mergeAt > 1000) {
+      history = [...history.slice(1 - HISTORY_MAX), current];
+      recordUndo();
+    }
+    mergeKey = key;
+    mergeAt = now;
+  }
+  current = snapshot();
+  writeSoon();
+}
 
 /** 換場景 → 讀該場景的圖形 / 圖層、清掉草稿 */
 function syncScenario(): void {
   const id = scenarioStore.getState().scenario.id;
   if (id === scenarioId) return;
+  writeNow();   // 上一個場景還沒寫進去的先寫
   scenarioId = id;
   const s = load(id);
   layers = s.layers;
@@ -197,6 +254,10 @@ function syncScenario(): void {
   draft = [];
   cursor = null;
   selected = null;
+  setLive(null);
+  settling = null;
+  history = [];
+  current = snapshot();
   notify();
 }
 scenarioStore.subscribe(syncScenario);
@@ -222,9 +283,23 @@ function commit(kind: DrawKind, pts: LngLat[], extra: Partial<DrawShape> = {}): 
   shapes = [...shapes, { id, kind, pts, color, layer: activeLayer, ...(dashMode ? { dash: true } : {}), ...styleDefaults, ...autoName, ...extra }];
   draft = [];
   cursor = null;
+  settling = id;
   save();
   notify();
   return id;
+}
+
+function setLive(next: typeof live): void {
+  window.clearTimeout(holdTimer);
+  holdTimer = 0;
+  live = next;
+}
+/** 連續改同一個圖形 → 先由預覽層畫，停手 0.6 秒才寫回地圖 */
+function holdInPreview(id: string): void {
+  const s = shapes.find((x) => x.id === id);
+  if (!s) return;
+  setLive({ id, pts: s.pts });
+  holdTimer = window.setTimeout(() => { setLive(null); settling = id; notify(); }, 600);
 }
 
 export const drawStore = {
@@ -298,7 +373,36 @@ export const drawStore = {
       return next;
     });
     if (!hit) return;
-    save();
+    const key = `${id}:${Object.keys(patch).join()}`;
+    if (key === mergeKey && Date.now() - mergeAt < 1000) holdInPreview(id);   // 正在拉滑桿 / 打字
+    save(key);
+    notify();
+  },
+
+  /** 拿起圖形準備拖曳：地圖先不畫它，改由預覽層畫 */
+  lift(id: string): void {
+    const s = shapes.find((x) => x.id === id);
+    if (!s) return;
+    setLive({ id, pts: s.pts });
+    notify();
+  },
+  /** 拖到離原位 dLng / dLat（度）的地方；只更新預覽 */
+  dragBy(dLng: number, dLat: number): void {
+    const s = shapes.find((x) => x.id === live?.id);
+    if (!live || !s) return;
+    live = { id: s.id, pts: movePts(s.kind, s.pts, dLng, dLat) };
+    paintPreview();
+  },
+  /** 放開：keep = 留在新位置，否則退回原位 */
+  drop(keep: boolean): void {
+    if (!live) return;
+    const { id, pts } = live;
+    live = null;
+    settling = id;
+    if (keep) {
+      shapes = shapes.map((s) => (s.id === id ? { ...s, pts } : s));
+      save();
+    }
     notify();
   },
 
@@ -309,7 +413,7 @@ export const drawStore = {
     const lng = s.pts.map((p) => p[0]), lat = s.pts.map((p) => p[1]);
     const span = Math.max(Math.max(...lng) - Math.min(...lng), Math.max(...lat) - Math.min(...lat));
     const d = Math.min(0.2, Math.max(0.01, span * 0.15));
-    const copy: DrawShape = { ...s, id: newId("d"), pts: s.pts.map((p) => [p[0] + d, p[1] - d] as LngLat) };
+    const copy: DrawShape = { ...s, id: newId("d"), pts: movePts(s.kind, s.pts, d, -d) };
     const i = shapes.indexOf(s);
     shapes = [...shapes.slice(0, i + 1), copy, ...shapes.slice(i + 1)];
     selected = copy.id;
@@ -412,7 +516,7 @@ export const drawStore = {
 
   setCursor(p: LngLat | null): void {
     cursor = p;
-    if (tool && draft.length > 0) notify();
+    if (tool && draft.length > 0) paintPreview();
   },
 
   /** 線段 / 多邊形完成（雙擊 / Enter） */
@@ -532,12 +636,20 @@ export const drawStore = {
     notify();
   },
 
-  /** 復原：刪掉作用中圖層最後畫的一個圖形 */
-  undoShape(): void {
-    const i = shapes.map((s) => s.layer).lastIndexOf(activeLayer);
-    if (i < 0) return;
-    shapes = shapes.filter((_, j) => j !== i);
-    save();
+  canUndo: () => draft.length > 0 || history.length > 0,
+  /** 復原上一步（畫、拖曳、刪除、改屬性、圖層增刪…）；正在畫 → 退一點 */
+  undo(): void {
+    if (draft.length > 0) { drawStore.undoPoint(); return; }
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    history = history.slice(0, -1);
+    shapes = prev.shapes;
+    layers = prev.layers;
+    activeLayer = prev.active;
+    current = prev;
+    mergeKey = "";
+    setLive(null);
+    writeSoon();
     notify();
   },
 
@@ -905,206 +1017,30 @@ function shapeFeatures(
   return out;
 }
 
-function buildData(): GeoJSON.FeatureCollection {
-  const features: GeoJSON.Feature[] = [];
+const visibleShapes = (): DrawShape[] => {
   const shown = new Set(layers.filter((l) => l.visible).map((l) => l.id));
-  for (const s of shapes) if (shown.has(s.layer)) features.push(...shapeFeatures(s, s.color, false, s.id === selected));
+  return shapes.filter((s) => shown.has(s.layer));
+};
+
+/** 預覽層要畫的：拖曳 / 調整中的圖形、剛放下而地圖還沒畫好的、正在畫的草稿 */
+function previewFeatures(settledShapeOnMap: boolean): GeoJSON.Feature[] {
+  const out: GeoJSON.Feature[] = [];
+  if (live || settling) {
+    for (const s of visibleShapes()) {
+      if (s.id === live?.id) out.push(...shapeFeatures({ ...s, pts: live.pts }, s.color, false, s.id === selected));
+      else if (s.id === settling) {
+        const fs = shapeFeatures(s, s.color, false, s.id === selected);
+        // 線與填色已經在地圖上 → 只留文字和圖示（地圖上的要 0.3 秒才淡入）
+        out.push(...(settledShapeOnMap ? fs.filter((f) => ["label", "text", "symbol"].includes(f.properties?.kind)) : fs));
+      }
+    }
+  }
   if (tool && draft.length > 0) {
-    const live = cursor ? [...draft, cursor] : draft;
-    features.push(...shapeFeatures({
-      kind: tool, pts: live, dash: dashMode,
-      fillStyle, fillOpacity, opacity: strokeOpacity, strokeWidth,
-    }, color, true));
-    draft.forEach((p) => features.push({
-      type: "Feature", properties: { color, kind: "vertex" }, geometry: { type: "Point", coordinates: p },
-    }));
+    const pts = cursor ? [...draft, cursor] : draft;
+    out.push(...shapeFeatures({ kind: tool, pts, dash: dashMode, fillStyle, fillOpacity, opacity: strokeOpacity, strokeWidth }, color, true));
+    for (const p of draft) out.push({ type: "Feature", properties: { color, kind: "vertex" }, geometry: { type: "Point", coordinates: p } });
   }
-  return { type: "FeatureCollection", features };
-}
-
-// ── 面狀圖形花紋填滿（斜線 / 網格 / 點狀；依顏色即時產 24×24 無縫圖磚）──
-type PatternFillStyle = "hatch" | "cross" | "dots";
-const PAT_PREFIX = "wg-draw-pat-";
-
-function normHex6(col: string): string {
-  const m6 = col.trim().match(/^#([0-9a-f]{6})$/i);
-  if (m6) return m6[1]!.toLowerCase();
-  const m3 = col.trim().match(/^#([0-9a-f]{3})$/i);
-  if (m3) return m3[1]!.split("").map((ch) => ch + ch).join("").toLowerCase();
-  return "facc15";
-}
-
-function fillPatternImageId(style: PatternFillStyle, col: string): string {
-  return `${PAT_PREFIX}${style}-${normHex6(col)}`;
-}
-
-function renderFillPatternImage(style: PatternFillStyle, hex: string): { width: number; height: number; data: Uint8ClampedArray } {
-  const S = 24;
-  const c = document.createElement("canvas");
-  c.width = S; c.height = S;
-  const g = c.getContext("2d")!;
-  g.strokeStyle = hex;
-  g.fillStyle = hex;
-  g.lineCap = "square";
-  if (style === "hatch" || style === "cross") {
-    g.lineWidth = style === "cross" ? 2.2 : 3;
-    // 45° 斜線（前後延伸 1 格確保無縫平鋪）
-    for (let x = -S; x <= S * 2; x += 12) {
-      g.beginPath(); g.moveTo(x, S); g.lineTo(x + S, 0); g.stroke();
-    }
-    if (style === "cross") {
-      for (let x = -S; x <= S * 2; x += 12) {
-        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + S, S); g.stroke();
-      }
-    }
-  } else if (style === "dots") {
-    for (const [x, y] of [[6, 6], [18, 18]] as const) {
-      g.beginPath(); g.arc(x, y, 3.1, 0, Math.PI * 2); g.fill();
-    }
-  }
-  return { width: S, height: S, data: g.getImageData(0, 0, S, S).data };
-}
-
-function ensureFillPatterns(map: MapboxMap, fc: GeoJSON.FeatureCollection): void {
-  for (const f of fc.features) {
-    const pat = f.properties?.pat;
-    if (typeof pat !== "string" || !pat.startsWith(PAT_PREFIX) || map.hasImage(pat)) continue;
-    const rest = pat.slice(PAT_PREFIX.length);
-    const dash = rest.indexOf("-");
-    if (dash <= 0) continue;
-    const style = rest.slice(0, dash) as PatternFillStyle;
-    const hex6 = rest.slice(dash + 1);
-    if ((style === "hatch" || style === "cross" || style === "dots") && /^[0-9a-f]{6}$/.test(hex6)) {
-      map.addImage(pat, renderFillPatternImage(style, `#${hex6}`), { pixelRatio: 2 });
-    }
-  }
-}
-
-// ── 戰術符號 Canvas SDF 圖示（48×48，pixelRatio: 2 → 24px 基準）──
-const SYM_PREFIX = "wg-draw-sym-";
-function symImageId(id: DrawSymbolId): string { return `${SYM_PREFIX}${id}`; }
-
-function renderSymbolImage(id: DrawSymbolId): { width: number; height: number; data: Uint8ClampedArray } {
-  const S = 48;
-  const c = document.createElement("canvas");
-  c.width = S; c.height = S;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#fff";
-  g.strokeStyle = "#fff";
-  g.lineCap = "round";
-  g.lineJoin = "round";
-  const cx = 24, cy = 24;
-
-  switch (id) {
-    case "star": {
-      g.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const r = i % 2 === 0 ? 19 : 8.5;
-        const a = -Math.PI / 2 + (i * Math.PI) / 5;
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-      }
-      g.closePath(); g.fill();
-      break;
-    }
-    case "target": {
-      g.lineWidth = 4;
-      g.beginPath(); g.arc(cx, cy, 14, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.arc(cx, cy, 4.5, 0, Math.PI * 2); g.fill();
-      g.lineWidth = 3.5;
-      for (const [x1, y1, x2, y2] of [[cx, 3, cx, 11], [cx, 37, cx, 45], [3, cy, 11, cy], [37, cy, 45, cy]] as const) {
-        g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-      }
-      break;
-    }
-    case "flag": {
-      g.fillRect(10, 6, 4.5, 36);
-      g.beginPath();
-      g.moveTo(14.5, 7); g.lineTo(39, 7); g.lineTo(31, 16); g.lineTo(39, 25); g.lineTo(14.5, 25);
-      g.closePath(); g.fill();
-      g.beginPath(); g.arc(12.25, 42, 3, 0, Math.PI * 2); g.fill();
-      break;
-    }
-    case "warn": {
-      g.lineWidth = 4.5;
-      g.beginPath(); g.moveTo(cx, 6); g.lineTo(42, 40); g.lineTo(6, 40); g.closePath(); g.stroke();
-      g.fillRect(cx - 2.3, 16, 4.6, 13);
-      g.beginPath(); g.arc(cx, 34, 2.8, 0, Math.PI * 2); g.fill();
-      break;
-    }
-    case "radar": {
-      g.lineWidth = 4;
-      g.beginPath(); g.arc(cx, 30, 8, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
-      g.beginPath(); g.arc(cx, 30, 15, Math.PI * 1.18, Math.PI * 1.82); g.stroke();
-      g.beginPath(); g.arc(cx, 30, 22, Math.PI * 1.22, Math.PI * 1.78); g.stroke();
-      g.beginPath(); g.arc(cx, 31, 3.8, 0, Math.PI * 2); g.fill();
-      g.lineWidth = 3.5;
-      g.beginPath(); g.moveTo(cx, 33); g.lineTo(16, 43); g.moveTo(cx, 33); g.lineTo(32, 43); g.stroke();
-      break;
-    }
-    case "anchor": {
-      g.lineWidth = 4;
-      g.beginPath(); g.arc(cx, 11, 4.5, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.moveTo(cx, 15.5); g.lineTo(cx, 39); g.stroke();
-      g.beginPath(); g.moveTo(15, 20); g.lineTo(33, 20); g.stroke();
-      g.beginPath(); g.arc(cx, 27, 13, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
-      break;
-    }
-    case "plane": {
-      g.beginPath();
-      g.moveTo(cx, 5); g.lineTo(28, 17); g.lineTo(43, 25); g.lineTo(43, 30); g.lineTo(28, 26);
-      g.lineTo(27, 36); g.lineTo(34, 41); g.lineTo(34, 44); g.lineTo(cx, 41);
-      g.lineTo(14, 44); g.lineTo(14, 41); g.lineTo(21, 36); g.lineTo(20, 26);
-      g.lineTo(5, 30); g.lineTo(5, 25); g.lineTo(20, 17); g.closePath();
-      g.fill();
-      break;
-    }
-    case "ship": {
-      g.beginPath();
-      g.moveTo(6, 28); g.lineTo(42, 28); g.lineTo(36, 39); g.lineTo(12, 39); g.closePath();
-      g.fill();
-      g.fillRect(15, 19, 18, 9);
-      g.fillRect(21, 10, 6, 9);
-      break;
-    }
-    case "missile": {
-      g.save();
-      g.translate(cx, cy);
-      g.rotate(Math.PI / 4);
-      g.beginPath();
-      g.moveTo(0, -19); g.quadraticCurveTo(6, -10, 6, 8); g.lineTo(12, 16); g.lineTo(6, 15);
-      g.lineTo(4, 19); g.lineTo(-4, 19); g.lineTo(-6, 15); g.lineTo(-12, 16);
-      g.lineTo(-6, 8); g.quadraticCurveTo(-6, -10, 0, -19); g.closePath();
-      g.fill();
-      g.restore();
-      break;
-    }
-    case "cross": {
-      g.fillRect(cx - 5, 7, 10, 34);
-      g.fillRect(7, cy - 5, 34, 10);
-      break;
-    }
-    case "diamond": {
-      g.lineWidth = 4.5;
-      g.beginPath(); g.moveTo(cx, 6); g.lineTo(42, cy); g.lineTo(cx, 42); g.lineTo(6, cy); g.closePath(); g.stroke();
-      g.beginPath(); g.arc(cx, cy, 4.5, 0, Math.PI * 2); g.fill();
-      break;
-    }
-    case "square": {
-      g.lineWidth = 4.5;
-      g.strokeRect(9, 9, 30, 30);
-      g.fillRect(19, 19, 10, 10);
-      break;
-    }
-  }
-  return { width: S, height: S, data: g.getImageData(0, 0, S, S).data };
-}
-
-function ensureSymbolImages(map: MapboxMap): void {
-  for (const s of DRAW_SYMBOLS) {
-    const imgId = symImageId(s.id);
-    if (!map.hasImage(imgId)) map.addImage(imgId, renderSymbolImage(s.id), { pixelRatio: 2, sdf: true });
-  }
+  return out;
 }
 
 // ── 地圖圖層 ──────────────────────────────────────────────
@@ -1112,16 +1048,44 @@ const SRC = "wg-draw-src";
 const L_FILL = "wg-draw-fill";
 const L_FILL_PAT = "wg-draw-fill-pat";
 const L_LINE = "wg-draw-line";
-const L_PTS = "wg-draw-pts";
 const L_LABEL = "wg-draw-label";
 const L_DASH = "wg-draw-dash";
 const L_MARK = "wg-draw-mark";
 const L_SYM = "wg-draw-sym";
 const L_TEXT = "wg-draw-text";
 const L_SEL = "wg-draw-sel";
-const LAYERS = [L_TEXT, L_LABEL, L_SYM, L_PTS, L_MARK, L_DASH, L_LINE, L_SEL, L_FILL_PAT, L_FILL];
+const LAYERS = [L_TEXT, L_LABEL, L_SYM, L_MARK, L_DASH, L_LINE, L_SEL, L_FILL_PAT, L_FILL];
 /** 點選命中用的圖層（填色 / 花紋填滿 / 線 / 標記 / 符號 / 文字 / 標籤） */
 const HIT_LAYERS = [L_TEXT, L_LABEL, L_SYM, L_MARK, L_LINE, L_DASH, L_FILL_PAT, L_FILL];
+
+/** 點到的圖形：線 / 文字 / 標記優先於填色（小圖形疊在大圓上也點得到），其次上層優先 */
+function shapesAt(map: MapboxMap, pt: Point, pad: number): { id: string; fill: boolean }[] {
+  const isFill = (id?: string) => id === L_FILL || id === L_FILL_PAT;
+  return map.queryRenderedFeatures([[pt.x - pad, pt.y - pad], [pt.x + pad, pt.y + pad]], { layers: HIT_LAYERS.filter((id) => map.getLayer(id)) })
+    .filter((f) => f.properties?.sid)
+    .map((f) => ({ id: String(f.properties!.sid), fill: isFill(f.layer?.id) }))
+    .sort((a, b) => Number(a.fill) - Number(b.fill));
+}
+
+/** 填色蓋住畫面一半以上：在裡面按住是要平移地圖，不是拖它 */
+function coversView(map: MapboxMap, s: DrawShape): boolean {
+  const g = shapeGeometry(s);
+  if (g.type !== "Polygon") return false;
+  const ring = g.coordinates[0]!.map((p): LngLat => { const q = map.project([p[0]!, p[1]!]); return [q.x, q.y]; });
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  let inside = 0;
+  for (let i = 0.5; i < 8; i++) for (let j = 0.5; j < 5; j++) if (pointInPolygon((i / 8) * w, (j / 5) * h, ring)) inside++;
+  return inside > 20;
+}
+
+/** 在這一點按住可以拖的圖形（選取中的優先）；太大的圖形只能抓邊線或標籤 */
+export function grabShapeAt(map: MapboxMap, pt: Point, pad: number): string | null {
+  const can = shapesAt(map, pt, pad).filter((h) => {
+    const s = h.fill && shapes.find((x) => x.id === h.id);
+    return !s || !coversView(map, s);
+  });
+  return (can.find((h) => h.id === selected) ?? can[0])?.id ?? null;
+}
 
 export function attachDrawLayer(map: MapboxMap): () => void {
   for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
@@ -1129,9 +1093,24 @@ export function attachDrawLayer(map: MapboxMap): () => void {
   ensureSymbolImages(map);
   syncScenario();
 
-  const initData = buildData();
-  ensureFillPatterns(map, initData);
-  map.addSource(SRC, { type: "geojson", data: initData });
+  setLive(null);
+  settling = null;
+  const unit = () => rulerStore.getUnit(), lang = () => langStore.get();
+  /** 地圖上目前畫的是哪些；跟要畫的一樣就不重送（重送一次 = 整張地圖重畫一次） */
+  let sent: { list: DrawShape[]; selected: string | null; unit: string; lang: string };
+  const mapData = (): GeoJSON.FeatureCollection => {
+    sent = { list: visibleShapes().filter((s) => s.id !== live?.id), selected, unit: unit(), lang: lang() };
+    const features = sent.list.flatMap((s) => shapeFeatures(s, s.color, false, s.id === selected));
+    ensureFillPatterns(map, features);
+    return { type: "FeatureCollection", features };
+  };
+  const outdated = (): boolean => {
+    const list = visibleShapes().filter((s) => s.id !== live?.id);
+    return sent.selected !== selected || sent.unit !== unit() || sent.lang !== lang()
+      || list.length !== sent.list.length || list.some((s, i) => s !== sent.list[i]);
+  };
+
+  map.addSource(SRC, { type: "geojson", data: mapData() });
   map.addLayer({
     id: L_FILL, type: "fill", source: SRC,
     filter: ["all", ["==", ["geometry-type"], "Polygon"], ["!", ["has", "pat"]]],
@@ -1188,11 +1167,6 @@ export function attachDrawLayer(map: MapboxMap): () => void {
       "circle-stroke-width": ["case", ["==", ["get", "sel"], 1], 3.5, 2],
       "circle-stroke-opacity": ["coalesce", ["get", "op"], 0.95],
     },
-  });
-  map.addLayer({
-    id: L_PTS, type: "circle", source: SRC,
-    filter: ["==", ["get", "kind"], "vertex"],
-    paint: { "circle-radius": 4, "circle-color": ["get", "color"], "circle-stroke-color": "#0f172a", "circle-stroke-width": 1.5 },
   });
   map.addLayer({
     id: L_SYM, type: "symbol", source: SRC,
@@ -1252,12 +1226,29 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     },
   });
 
+  const overlay = attachDrawOverlay(map);
+  let onMap = false, sendRaf = 0, fadeTimer = 0;
+  const paint = () => overlay.draw(previewFeatures(onMap));
+  paintPreview = paint;
+  const send = () => {
+    sendRaf = 0;
+    onMap = false;
+    (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(mapData());
+  };
+  /** 地圖畫好新資料了 → 預覽層交棒 */
+  const onRender = () => {
+    if (!settling || onMap || sendRaf || !map.isSourceLoaded(SRC)) return;
+    onMap = true;
+    paint();
+    window.clearTimeout(fadeTimer);
+    fadeTimer = window.setTimeout(() => { if (onMap) { settling = null; paint(); } }, 350);
+  };
+
   let cursorOwned = false;
   let wasCapturing = false;
   const refresh = () => {
-    const data = buildData();
-    ensureFillPatterns(map, data);
-    (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(data);
+    if (outdated()) sendRaf ||= requestAnimationFrame(send);
+    paint();
     const cap = tool !== null;
     const canvas = map.getCanvas();
     if (cap) { canvas.style.cursor = "crosshair"; cursorOwned = true; }
@@ -1277,23 +1268,18 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     raf = requestAnimationFrame(() => { raf = 0; drawStore.setCursor(pending); });
   };
   const onClick = (e: MapMouseEvent) => {
+    if (isMapClickConsumed(e)) return;
     if (tool) { consumeMapClick(e); drawStore.addPoint([e.lngLat.lng, e.lngLat.lat]); return; }
     // 繪圖面板開著、沒選工具 → 點圖形 = 選取（可複製 / 改屬性）；點空白 = 取消選取
     if (!open || rulerStore.isActive()) return;
-    const pad = 5;
-    const hits = map.queryRenderedFeatures(
-      [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]],
-      { layers: HIT_LAYERS.filter((id) => map.getLayer(id)) },
-    );
-    // 線 / 文字 / 標記優先於大面積填色（小圖形疊在大圓上也點得到）
-    const rank = (id: string) => (id === L_FILL || id === L_FILL_PAT ? 1 : 0);
-    const hit = hits.filter((f) => f.properties?.sid).sort((x, y) => rank(x.layer?.id ?? "") - rank(y.layer?.id ?? ""))[0];
-    if (hit) { consumeMapClick(e); drawStore.select(String(hit.properties!.sid)); }
+    const hit = shapesAt(map, e.point, 5)[0];
+    if (hit) { consumeMapClick(e); drawStore.select(hit.id); }
     else if (selected) drawStore.select(null);
   };
   const onDbl = (e: MapMouseEvent) => { if (!tool) return; e.preventDefault(); drawStore.finish(); };
   const onContext = (e: MapMouseEvent) => { if (!tool) return; e.preventDefault(); drawStore.undoPoint(); };
   const onKey = (e: KeyboardEvent) => {
+    if (live && !holdTimer) return;   // 拖曳中：Esc 由 drawDrag 處理
     const t = e.target as HTMLElement | null;
     if (!tool) {
       // 選取中：Del 刪除、Ctrl/⌘+D 複製、Esc 取消選取
@@ -1307,6 +1293,7 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
     if (e.key === "Escape") { e.stopImmediatePropagation(); drawStore.cancel(); }
     else if (e.key === "Enter") drawStore.finish();
+    else if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && draft.length > 0) { e.preventDefault(); e.stopImmediatePropagation(); drawStore.undoPoint(); }
   };
   const onLeave = () => drawStore.setCursor(null);
 
@@ -1314,6 +1301,8 @@ export function attachDrawLayer(map: MapboxMap): () => void {
   map.on("click", onClick);
   map.on("dblclick", onDbl);
   map.on("contextmenu", onContext);
+  map.on("move", paint);
+  map.on("render", onRender);
   map.getCanvas().addEventListener("mouseleave", onLeave);
   window.addEventListener("keydown", onKey, true);
   const unsub = drawStore.subscribe(refresh);
@@ -1326,11 +1315,17 @@ export function attachDrawLayer(map: MapboxMap): () => void {
     unsubUnit();
     unsubLang();
     if (wasCapturing) map.doubleClickZoom.enable();
-    if (raf) cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf);
+    cancelAnimationFrame(sendRaf);
+    window.clearTimeout(fadeTimer);
+    paintPreview = () => {};
+    overlay.destroy();
     map.off("mousemove", onMove);
     map.off("click", onClick);
     map.off("dblclick", onDbl);
     map.off("contextmenu", onContext);
+    map.off("move", paint);
+    map.off("render", onRender);
     map.getCanvas().removeEventListener("mouseleave", onLeave);
     window.removeEventListener("keydown", onKey, true);
     for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);

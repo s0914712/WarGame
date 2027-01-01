@@ -5,7 +5,7 @@
  */
 import type { LngLat } from "../types";
 
-const EARTH_R_KM = 6371;
+export const EARTH_R_KM = 6371;
 const DEG = Math.PI / 180;
 
 /** Haversine 距離（公里） */

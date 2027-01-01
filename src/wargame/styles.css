@@ -36,6 +36,8 @@
 }
 
 /* ── utility classes ── */
+.wg-shape-movable canvas { cursor: move !important; }
+.wg-shape-dragging canvas { cursor: grabbing !important; }
 .wg-fade-in { animation: wg-fade-slide-in 0.25s ease-out; }
 .wg-brief-line:hover, .wg-brief-line:focus-visible { background: rgba(167, 139, 250, 0.14); outline: none; }
 .wg-pulse   { animation: wg-pulse 1.6s ease-in-out infinite; }

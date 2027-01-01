@@ -48,7 +48,7 @@ export const USE_LOCAL_BASEMAP = !REAL_TOKEN;
 const PLACEHOLDER_TOKEN = "pk.eyJ1Ijoib2ZmbGluZSIsImEiOiJvZmZsaW5lIn0.offline";
 
 /** 本機產生字型時用的字族（Windows / macOS / Linux 常見中文字型依序退回） */
-const LOCAL_FONT_FAMILY =
+export const LOCAL_FONT_FAMILY =
   '"Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC", "Heiti TC", sans-serif';
 
 /** 設定 mapboxgl.accessToken（必須在 new Map 之前呼叫） */

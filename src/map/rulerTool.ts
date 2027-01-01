@@ -14,6 +14,7 @@ import type { Map as MapboxMap, MapMouseEvent } from "mapbox-gl";
 import type { LngLat } from "../wargame/types";
 import { bearingDeg, haversineKm } from "../wargame/sim/geo";
 import { langStore } from "../wargame/i18n/lang";
+import { attachDrawOverlay } from "./drawOverlay";
 
 const getLang = (): "zh" | "en" => (langStore.get() === "en" ? "en" : "zh");
 
@@ -142,83 +143,42 @@ export const rulerStore = {
   },
 };
 
-// ── 地圖圖層 ──────────────────────────────────────────────
-const SRC = "wg-ruler-src";
-const LAYER_LINE = "wg-ruler-line";
-const LAYER_PTS = "wg-ruler-pts";
-const LAYER_LABEL = "wg-ruler-label";
-
-function buildData(lang: "zh" | "en"): GeoJSON.FeatureCollection {
+// ── 地圖上的線與標籤（SVG 預覽層，量測時地圖不重畫）──────────────
+function rulerFeatures(lang: "zh" | "en"): GeoJSON.Feature[] {
   const pts = livePoints();
-  const features: GeoJSON.Feature[] = [];
-  if (pts.length >= 2) {
-    features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts } });
-  }
-  points.forEach((p) => features.push({
-    type: "Feature", properties: { kind: "vertex" }, geometry: { type: "Point", coordinates: p },
-  }));
+  const out: GeoJSON.Feature[] = [];
+  const add = (geometry: GeoJSON.Geometry, properties: Record<string, unknown>) => out.push({ type: "Feature", properties: { op: 1, ...properties }, geometry });
+  const label = { kind: "label", color: "#fbcfe8" };
+  if (pts.length >= 2) add({ type: "LineString", coordinates: pts }, { color: "#f472b6", sw: 2.5, ls: 1 });
+  for (const p of points) add({ type: "Point", coordinates: p }, { color: "#f472b6", kind: "vertex" });
   // 各段中點標距離 + 方位
   const segs = measureSegments(pts);
-  segs.forEach((s) => features.push({
-    type: "Feature",
-    properties: { kind: "seg", label: `${formatDistance(s.km, unit)} · ${formatBearing(s.bearing)}` },
-    geometry: { type: "Point", coordinates: [(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2] },
-  }));
+  for (const s of segs) {
+    add({ type: "Point", coordinates: [(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2] },
+      { ...label, named: 1, label: `${formatDistance(s.km, unit)} · ${formatBearing(s.bearing)}` });
+  }
   // 末點標總長（多於一段才需要）
   const end = pts[pts.length - 1];
   if (segs.length >= 2 && end) {
     const total = segs.reduce((acc, s) => acc + s.km, 0);
-    features.push({
-      type: "Feature",
-      properties: { kind: "total", label: `${lang === "en" ? "Total" : "總長"} ${formatDistance(total, unit)}` },
-      geometry: { type: "Point", coordinates: end },
-    });
+    add({ type: "Point", coordinates: end }, { ...label, total: 1, label: `${lang === "en" ? "Total" : "總長"} ${formatDistance(total, unit)}` });
   }
-  return { type: "FeatureCollection", features };
+  return out;
 }
 
 /**
- * 掛尺規圖層與互動（標籤跟著介面語言）。
+ * 掛尺規的線、標籤與互動（標籤跟著介面語言）。
  * 回傳 detach（切底圖時先 detach 再重掛）。
  */
 export function attachRulerLayer(map: MapboxMap): () => void {
-  for (const id of [LAYER_LABEL, LAYER_PTS, LAYER_LINE]) if (map.getLayer(id)) map.removeLayer(id);
-  if (map.getSource(SRC)) map.removeSource(SRC);
-
-  map.addSource(SRC, { type: "geojson", data: buildData(getLang()) });
-  map.addLayer({
-    id: LAYER_LINE, type: "line", source: SRC,
-    filter: ["==", ["geometry-type"], "LineString"],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#f472b6", "line-width": 2.5, "line-dasharray": [2, 1.5] },
-  });
-  map.addLayer({
-    id: LAYER_PTS, type: "circle", source: SRC,
-    filter: ["==", ["get", "kind"], "vertex"],
-    paint: {
-      "circle-radius": 4.5, "circle-color": "#f472b6",
-      "circle-stroke-color": "#0f172a", "circle-stroke-width": 1.5,
-    },
-  });
-  map.addLayer({
-    id: LAYER_LABEL, type: "symbol", source: SRC,
-    filter: ["any", ["==", ["get", "kind"], "seg"], ["==", ["get", "kind"], "total"]],
-    layout: {
-      "text-field": ["get", "label"],
-      "text-size": ["case", ["==", ["get", "kind"], "total"], 14, 12],
-      "text-anchor": ["case", ["==", ["get", "kind"], "total"], "left", "bottom"],
-      "text-offset": ["case", ["==", ["get", "kind"], "total"], ["literal", [0.8, 0]], ["literal", [0, -0.4]]],
-      "text-allow-overlap": true, "text-ignore-placement": true,
-      "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
-    },
-    paint: { "text-color": "#fbcfe8", "text-halo-color": "rgba(15,23,42,0.95)", "text-halo-width": 2 },
-  });
+  const overlay = attachDrawOverlay(map);
+  const paint = () => overlay.draw(rulerFeatures(getLang()));
 
   /** 游標是否由尺規設成十字 —— 關閉時只還原自己改的，不覆蓋其他模式 */
   let cursorOwned = false;
   let wasActive = false;
   const refresh = () => {
-    (map.getSource(SRC) as mapboxgl.GeoJSONSource | undefined)?.setData(buildData(getLang()));
+    paint();
     const canvas = map.getCanvas();
     if (active) {
       canvas.style.cursor = "crosshair";
@@ -234,7 +194,7 @@ export function attachRulerLayer(map: MapboxMap): () => void {
     }
   };
 
-  // 滑鼠移動以 RAF 合併，避免每個 mousemove 都 setData
+  // 滑鼠移動以 RAF 合併
   let raf = 0;
   let pending: LngLat | null = null;
   const onMove = (e: MapMouseEvent) => {
@@ -268,6 +228,7 @@ export function attachRulerLayer(map: MapboxMap): () => void {
   map.on("click", onClick);
   map.on("dblclick", onDbl);
   map.on("contextmenu", onContext);
+  map.on("move", paint);
   map.getCanvas().addEventListener("mouseleave", onLeave);
   window.addEventListener("keydown", onKey);
   const unsub = rulerStore.subscribe(refresh);
@@ -283,9 +244,9 @@ export function attachRulerLayer(map: MapboxMap): () => void {
     map.off("click", onClick);
     map.off("dblclick", onDbl);
     map.off("contextmenu", onContext);
+    map.off("move", paint);
     map.getCanvas().removeEventListener("mouseleave", onLeave);
     window.removeEventListener("keydown", onKey);
-    for (const id of [LAYER_LABEL, LAYER_PTS, LAYER_LINE]) if (map.getLayer(id)) map.removeLayer(id);
-    if (map.getSource(SRC)) map.removeSource(SRC);
+    overlay.destroy();
   };
 }

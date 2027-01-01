@@ -21,7 +21,7 @@
  *      本工具匯出的 GeoJSON 帶 properties.wg 原始參數，再匯入時完整還原（圓 / 扇形 / 弧線 / 內半徑 / 虛線 / 名稱）。
  */
 import type { LngLat } from "../types";
-import { haversineKm } from "../sim/geo";
+import { EARTH_R_KM, haversineKm } from "../sim/geo";
 import { parseCoordList } from "../../map/parseDmsCoords";
 import { gridRefToLngLat, gridRefOf } from "../grid/gridRef";
 import { formatDms } from "../search/dms";
@@ -74,11 +74,10 @@ export const HIDE_SITE_COLOR = "#fb923c";
 export const minPtsOf = (k: ImportKind): number => (k === "point" || k === "symbol" || k === "text" ? 1 : k === "polygon" || k === "sector" || k === "arc" ? 3 : 2);
 
 // ── 幾何 ─────────────────────────────────────────────
-const R_KM = 6371.0088;
 
 /** 從 c 沿真方位 brgDeg 走 km 公里的點（大圓） */
 export function destination(c: LngLat, km: number, brgDeg: number): LngLat {
-  const d = km / R_KM, b = (brgDeg * Math.PI) / 180;
+  const d = km / EARTH_R_KM, b = (brgDeg * Math.PI) / 180;
   const la1 = (c[1] * Math.PI) / 180, lo1 = (c[0] * Math.PI) / 180;
   const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
   const lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2));

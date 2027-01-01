@@ -345,6 +345,10 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 - 訂閱 sim 時間：**禁止** 把 simTime 放 React deps，必須用 `wargameClock.subscribe` 或同步 `getSimTime()`
 - 加新 Mapbox layer 必須提供 cleanup function（HMR 友善）
 - 每張畫面更新的圖層（RAF 迴圈）用 `src/map/frameSource.ts` 送資料：空的接空的不重送、模擬時間沒動不重算。否則地圖靜止時也一直整張重畫，沒有顯示卡的電腦整個介面會變鈍（2027-01 實測每張 650 ms → 修正後靜止時 0 張）
+- 跟著滑鼠走的東西（畫圖預覽、拖曳、尺規）不要每動一下就 `setData`：用 `src/map/drawOverlay.ts` 的 SVG 預覽層，完成才寫回地圖
+- `src/map/emptyLayerGuard.ts`：來源沒有任何圖徵的圖層自動停用（`setLayerZoomRange` 移到 24 級以上，不動 `visibility`），資料一來立刻恢復。兩百多個圖層平常約八成是空的，卻每張畫面都要處理。新增圖層不用做任何事，但掛載時要在 attacher 清單裡、排在 `emptyLayers` 之前；圖層自己的 `minzoom` / `maxzoom` 會照原值恢復，執行中不要另外呼叫 `setLayerZoomRange`
+- 地圖建立時 `antialias: false`：兵棋圖層都是 2D，Mapbox 自己會平滑邊緣；多重取樣讓軟體繪圖慢一倍以上（整張 346 ms → 61 ms，含上一項）
+- 地圖的點擊 / 右鍵處理要經過 `src/map/mapClickGuard.ts`：工具處理掉的點擊呼叫 `consumeMapClick`，剛拖曳完呼叫 `muteMapClicks()`；`WargameApp` 等同一下的其他處理都跑完才判斷，所以不依賴註冊先後（切底圖會重掛圖層、改變順序）
 - TS 嚴格 `noUncheckedIndexedAccess` 開啟 — array 存取要 fallback 或顯式判 undefined
 - Commit 前 `npx tsc -b` 必須 pass
 
@@ -552,13 +556,16 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 文字 | `kind: "text"`（純文字標註）：面板先輸入內容（可多行）再點地圖放置，可連續放；內容存在 `name`，字級 `size`（11 / 14 / 18 / 24 / 32 px）；CSV 類型「文字」（名稱欄 = 內容） |
 | 圖形內文字 | 任何圖形可加 `text`（多行）→ 顯示在幾何中心（圓 = 圓心、矩形 / 多邊形 = 中心、扇形 = 張角中線、線 = 中段、點 = 標記下方），字級同上；與「名稱」標籤（圖形上緣）分開 |
 | 點選圖形 | 圖層頁 / 繪圖面板開著且沒選工具時，點地圖上的圖形（線 / 文字 / 標記優先於大面積填色）或清單列 = 選取（白色光暈；文字 = 桃紅光暈）→ 面板出現「選取的圖形」屬性編輯器：名稱、圖形內文字（文字圖形 = 內容）、類別、備註、顏色、實線 / 虛線、字級、扇形內半徑；**複製**（往東南偏移、同圖層、選取副本）、**刪除**。快捷鍵：Del 刪除、Ctrl/⌘+D 複製、Esc 取消選取；點空白取消選取。`drawStore.select / updateShape / duplicate` |
+| 拖曳移動 | 圖層頁 / 任一繪圖工具開著時，左鍵按住（觸控 = 單指）任何圖形、符號或文字拖走；**真實大小不變**（圓半徑、矩形邊長、扇形方位照舊，`io/drawMove.ts` `movePts`）。選取中的圖形優先；填滿超過半個畫面的大圖形只能抓邊線或名稱（不然無法平移地圖）；單位疊在圖形上時先抓單位；Esc / 第二指 = 取消。`src/map/drawDrag.ts` + `drawStore.lift / dragBy / drop` |
+| 復原 | Ctrl+Z 可連按逐步退回（最多 50 步：新增 / 移動 / 改屬性 / 刪除 / 匯入 / 圖層操作）；畫到一半時 = 退一點；面板「復原」鈕同一份紀錄（`drawStore.undo`） |
 | 命名 | 圖形列鉛筆（或雙擊）命名：有名稱時地圖標籤顯示名稱（+ 類別第二行），清空 = 顯示量測值 |
-| 自訂圖層 | 圖形歸屬圖層（`DrawShape.layer`）；可新增 / 改名（雙擊或鉛筆）/ 顯示隱藏 / 刪除（連同圖形）；新圖形畫進「作用中圖層」（若被隱藏會自動打開）；圖形列可移到其他圖層；「復原 / 清除」只作用在作用中圖層 |
+| 自訂圖層 | 圖形歸屬圖層（`DrawShape.layer`）；可新增 / 改名（雙擊或鉛筆）/ 顯示隱藏 / 刪除（連同圖形）；新圖形畫進「作用中圖層」（若被隱藏會自動打開）；圖形列可移到其他圖層；「清除」只作用在作用中圖層 |
 | 新增 ▾ | 空白圖層 / 匯入圖形檔 / 匯入潛在隱蔽地點 CSV / 下載圖形 CSV 範本 / 下載隱蔽地點 CSV 範本（`shapeCsvTemplate` / `hideSiteCsvTemplate`） |
 | 匯入圖形檔 | 依副檔名或內容判斷（`parseDrawFile`）：**GeoJSON**（點 → 點、點 + `radius`（m）/`radius_km`/`radius_nm` → 圓、線 → 線段、面 → 多邊形外環；`name`/`title` → 名稱）、**KML**（Placemark 的 Point / LineString / Polygon、`<name>`、LineStyle 顏色）、**CSV**（一列一個圖形：類型,名稱,顏色,座標,半徑(km),起始方位,結束方位,內半徑(km),線型,類別,備註；類型可中英文，省略時依欄位推斷；座標一欄以 ; 分隔多點，或緯度 / 經度兩欄，或方格名；半徑單位看表頭 km / nm / m）。CSV 編碼 UTF-8 或 Big5、分隔符自動判斷；無法解讀的列列出前 4 筆原因 |
 | 潛在隱蔽地點 | 「匯入潛在隱蔽地點 CSV」→ 新圖層（`DrawLayer.kind = "hide"`，徽章「隱蔽地點」），每個地點 = **橘色虛線外框 + 標籤名**（類別在第二行）。欄位：標籤,緯度,經度,半徑(m),類別,備註,方格,多邊形；位置優先序 多邊形 > 緯度/經度（或座標）> 3′ / 1′ 方格（`gridRefToLngLat`，例 CP098-6 = 子格中心）；半徑空白 = 500 m；沒有表頭時依序為「標籤, 緯度, 經度, 半徑(m), 類別」。圖層列「匯出隱蔽地點 CSV」（`formatHideSiteCsv`，與匯入互通，附方格欄） |
 | 匯出 | 每個圖層可匯出 GeoJSON（圓 / 扇形 / 矩形展開成多邊形、弧線為折線、點為 Point，`properties.wg` 另存原始參數與名稱 / 類別 / 虛線 / 內半徑 → 再匯入完整還原；`stroke` / `fill` 顏色給其他 GIS 用） |
-| 地圖圖層 | `wg-draw-fill` / `wg-draw-sel`（選取光暈）/ `wg-draw-line`（實線）/ `wg-draw-dash`（虛線外框，`ls = 1`；line-dasharray 不吃資料驅動所以分層）/ `wg-draw-mark`（點）/ `wg-draw-pts`（草稿頂點）/ `wg-draw-label` / `wg-draw-text`（文字、圖形內文字；`size` 資料驅動）。features 帶 `sid` 供點選反查 |
+| 地圖圖層 | `wg-draw-fill` / `wg-draw-sel`（選取光暈）/ `wg-draw-line`（實線）/ `wg-draw-dash`（虛線外框，`ls = 1`；line-dasharray 不吃資料驅動所以分層）/ `wg-draw-mark`（點）/ `wg-draw-label` / `wg-draw-text`（文字、圖形內文字；`size` 資料驅動）。features 帶 `sid` 供點選反查 |
+| 預覽層（省電） | 正在畫、正在拖、正在拉滑桿的那一個圖形，以及整條尺規，畫在地圖上方的 SVG（`src/map/drawOverlay.ts`），**不送進地圖**；放手（或停 0.6 秒）才寫回地圖圖層一次。地圖一送新資料就得整張重畫，原本每動一下滑鼠就重畫一張 → 沒有顯示卡的電腦會卡住。樣式要跟地圖圖層一致（改 `wg-draw-*` 樣式時兩邊一起改） |
 | 儲存 | localStorage `wg-draw-v2:<scenarioId>` = `{ layers, shapes, active }`（`DrawShape` 新增選填 `name` / `cat` / `note` / `dash` / `innerKm` / `text` / `size`，舊資料照讀；GeoJSON `properties.wg` 也帶 `text` / `size`）；舊版 `wg-draw-v1`（純圖形陣列）第一次讀取時自動搬進預設圖層 |
 | 語言 | 面板、匯入訊息、圖形清單與地圖標籤跟介面語言（`langStore`）切換；預設圖層名稱存空字串、顯示時依語言給名；CSV 範本依語言給中 / 英表頭（兩種表頭都能匯入） |
 

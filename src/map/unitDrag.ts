@@ -15,6 +15,7 @@ import { noticeStore } from "../wargame/noticeStore";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { canPlaceAt } from "../wargame/sim/movement";
 import { turnStore } from "../wargame/turn/turnStore";
+import { muteMapClicks } from "./mapClickGuard";
 import { buildUnitFeatures, SYMBOL_LAYER_ID } from "./wargameSymbolLayer";
 
 const SRC = "wg-unit-drag";
@@ -30,8 +31,6 @@ export interface UnitDragDeps {
   select(id: UnitId, ev: MouseEvent): void;
   /** 其他工具（尺規 / 繪圖 / 塗色 / 放阻絕…）正在用滑鼠 */
   isBusy(): boolean;
-  /** 拖曳結束 → 略過緊接著的 click（否則會在原地多放一個單位） */
-  suppressClick(): void;
 }
 
 export function attachUnitDrag(map: MapboxMap, deps: UnitDragDeps): () => void {
@@ -144,7 +143,7 @@ export function attachUnitDrag(map: MapboxMap, deps: UnitDragDeps): () => void {
     if (!items) {
       const p = at(ev);
       if (Math.hypot(p.x - grab.x, p.y - grab.y) < DRAG_START_PX) return;
-      if (editorStore.getMode() !== "placeUnit" || !begin(ev)) { deps.suppressClick(); end(); return; }
+      if (editorStore.getMode() !== "placeUnit" || !begin(ev)) { muteMapClicks(); end(); return; }
     }
     last = ev;
     raf ||= requestAnimationFrame(preview);
@@ -152,7 +151,7 @@ export function attachUnitDrag(map: MapboxMap, deps: UnitDragDeps): () => void {
   const onUp = (ev: MouseEvent) => {
     if (!grab || ev.button !== 0) return;
     if (!items) { end(); return; }   // 沒有拖動 → 交給 click 選取
-    deps.suppressClick();
+    muteMapClicks();
     const [dx, dy] = delta(ev);
     const moved = items;
     end();
@@ -173,7 +172,7 @@ export function attachUnitDrag(map: MapboxMap, deps: UnitDragDeps): () => void {
     if (!items || ev.key !== "Escape") return;
     ev.preventDefault();
     ev.stopImmediatePropagation();   // 只取消這次拖曳，不退出 Plan Mode
-    deps.suppressClick();
+    muteMapClicks();
     end();
   };
 
