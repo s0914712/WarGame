@@ -155,6 +155,10 @@
 - 圖層 `map/wargameGrayzoneLayer.ts`（六角格之上、單位之下；換算航速超過合理值（漁船 18 kn、其他 35 kn）的 AIS 跳點斷線）；
   UI：桌面頂部列「情資」、行動版設定面板（`components/wargame/GrayzonePanel.tsx`）。純本機顯示，不進模擬、不同步多人。
 
+### `src/wargame/places/` — 查地點（§8.25）
+- `placeIndex.ts`：地名檔解包、查詢解析（類別詞 / 行政區）、評分與排序（純函式）；`hanFold.ts`：簡繁 / 臺台 / 全形摺疊。
+- `placeSources.ts`：把單位、圖形、旗子、GRG、各參考圖層的標籤收成同一種紀錄；`placeStore.ts`：面板與標記狀態。
+
 ### `src/wargame/ai/` — 紅方電腦對手（內建規則，不連網）
 | 檔 | 用途 |
 |---|---|
@@ -363,7 +367,7 @@ GitHub Actions（`.github/workflows/offline.yml`）每次 push main 也會產出
 | 單檔打包 | `vite-plugin-singlefile`（`vite.config.ts` 的 `mode === "offline"` 分支）。一般 `dist/` 用外部 `<script type="module">`，`file://` 會被瀏覽器擋 |
 | 底圖 | `src/map/offlineBasemap.ts`：本地 GeoJSON（Natural Earth 陸地 / 海岸線 / 國界；東亞 10m、其他 50m）+ 經緯網格。資料由 `scripts/preprocess/build-offline-basemap.mjs` 產生 |
 | Mapbox token | 離線版**不帶真 token**；Mapbox GL v3 無 token 拒絕初始化 → 給格式正確的假 token，並把 `mapboxgl.baseApiUrl` 清空。⚠️ 不清空的話，**有網路**的電腦會把假 token 送去 map-sessions → 401 → Mapbox 關掉繪圖、地圖全黑（完全斷網時不會發生，所以斷網測試抓不到） |
-| 內嵌圖資 | `file://` 不能 fetch、offline build 不帶 `public/` → `scripts/offline/package-offline.mjs` 在 vite build 後把資料以 base64 `<script data-wg-file="…">` 塞進 HTML，app 端統一用 `src/wargame/io/geoAsset.ts` `loadGeoAsset(path)`（有內嵌用內嵌，否則 fetch）。清單 `EMBED`：空拍機空域、離岸風場、防空避難、下水道。**新圖層要離線可用：資料放 `public/geo/`、用 `loadGeoAsset` 讀、`EMBED` 加一行**（直接 `fetch(BASE_URL…)` 在離線版一定失敗） |
+| 內嵌圖資 | `file://` 不能 fetch、offline build 不帶 `public/` → `scripts/offline/package-offline.mjs` 在 vite build 後把資料以 base64 `<script data-wg-file="…">` 塞進 HTML，app 端統一用 `src/wargame/io/geoAsset.ts` `loadGeoAsset(path)`（有內嵌用內嵌，否則 fetch）。清單 `EMBED`：空拍機空域、離岸風場、防空避難、下水道、查地點地名、混合障礙透明圖網格與五區細圖。**新圖層要離線可用：資料放 `public/geo/`、用 `loadGeoAsset` 讀、`EMBED` 加一行**（直接 `fetch(BASE_URL…)` 在離線版一定失敗） |
 | 內嵌 OSM 資料包 | `scripts/offline/osm-taiwan.wgmap`（8.8 MB，不含細部巷道，進 repo → CI artifact 也有）。app 開機沒有記住的資料包就自動載入；使用者選的資料包缺哪一段（例：只有衛星影像）由內嵌的補上（`mapPack.ts`）。含巷道的完整版：`node scripts/offline/build-mapdata.mjs --osm-only --out <檔>` 後 `node scripts/offline/package-offline.mjs --pack <檔> --out <資料夾>`（HTML ~44 MB，zip 超過 Gmail 25 MB 上限）。更新圖資：`build-mapdata.mjs --osm-only --no-detail-roads --out scripts/offline/osm-taiwan.wgmap`（先清 `.cache/mapdata`） |
 | 字型 | 不向 Mapbox 取 glyphs，`localFontFamily` 用系統字型在本機產生（含中文） |
 | 需要 WebGL 2 | Mapbox GL v3 需要 WebGL 2。離線 / 內網電腦常見「圖形加速關閉、VM、遠端桌面、舊驅動被列黑名單」→ 地圖引擎起不來（Chrome 137+ 不再自動退回軟體繪圖）。`src/map/mapSupport.ts` 先探測 WebGL 2，失敗時開機畫面 / 搜索規劃器顯示原因與排除方式（不再誤報 token） |
@@ -869,3 +873,32 @@ python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geo
   3. 五區細圖 + 100 m 網格：`python3 scripts/preprocess/build-mcoo-detail.py <資料夾> [區 …]`（約 1 分鐘；只給部分區名時不重寫 100 m 網格）
 
   改範圍要同時改 `extract-mcoo-osm.py` / `build-mcoo-detail.py` 的 `REGIONS` 與 `mcooDetail.ts` 的 `DETAIL_BBOX`。
+
+### 8.25 查地點（車站 / 地名 / 圖層標籤 / 單位 / 座標）
+
+- **入口**：頂部列放大鏡、快捷鍵 `/`（中文輸入法開著也可用）、行動版「設定」頁第一個按鈕。打名字 → 點結果（或 ↑↓ + Enter）→ 地圖飛過去並插上標記。Esc 先清文字、再關視窗；關視窗標記會留著，按標記上的 × 才拿掉。
+- **查得到什麼**：
+
+  | 類別鈕 | 內容 |
+  |---|---|
+  | 車站 | 臺鐵 / 高鐵 / 捷運 / 輕軌 / 林鐵與糖鐵；捷運可打站號（`BL12`） |
+  | 地名 | 縣市、鄉鎮市區、聚落、島嶼、海峽對岸與周邊主要城市 |
+  | 道路 / 橋 | 交流道（可打「國道1號 中壢」）、橋梁、隧道、服務區 |
+  | 設施 | 機場（可打 `TPE`）、港口、醫院、大專院校、學校、公所、政府機關、園區 / 廠區、景點、燈塔、水壩 |
+  | 山水 | 山峰、湖泊水庫、河川、海岸、島嶼、溫泉、保護區 / 濕地 |
+  | 圖層標籤 | 自己畫的圖形與潛在隱蔽地點、任務目標、旗子、行程點、雷區、阻絕、GRG 與編號點、空域、港口、航路、海纜、風場、空拍機空域；防空避難設施（8 萬筆）要先打開圖層 |
+  | 單位 | 地圖上**看得到**的單位；戰爭迷霧下未發現的敵方單位查不到，只偵獲方位的接觸維持匿名 |
+
+  直接輸入經緯度（度分秒或小數）、3′ 方格（`CM096`、`CA127-5`）、GRG 區塊（`C4-7`）也可以。只按類別鈕不打字 = 列出離畫面中心最近的。
+- **打字規則**：不分簡繁、臺 / 台、全形半形、大小寫；可加類別或行政區（「中壢火車站」「桃園 高鐵」「台中市西屯區 醫院」）；完全找不到時列出只差一個字的名稱（「關度大橋」→ 關渡大橋）。同名的排序：名稱完全相同 → 類別重要性 → 有維基條目的 → 離畫面中心近的。靠別名找到的會註明「又稱」。
+- **卡片**：座標（度分秒）+ 3′ 方格、前往、複製座標、「加到我的圖層」（在自訂圖層放一個同名的點，§8.9）。點圖層標籤會順便打開那個圖層；點單位 = 選取並移到它**現在**的位置（不插標記）。換場景或換視角時，單位與推演標籤的標記自動收掉，地名與座標的留著。
+- **不收軍事設施**：抽取時略過軍事用地與 `military` 標籤，產生時再以名稱過濾（營區、彈藥庫、飛彈、雷達站、國防 / 三軍機關…）；空拍機空域裡的軍警管制點也不列入搜尋。公立醫院（含國軍醫院）與已開放的景點照列。
+- **資料**：`public/geo/wg_places.json.gz`（36,935 筆、460 KB，離線版已內嵌；第一次打開視窗才載入）。來源 OpenStreetMap（ODbL）、GeoNames（CC BY 4.0，周邊城市）、taiwan-atlas（MIT，鄉鎮界）。是製作當時的資料，新站、改名不會自動更新。
+- **程式**：比對與排序 `src/wargame/places/placeIndex.ts`、簡繁摺疊 `hanFold.ts`（純函式）；圖層標籤與座標解析 `placeSources.ts`（單位直接用 `buildUnitFeatures()`，迷霧規則與地圖一致）；狀態 `placeStore.ts`；標記 `src/map/placeMarker.ts`（DOM 標記，不會讓整張地圖重畫）；UI `PlaceSearchPanel.tsx`。
+- **飛到某處一律用 `src/map/goTo.ts`**（`goTo` / `goToBounds`）：會避開浮動視窗，並通知相機跟隨暫停；直接 `map.flyTo` 會在半秒後被拉回選取中的單位。
+- **視窗疊放**（`windowLayoutStore.getZ`）：剛打開或剛點的浮動視窗疊到最上面（z 36 起跳），沒碰過的維持原本高度；頂部列的下拉選單要加 `data-bar-menu`，打開時頂部列才會升到視窗之上（`styles.css`）。
+- **重新產生**（建議 venv；需 shapely、osmium）：
+  1. `python3 scripts/preprocess/extract-places-osm.py <taiwan.o5m> <資料夾>`（約 1–3 分鐘）
+  2. `python3 scripts/preprocess/build-places.py <資料夾>/places-osm.json towns-10t.json cities500.zip`（約 20 秒；兩個檔案的下載方式見檔頭）
+
+  新增類別要同時改 `build-places.py` 的 `KINDS` 與 `placeIndex.ts` 的 `PLACE_KINDS`（順序一致）。

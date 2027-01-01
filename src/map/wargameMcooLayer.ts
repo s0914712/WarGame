@@ -20,6 +20,7 @@ import { searchPlannerStore } from "../wargame/search/searchPlannerStore";
 import { gridRefOf } from "../wargame/grid/gridRef";
 import { langStore } from "../wargame/i18n/lang";
 import type { LngLat } from "../wargame/types";
+import { goToBounds } from "./goTo";
 import { CAUSE_LABEL, cellAt, cellCenter, classifyCell, ECHELON_LABEL, elevOf, overrideKey, slopeOf, type Bbox } from "../wargame/mcoo/mcoo";
 import { geomOf, KIND_LABEL, MCOO_LIMITS, type McooFeature, type McooOverlay } from "../wargame/mcoo/mcooOverlay";
 import { mcooStore } from "../wargame/mcoo/mcooStore";
@@ -471,7 +472,7 @@ export function attachWargameMcooLayer(map: MapboxMap): () => void {
   window.addEventListener("keydown", onKey, true);
   mcooStore.setMapApi({
     bounds: () => { const b = map.getBounds()!; return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; },
-    fit: (b) => { map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: fitPadding(), duration: 900, maxZoom: 13 }); },
+    fit: (b) => { goToBounds(map, [[b[0], b[1]], [b[2], b[3]]], { padding: fitPadding(), duration: 900, maxZoom: 13 }); },
   });
   const unsub = mcooStore.subscribe(sync);
   const unsubLang = langStore.subscribe(sync);

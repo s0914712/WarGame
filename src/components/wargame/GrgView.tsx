@@ -14,6 +14,7 @@ import { unitMenuStore } from "../../wargame/editor/unitMenuStore";
 import { civilLayerStore } from "../../wargame/civil/civilLayerStore";
 import { parseHideSiteCsv } from "../../wargame/io/drawImport";
 import { decodeCsvBytes } from "../../wargame/io/unitCsv";
+import { goTo, goToBounds } from "../../map/goTo";
 import {
   GRG_CELL_SIZES, GRG_POINT_KINDS, grgCellAt, grgColLabel, grgCols, grgFromCorners, grgPointsCsv, grgRows, grgToGeoJson,
   inGrg, nextPointNo, parseCellLabel, renumberPoints, resizeGrg, type Grg, type GrgPointKind,
@@ -61,7 +62,7 @@ export function GrgView({ sideId, en, map, isMobile, say, canEdit }: {
     const grg = grgFromCorners(newGrgId(), newName(), a, b, 250);
     grgStore.add(sideId, grg);
     say(L(`已建立 ${grg.name}：${grgCols(grg)} × ${grgRows(grg)} 區塊，每區 ${grg.cellM} m`, `Created ${grg.name}: ${grgCols(grg)} × ${grgRows(grg)} blocks of ${grg.cellM} m`));
-    map?.fitBounds([[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]], { padding: 80, duration: 700 });
+    if (map) goToBounds(map, [[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]], { padding: 80, duration: 700 });
   };
   const createByCorners = () => {
     grgStore.setMapMode(null);
@@ -213,7 +214,7 @@ export function GrgView({ sideId, en, map, isMobile, say, canEdit }: {
               <span style={{ color: "#94a3b8" }}>{` · ${((grgCols(g) * g.cellM) / 1000).toFixed(1)} × ${((grgRows(g) * g.cellM) / 1000).toFixed(1)} km`}</span>
             </span>
             <span style={{ flex: 1 }} />
-            <button type="button" className="wg-btn" style={btn()} onClick={() => map?.fitBounds([[g.lng, g.lat - (grgRows(g) * g.cellM) / 110_574], [g.lng + (grgCols(g) * g.cellM) / (111_320 * Math.cos((g.lat * Math.PI) / 180)), g.lat]], { padding: 60, duration: 700 })}>
+            <button type="button" className="wg-btn" style={btn()} onClick={() => map && goToBounds(map, [[g.lng, g.lat - (grgRows(g) * g.cellM) / 110_574], [g.lng + (grgCols(g) * g.cellM) / (111_320 * Math.cos((g.lat * Math.PI) / 180)), g.lat]], { padding: 60, duration: 700 })}>
               {L("定位", "Zoom to")}
             </button>
             <button type="button" className="wg-btn" style={{ ...btn(false, !canEdit), color: "#fecaca" }} disabled={!canEdit} data-testid="grg-delete"
@@ -295,7 +296,7 @@ export function GrgView({ sideId, en, map, isMobile, say, canEdit }: {
                         <td style={{ ...td, fontFamily: "ui-monospace, monospace", color: "#94a3b8" }}>{grgCellAt(g, p.lng, p.lat)?.ref ?? "—"}</td>
                         <td style={td}>
                           <button type="button" className="wg-btn" style={{ ...btn(), border: "none", padding: "1px 4px" }}
-                            onClick={() => map?.flyTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 })}>{L("定位", "Go")}</button>
+                            onClick={() => map && goTo(map, { center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 })}>{L("定位", "Go")}</button>
                           <button type="button" className="wg-btn" disabled={!canEdit} style={{ ...btn(), border: "none", padding: "1px 4px" }}
                             onClick={() => upd((x) => ({ ...x, points: x.points.filter((q) => q.n !== p.n) }))}><Trash2 size={12} /></button>
                         </td>

@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, 
 import { turnBriefStore } from "../../wargame/turn/turnBriefStore";
 import type { BriefLine, BriefSection, BriefTone, TurnBrief } from "../../wargame/io/turnBrief";
 import { scenarioStore } from "../../wargame/scenarioStore";
+import { goTo } from "../../map/goTo";
 import { useLang } from "../../wargame/i18n/lang";
 
 const ACCENT = "#a78bfa";
@@ -71,9 +72,9 @@ function Full({ brief, map, isMobile }: { brief: TurnBrief; map: MapboxMap | nul
   const allOpen = brief.sections.every((s) => !collapsed[s.id]);
   const setAll = (c: boolean) => setCollapsed(Object.fromEntries(brief.sections.map((s) => [s.id, c])));
 
-  const goTo = (line: BriefLine) => {
+  const showLine = (line: BriefLine) => {
     if (line.unitId && scenarioStore.getState().units[line.unitId]) scenarioStore.setSelectedUnitId(line.unitId);
-    if (map && line.focus) map.flyTo({ center: line.focus, zoom: Math.max(map.getZoom(), 9.5), duration: 900 });
+    if (map && line.focus) goTo(map, { center: line.focus, zoom: Math.max(map.getZoom(), 9.5), duration: 900 });
     turnBriefStore.minimize();
   };
 
@@ -131,7 +132,7 @@ function Full({ brief, map, isMobile }: { brief: TurnBrief; map: MapboxMap | nul
           </div>
           {brief.sections.map((s) => (
             <Section key={s.id} s={s} en={en} collapsed={!!collapsed[s.id]}
-              onToggle={() => setCollapsed((c) => ({ ...c, [s.id]: !c[s.id] }))} onGo={goTo} />
+              onToggle={() => setCollapsed((c) => ({ ...c, [s.id]: !c[s.id] }))} onGo={showLine} />
           ))}
         </div>
 

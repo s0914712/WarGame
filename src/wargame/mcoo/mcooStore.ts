@@ -8,7 +8,7 @@
  */
 import type { LngLat } from "../types";
 import { withLoading } from "../../lib/loadingRegistry";
-import { loadGeoAsset } from "../io/geoAsset";
+import { gunzip, loadGeoAsset } from "../io/geoAsset";
 import {
   cellAt, clampBbox, classify, classStats, extractAo, MOBILITY_PRESET, moveOverrides, overrideKey, parseTerrainGrid, tracePolygons,
   type Ao, type Bbox, type ClassStats, type McooParams, type Mobility, type TerrainClass, type TerrainGrid,
@@ -110,12 +110,6 @@ function patchActive(p: Partial<McooOverlay>, undoable = true): void {
   if (!o) return;
   if (undoable) remember();
   setOverlays(overlays.map((x) => (x.id === o.id ? { ...x, ...p } : x)));
-}
-
-async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
-  const h = new Uint8Array(buf, 0, 2);
-  if (h[0] !== 0x1f || h[1] !== 0x8b) return buf;   // 伺服器已用 Content-Encoding 解過
-  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
 /** 看得到的透明圖需要的檔案：地形網格、各區細圖；載過 / 載入中 / 失敗過的不重來 */

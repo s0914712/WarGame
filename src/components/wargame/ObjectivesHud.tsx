@@ -14,6 +14,7 @@ import { wargameClock } from "../../wargame/clock";
 import { computeObjectives, type ObjectiveStatus } from "../../wargame/objectives";
 import { langStore, useLang } from "../../wargame/i18n/lang";
 import { FloatingWindow } from "./FloatingWindow";
+import { goTo } from "../../map/goTo";
 
 const ICON: Record<ObjectiveStatus["kind"], LucideIcon> = {
   preserve_unit: ShieldCheck,
@@ -57,7 +58,7 @@ export function ObjectivesHud({ map, bottom }: { map: MapboxMap | null; bottom: 
 
   const fly = (o: ObjectiveStatus) => {
     if (!map || !o.focus) return;
-    map.flyTo({ center: o.focus, zoom: Math.max(map.getZoom(), o.radiusKm ? 9 : 10), duration: 900 });
+    goTo(map, { center: o.focus, zoom: Math.max(map.getZoom(), o.radiusKm ? 9 : 10), duration: 900 });
   };
 
   return (
@@ -136,13 +137,13 @@ function Row({ o, color, onFly, enemy = false, en }: { o: ObjectiveStatus; color
         {o.state === "failed" && <XCircle size={14} color={stateColor} />}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-        <span style={{ flex: 1, height: 4, borderRadius: 2, background: "rgba(148,163,184,0.15)", overflow: "hidden" }}>
+        <span style={{ flex: 1, minWidth: 24, height: 4, borderRadius: 2, background: "rgba(148,163,184,0.15)", overflow: "hidden" }}>
           <span style={{
             display: "block", height: "100%", width: `${(o.progress ?? 0) * 100}%`,
             background: o.state === "failed" ? "#64748b" : color, transition: "width 0.4s",
           }} />
         </span>
-        <span style={{ fontSize: 11, color: o.contested ? "#fca5a5" : "#94a3b8", fontFamily: "ui-monospace, monospace", whiteSpace: "nowrap" }}>
+        <span title={o.detail} style={{ fontSize: 11, color: o.contested ? "#fca5a5" : "#94a3b8", fontFamily: "ui-monospace, monospace", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {o.contested ? (en ? "⚔ Contested · " : "⚔ 爭奪中 · ") : ""}{o.detail}
         </span>
       </div>

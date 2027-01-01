@@ -67,5 +67,7 @@ export const maritimeLayerStore = {
   },
   /** 地圖掛上時呼叫：有開著的層才載資料 */
   ensureLoaded(): void { if (anyOn()) void load(); },
+  /** 只載資料、不開圖層（查地點要比對標籤） */
+  preload(): void { void load(); },
   subscribe(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; },
 };

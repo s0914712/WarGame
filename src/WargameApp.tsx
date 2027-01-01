@@ -49,6 +49,8 @@ import { ObjectivesHud } from "./components/wargame/ObjectivesHud";
 import { ThreatAlert } from "./components/wargame/ThreatAlert";
 import { hexStore } from "./wargame/hex/hexStore";
 import { HexToolbar } from "./components/wargame/HexToolbar";
+import { PlaceSearchPanel } from "./components/wargame/PlaceSearchPanel";
+import { attachPlaceMarker } from "./map/placeMarker";
 import { McooToolWindow } from "./components/wargame/McooToolWindow";
 import { attachMcooTerrainLayer } from "./map/mcooTerrainLayer";
 import { attachWargameMcooLayer } from "./map/wargameMcooLayer";
@@ -338,6 +340,7 @@ export default function WargameApp() {
       ["fx", attachWargameFxLayer],
       ["draw", attachDrawLayer],
       ["ruler", attachRulerLayer],
+      ["placeMarker", attachPlaceMarker],
       ["emptyLayers", attachEmptyLayerGuard],   // 一定排最後：沒有內容的圖層先停用
     ];
     for (const [name, attach] of attachers) {
@@ -879,6 +882,8 @@ export default function WargameApp() {
             onOpenCheat={() => setCheatOpen(true)}
           />
           <HexToolbar top={TOP_BAR_HEIGHT + 12} maxHeight={`calc(100vh - ${TOP_BAR_HEIGHT + 12 + consoleH + 12}px)`} />
+          {/* 查地點：入口在頂部列放大鏡 / 快捷鍵 / */}
+          <PlaceSearchPanel map={mapRef.current} top={TOP_BAR_HEIGHT + 12} />
           {/* 混合障礙透明圖工具：入口在 ⬡ 面板「MCOO」區 */}
           <McooToolWindow top={TOP_BAR_HEIGHT + 12} />
           {/* 資產面板（攻擊優序）：入口在頂部列「資產」鈕；高度停在底部控制台之上 */}

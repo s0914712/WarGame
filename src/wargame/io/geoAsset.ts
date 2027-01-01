@@ -21,6 +21,13 @@ export function embeddedAsset(path: string): Uint8Array<ArrayBuffer> | null {
   return out;
 }
 
+/** gzip（1f 8b 開頭）就解壓，否則原樣回傳（伺服器已用 Content-Encoding 解過） */
+export async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const h = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (h[0] !== 0x1f || h[1] !== 0x8b) return buf;
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
 /** 讀一個 public/ 下的圖資檔（內嵌優先，否則下載）；HTTP 非 2xx 會丟錯 */
 export async function loadGeoAsset(path: string): Promise<ArrayBuffer> {
   const embedded = embeddedAsset(path);

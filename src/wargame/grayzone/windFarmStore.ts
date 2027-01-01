@@ -85,6 +85,10 @@ export const windFarmStore = {
   ensureLoaded(): void {
     if (status === "idle" && this.anyOn()) void load();
   },
+  /** 只載資料、不開圖層（查地點要比對標籤） */
+  preload(): void {
+    if (status === "idle" || status === "error") void load();
+  },
   reload(): void {
     void load();
   },

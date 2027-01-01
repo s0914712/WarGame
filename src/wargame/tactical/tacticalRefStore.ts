@@ -137,6 +137,8 @@ export const tacticalRefStore = {
   ensureLoaded(): void {
     ensureNeeded();
   },
+  /** 只載港口 / 航路 / 設施資料、不開圖層（查地點要比對標籤） */
+  preload(): void { void loadCore(); },
   subscribe(cb: () => void): () => void {
     listeners.add(cb);
     return () => { listeners.delete(cb); };

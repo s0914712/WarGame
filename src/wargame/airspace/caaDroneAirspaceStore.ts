@@ -105,6 +105,8 @@ export const caaDroneAirspaceStore = {
     if (v) void load();
   },
   ensureLoaded(): void { if (anyOn()) void load(); },
+  /** 只載資料、不開圖層（查地點要比對標籤） */
+  preload(): void { void load(); },
   subscribe(cb: () => void): () => void {
     listeners.add(cb);
     return () => { listeners.delete(cb); };

@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { assetPanelStore } from "./AssetPanel";
 import { rulerStore } from "../../map/rulerTool";
 import type { Map as MapboxMap } from "mapbox-gl";
-import { Bot, Swords, GraduationCap, HelpCircle, Monitor, Menu, Crosshair, Ruler } from "lucide-react";
+import { Bot, Swords, GraduationCap, HelpCircle, Monitor, Menu, Crosshair, Ruler, Search } from "lucide-react";
 import { ScenarioPicker } from "../ScenarioPicker";
 import { MapStyleSwitcher } from "../MapStyleSwitcher";
 import { CivilLayerControls } from "./CivilLayerControls";
@@ -21,6 +21,7 @@ import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
 import { opponentStore } from "../../wargame/ai/opponentStore";
+import { placeStore } from "../../wargame/places/placeStore";
 import { netStore } from "../../wargame/net/netStore";
 import { PovSwitcher } from "../PovSwitcher";
 import { ReplayPanel } from "../ReplayPanel";
@@ -52,6 +53,12 @@ export function WargameMobileSettings({
   const net = useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 4 }}>
+      <button type="button" className="wg-btn" data-testid="mobile-places" onClick={() => { placeStore.open(); onCloseDock?.(); }}
+        style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(56, 189, 248, 0.5)",
+          background: "rgba(56, 189, 248, 0.12)", color: "#e0f2fe", fontSize: 15, fontWeight: 600, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>
+        <Search size={16} />{L("查地點（車站、地名、圖層標籤、座標）", "Find a place (stations, names, labels, coordinates)")}
+      </button>
+
       <Section label={L("場景", "Scenario")}>
         <ScenarioPicker map={map} isMobile embedded />
       </Section>

@@ -3,7 +3,7 @@
  *
  * 行為：
  *   - 選單位 → 相機 panTo 該單位（throttled 500ms）
- *   - 使用者拖地圖 / scroll zoom → 自動解除跟隨（直到下次選新單位）
+ *   - 使用者拖地圖 / scroll zoom / 按「定位」類按鈕（map/goTo.ts）→ 自動解除跟隨（直到下次選新單位）
  *   - 取消選單位 → 跟隨停止
  *   - Plan Mode（放置 / 拖曳單位）不跟隨：地圖一動，拖曳和下一次點擊的位置就對不準
  */
@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { editorStore } from "../wargame/editor/editorStore";
 import { scenarioStore } from "../wargame/scenarioStore";
+import { isGoTo } from "../map/goTo";
 
 const FOLLOW_THROTTLE_MS = 500;
 
@@ -27,8 +28,11 @@ export function useCameraFollow(map: MapboxMap | null) {
       if (suppressDragEvent) return;
       userOverrode = true;
     };
+    const onWheel = () => { userOverrode = true; };
+    const onMoveStart = (e: object) => { if (isGoTo(e)) userOverrode = true; };
     map.on("dragstart", onDragStart);
-    map.on("wheel", () => { userOverrode = true; });
+    map.on("wheel", onWheel);
+    map.on("movestart", onMoveStart);
 
     const refresh = () => {
       const id = scenarioStore.getSelectedUnitId();
@@ -59,6 +63,8 @@ export function useCameraFollow(map: MapboxMap | null) {
     return () => {
       unsub();
       map.off("dragstart", onDragStart);
+      map.off("wheel", onWheel);
+      map.off("movestart", onMoveStart);
     };
   }, [map]);
 }

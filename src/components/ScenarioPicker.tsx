@@ -127,6 +127,7 @@ function ScenarioPickerInner({ map, isMobile = false, embedded = false, inBar = 
       {open && (
         <div
           className="wg-fade-in"
+          data-bar-menu
           style={{
             ...(inBar ? { position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 40 } : { marginTop: 6 }),
             width: isMobile ? "min(320px, 80vw)" : 320,

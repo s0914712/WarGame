@@ -6,7 +6,7 @@
  *   - 8 方向邊緣與四角拖曳：自由調整寬高（含右下角視覺握把）
  *   - 標題列控制：內容縮放（− / 100% / +，70%–130%）、收合／展開（支援雙擊標題列）、還原預設（↺）、關閉（×）
  *   - collapseAnchor = "bottom"：底部視窗（如戰報／單位／指令）收合時貼齊下緣縮下，不浮在半空
- *   - 點擊任處自動置頂（z-index 堆疊）；狀態存入 localStorage（windowLayoutStore）
+ *   - 打開時、點擊任處自動置頂（z-index 堆疊）；狀態存入 localStorage（windowLayoutStore）
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronUp, GripHorizontal, Minus, Plus, RotateCcw, X } from "lucide-react";
@@ -120,7 +120,9 @@ export function FloatingWindow({
   const collapsed = saved?.collapsed === true;
   const scale = saved?.scale ?? 1;
   const modified = windowLayoutStore.isModified(id);
-  const zIndex = baseZ + windowLayoutStore.getZOffset(id);
+  const zIndex = windowLayoutStore.getZ(id, baseZ);
+  // 使用者打開的工具視窗一出現就在最前面（26 / 27 是常駐的控制台與任務目標，不搶）
+  useEffect(() => { if (baseZ >= 28) windowLayoutStore.bringToFront(id); }, [id, baseZ]);
 
   // 底部常駐視窗收合時：貼齊原本底緣往下收，展開時再往上長回來
   const displayH = collapsed ? FLOATING_HEADER_HEIGHT : rect.h;

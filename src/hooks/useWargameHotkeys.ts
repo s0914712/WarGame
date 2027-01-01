@@ -4,6 +4,7 @@
  *   Delete / ⌫   Plan Mode：刪除選中單位 ／ 規劃航線：移除最後一個航點
  *   Ctrl/⌘ + Z    復原上一動（最多 1 次）；規劃航線中 = 移除最後一個航點
  *   Esc           攻擊選標中 = 取消；一般模式 = 取消選取單位
+ *   /             查地點（車站 / 地名 / 圖層標籤）
  *   ?             開啟 UI 速查表
  *
  * 文字 / 數字輸入框有焦點時一律不攔（輸入座標、Ctrl+Z 原生復原照常）。
@@ -15,6 +16,8 @@ import { scenarioStore, type ControlGroupSlot } from "../wargame/scenarioStore";
 import { hexStore } from "../wargame/hex/hexStore";
 import { rulerStore } from "../map/rulerTool";
 import { noticeStore } from "../wargame/noticeStore";
+import { placeStore } from "../wargame/places/placeStore";
+import { uiStore } from "../wargame/uiStore";
 
 export function isTypingTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -89,6 +92,14 @@ export function useWargameHotkeys({ onOpenCheat }: { onOpenCheat: () => void }) 
         } else if (mode === "view" && !hexStore.getBrush() && !rulerStore.isActive()) {
           scenarioStore.setSelectedUnitId(null);
         }
+        return;
+      }
+
+      // 中文輸入法開著時 key 是 "Process" / "ㄥ" → 看按鍵位置；其他英文字元（? 或別種鍵盤配置的 -）不算
+      const slash = e.key === "/" || (e.code === "Slash" && !e.shiftKey && !/^[\x20-\x7e]$/.test(e.key));
+      if (slash && !uiStore.isLandingOpen() && !uiStore.isDemoMode()) {
+        e.preventDefault();
+        placeStore.open();
         return;
       }
 

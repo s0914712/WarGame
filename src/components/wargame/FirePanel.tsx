@@ -42,6 +42,7 @@ import { grgLocationCell, grgLocationRing, grgRefAt, hasTargetCells, parseGrgRef
 import { GrgView } from "./GrgView";
 import { TotView } from "./TotView";
 import { FloatingWindow } from "./FloatingWindow";
+import { goTo } from "../../map/goTo";
 
 const ACCENT = "#f97316";
 
@@ -211,7 +212,7 @@ function Panel({ top, isMobile, map }: { top: number; isMobile: boolean; map: Ma
     const loc = parseGrgRef(grgs, missionText);
     if (!loc) { say(L("看不懂此 GRG 參考（例：C4、C4-7、#12）", "GRG reference not understood (e.g. C4, C4-7, #12)")); return; }
     grgStore.setHighlight(grgLocationRing(loc));
-    if (map) map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(map.getZoom(), 13.5), duration: 700 });
+    if (map) goTo(map, { center: [loc.lng, loc.lat], zoom: Math.max(map.getZoom(), 13.5), duration: 700 });
     const r = grgFireMission(st, ctx0, loc, rows, grgs, { ...settings, maxFor });
     if (r.targetIds.length === 0) {
       say(r.blocked > 0

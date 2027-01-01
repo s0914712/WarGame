@@ -40,6 +40,12 @@
 .wg-shape-dragging canvas { cursor: grabbing !important; }
 .wg-fade-in { animation: wg-fade-slide-in 0.25s ease-out; }
 .wg-brief-line:hover, .wg-brief-line:focus-visible { background: rgba(167, 139, 250, 0.14); outline: none; }
+/* 頂部列；下拉選單開著時提到浮動視窗（最高約 52）之上，否則選單會開在視窗後面 */
+.wg-topbar { z-index: 30; }
+.wg-topbar:has([data-bar-menu]) { z-index: 54; }
+.wg-place-hit { display: flex; align-items: flex-start; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.wg-place-hit:hover, .wg-place-hit.is-active { background: rgba(56, 189, 248, 0.14); }
+@media (pointer: coarse) { .wg-place-hit { padding: 9px 6px; } }
 .wg-pulse   { animation: wg-pulse 1.6s ease-in-out infinite; }
 .wg-pop     { animation: wg-pop 0.4s ease-out; }
 .wg-blink   { animation: wg-blink 1s ease-in-out infinite; }

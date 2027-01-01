@@ -42,8 +42,8 @@ function loadAll(): Record<string, SavedWindowState> {
 }
 
 let saved: Record<string, SavedWindowState> = loadAll();
-const zOrder = new Map<string, number>();
-let topZ = 0;
+/** 點過的視窗由下往上的順序（最後一個在最上面） */
+let zOrder: string[] = [];
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -87,8 +87,13 @@ export const windowLayoutStore = {
     return saved[id];
   },
 
-  getZOffset(id: string): number {
-    return zOrder.get(id) ?? 0;
+  /**
+   * 剛打開或點過的視窗排最前面：一律高於還沒碰過的（baseZ 26–36），彼此依先後；
+   * 視窗只有十幾個 → 不會高到 55 起的對話框與右鍵選單。
+   */
+  getZ(id: string, baseZ: number): number {
+    const n = zOrder.indexOf(id) + 1;
+    return n && baseZ < 40 ? 36 + n : baseZ + n;
   },
 
   /** 該視窗是否有使用者自訂的位置 / 大小 / 縮放 */
@@ -103,17 +108,8 @@ export const windowLayoutStore = {
   },
 
   bringToFront(id: string): void {
-    const cur = zOrder.get(id) ?? 0;
-    if (cur === topZ && topZ > 0) return;
-    topZ++;
-    zOrder.set(id, topZ);
-    // 防止 z-index 長期累積過大（壓過 modal），超過 40 時重新正規化
-    if (topZ > 40) {
-      const entries = [...zOrder.entries()].sort((a, b) => a[1] - b[1]);
-      zOrder.clear();
-      entries.forEach(([k], idx) => zOrder.set(k, idx + 1));
-      topZ = entries.length;
-    }
+    if (zOrder[zOrder.length - 1] === id) return;
+    zOrder = [...zOrder.filter((k) => k !== id), id];
     notify();
   },
 
@@ -172,10 +168,9 @@ export const windowLayoutStore = {
   },
 
   resetAll(): void {
-    if (Object.keys(saved).length === 0 && zOrder.size === 0) return;
+    if (Object.keys(saved).length === 0 && zOrder.length === 0) return;
     saved = {};
-    zOrder.clear();
-    topZ = 0;
+    zOrder = [];
     save();
     notify();
   },

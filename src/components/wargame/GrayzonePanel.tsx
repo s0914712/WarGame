@@ -159,7 +159,7 @@ export function GrayzoneBarButton({ iconOnly, renderButton }: {
         children: <><Ship size={15} />{!iconOnly && ` ${s.button}`}</>,
       })}
       {open && (
-        <div className="wg-fade-in" style={{
+        <div className="wg-fade-in" data-bar-menu style={{
           position: "absolute", top: "calc(100% + 8px)", right: 0, width: 300, zIndex: 40,
           padding: 8, borderRadius: 10,
           background: "rgba(15, 23, 42, 0.98)", border: "1px solid rgba(148, 163, 184, 0.3)",

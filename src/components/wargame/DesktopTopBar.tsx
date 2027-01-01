@@ -3,11 +3,11 @@
  *   [▶ T+ 速率] [雙方戰力]  ……  [場景▾] [視角▾] [FoW] [中/EN] [電腦對手] [☰]
  * ☰ 選單收納不常用功能：底圖、錄製/回放、Plan Mode（頂部列也有鈕）、簡報、教學、快捷鍵、展示模式、主選單。
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { Package,
   Menu, Eye, EyeOff, Languages, Bot, ClipboardList, Swords, GraduationCap, HelpCircle,
-  Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair, Target, LayoutGrid, Compass,
+  Monitor, Home, Map as MapIcon, Film, Radar, Hexagon, Ruler, Crosshair, Target, LayoutGrid, Compass, Search,
 } from "lucide-react";
 import { windowLayoutStore } from "../../wargame/windowLayoutStore";
 import { cursorCoordStore, type CursorCoordMode } from "../../map/cursorCoordControl";
@@ -42,6 +42,7 @@ import { turnPanelStore } from "./TurnPanel";
 import { turnStore } from "../../wargame/turn/turnStore";
 import { sideName } from "../../wargame/i18n/names";
 import { opponentStore } from "../../wargame/ai/opponentStore";
+import { placeStore } from "../../wargame/places/placeStore";
 
 export const TOP_BAR_HEIGHT = 56;
 
@@ -80,32 +81,38 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenBriefing, onO
   const turnOpen = useSyncExternalStore(turnPanelStore.subscribe, turnPanelStore.isOpen, turnPanelStore.isOpen);
   const turnActive = useSyncExternalStore(turnStore.subscribe, turnStore.isActive, turnStore.isActive);
   const opponentOn = useSyncExternalStore(opponentStore.subscribe, opponentStore.isOn, opponentStore.isOn);
+  const placesOpen = useSyncExternalStore(placeStore.subscribe, placeStore.isOpen);
   const width = useWindowWidth();
-  // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
-  // 門檻依實測（含 Plan / 火力鈕）：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 2060 px（英文最寬），
-  // 不夠寬時場景名與視角選單會被擠成 0 寬；1440 px 以下再縮按鈕內距與間距，1280 px 仍放得下
-  const iconOnly = width < 2060;
-  const tight = width < 1600;
-  const narrow = width < 1440;
+  const bar = useRef<HTMLDivElement>(null);
+  const { level, zoom } = useBarFit(bar, width, `${width}|${lang}|${net.role}|${turnActive}`);
+  // 右側按鈕改純圖示（文字留在 tooltip）→ 縮間距 → 再縮按鈕內距與場景 / 視角選單
+  const iconOnly = level >= 1;
+  const tight = level >= 2;
+  const narrow = level >= 3;
 
   return (
     <>
-      <div style={{
-        position: "absolute", top: 0, left: 0, right: 0, height: TOP_BAR_HEIGHT, zIndex: 30,
+      <div ref={bar} className="wg-topbar" style={{
+        position: "absolute", top: 0, left: 0, right: 0, height: TOP_BAR_HEIGHT / zoom, zoom,
         display: "flex", alignItems: "center", gap: narrow ? 5 : tight ? 8 : 12, padding: narrow ? "0 8px" : "0 12px",
         background: "linear-gradient(to bottom, rgba(8, 13, 26, 0.98), rgba(15, 23, 42, 0.95))",
         borderBottom: "1px solid rgba(96, 165, 250, 0.35)",
         boxShadow: "0 6px 20px rgba(0, 0, 0, 0.4)",
         color: "#e2e8f0", fontFamily: "ui-sans-serif, system-ui, sans-serif",
-        // 窄螢幕縮小按鈕左右內距（BarButton 讀這個變數）—— 1280 px 時才放得下全部按鈕
+        // 窄螢幕縮小按鈕左右內距（BarButton 讀這個變數）
         ["--wg-bar-pad" as string]: narrow ? "5px" : "10px",
       }}>
         <WargameClockHUD embedded hidePausedBadge={tight} />
         <Divider />
-        <BattleStatsHud embedded inBar hideNames={width < 1500} />
+        <BattleStatsHud embedded inBar hideNames={narrow || width < 1500} />
         <div style={{ flex: 1 }} />
         <ScenarioPicker map={map} inBar nameMaxWidth={iconOnly ? 150 : 220} minWidth={narrow ? 92 : 104} />
         <PovSelect minWidth={narrow ? 84 : 96} />
+        <BarButton accent="#38bdf8" active={placesOpen} testId="topbar-places"
+          title={lang === "en" ? "Find a place — stations, place names, map labels, units, coordinates ( / )" : "查地點：車站、地名、圖層標籤、單位、座標（快捷鍵 /）"}
+          onClick={() => placeStore.toggle()}>
+          <Search size={15} />
+        </BarButton>
         <HexButton />
         <BarButton
           active={fow}
@@ -276,7 +283,7 @@ function MainMenu({ styleId, onStyleChange, onOpenBriefing, onOpenCheat, multipl
         <Menu size={16} />
       </BarButton>
       {open && (
-        <div className="wg-fade-in" style={{
+        <div className="wg-fade-in" data-bar-menu style={{
           position: "absolute", top: "calc(100% + 8px)", right: 0, width: 320, zIndex: 40,
           padding: 8, borderRadius: 10,
           background: "rgba(15, 23, 42, 0.98)", border: "1px solid rgba(148, 163, 184, 0.3)",
@@ -409,6 +416,26 @@ function useWindowWidth(): number {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   return w;
+}
+
+/**
+ * 頂部列要擠多緊（0 最寬鬆 – 3 最緊）與整條縮放。
+ * 先依視窗寬度選一級，畫完量一次：放不下（字型較寬、英文較長、系統放大 125 %）就再緊一級，
+ * 最緊還不夠才整條縮小 —— 最右邊的 ☰ 一定按得到。
+ */
+function useBarFit(bar: React.RefObject<HTMLDivElement | null>, width: number, key: string): { level: number; zoom: number } {
+  const [fit, setFit] = useState({ key: "", level: 0, zoom: 1 });
+  const cur = fit.key === key ? fit : { key, level: width < 1440 ? 3 : width < 1600 ? 2 : width < 2060 ? 1 : 0, zoom: 1 };
+  useLayoutEffect(() => {
+    const el = bar.current, last = el?.lastElementChild as HTMLElement | null | undefined;
+    if (!el || !last) return;
+    const need = last.offsetLeft + last.offsetWidth + 8;
+    if (need <= el.clientWidth) return;
+    if (cur.level < 3) { setFit({ ...cur, level: cur.level + 1 }); return; }
+    const zoom = Math.max(0.6, Math.floor(cur.zoom * (el.clientWidth / need) * 1000) / 1000);
+    if (zoom < cur.zoom) setFit({ ...cur, zoom });
+  });
+  return cur;
 }
 
 function Divider() {
