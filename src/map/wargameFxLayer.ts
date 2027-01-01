@@ -10,6 +10,7 @@ import { scenarioStore } from "../wargame/scenarioStore";
 import { viewStore } from "../wargame/viewStore";
 import type { EngagementEvent, SideId, SimulationState } from "../wargame/types";
 import { langStore } from "../wargame/i18n/lang";
+import { frameSource } from "./frameSource";
 
 const SRC_TEXT = "wg-fx-text-src";
 const SRC_THREAT = "wg-fx-threat-src";
@@ -115,14 +116,14 @@ export function attachWargameFxLayer(map: MapboxMap): () => void {
     if (floaters.length > MAX_FLOATERS) floaters = floaters.slice(-MAX_FLOATERS);
   };
 
+  const pushText = frameSource(map, SRC_TEXT), pushThreat = frameSource(map, SRC_THREAT);
   const render = () => {
     if (!map.getStyle()) return;
     const now = performance.now();
     floaters = floaters.filter((f) => now - f.born < TEXT_LIFE_MS);
-    const textSrc = map.getSource(SRC_TEXT) as mapboxgl.GeoJSONSource | undefined;
     // 上飄：text-translate 不能逐 feature 設 → 直接把座標往北推（像素換算成緯度）
     const metersPerPx = 40075016 * Math.cos((map.getCenter().lat * Math.PI) / 180) / (512 * 2 ** map.getZoom());
-    textSrc?.setData({
+    pushText({
       type: "FeatureCollection",
       features: floaters.map((f) => {
         const t = (now - f.born) / TEXT_LIFE_MS;
@@ -148,7 +149,7 @@ export function attachWargameFxLayer(map: MapboxMap): () => void {
       }
     }
     const pulse = (now % 900) / 900;
-    (map.getSource(SRC_THREAT) as mapboxgl.GeoJSONSource | undefined)?.setData({
+    pushThreat({
       type: "FeatureCollection",
       features: [...threatened].map((id) => {
         const u = state.units[id]!;

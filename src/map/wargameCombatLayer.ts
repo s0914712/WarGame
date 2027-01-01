@@ -8,6 +8,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { wargameClock } from "../wargame/clock";
 import type { Explosion, Missile } from "../wargame/types";
+import { frameSource } from "./frameSource";
 
 const SRC_MISSILES = "wg-missiles-src";
 const SRC_MISSILE_TRAILS = "wg-missile-trails-src";
@@ -187,26 +188,23 @@ export function attachWargameCombatLayer(map: MapboxMap): () => void {
     },
   });
 
+  const pushMissiles = frameSource(map, SRC_MISSILES), pushTrails = frameSource(map, SRC_MISSILE_TRAILS), pushExplosions = frameSource(map, SRC_EXPLOSIONS);
   const refresh = () => {
     if (!map.getStyle()) return;
     const state = scenarioStore.getState();
     const simSec = wargameClock.getSimTime();
 
-    const missilesSrc = map.getSource(SRC_MISSILES) as mapboxgl.GeoJSONSource | undefined;
-    const trailsSrc = map.getSource(SRC_MISSILE_TRAILS) as mapboxgl.GeoJSONSource | undefined;
-    const expSrc = map.getSource(SRC_EXPLOSIONS) as mapboxgl.GeoJSONSource | undefined;
-
-    if (missilesSrc) missilesSrc.setData(buildMissilesFC(state.missiles));
-    if (trailsSrc) trailsSrc.setData(buildTrailsFC(state.missiles, new Map(state.missiles.map((m) => [m.id, m]))));
-    if (expSrc) expSrc.setData(buildExplosionsFC(state.explosions, simSec));
+    pushMissiles(buildMissilesFC(state.missiles));
+    pushTrails(buildTrailsFC(state.missiles, new Map(state.missiles.map((m) => [m.id, m]))));
+    pushExplosions(buildExplosionsFC(state.explosions, simSec));
   };
 
   refresh();
   // 飛彈位置每 tick 變化 → 訂閱 scenarioStore；
-  // 爆炸 radius/opacity 依時間衰減 → 加 RAF 確保平滑
+  // 爆炸 radius/opacity 依時間衰減 → 加 RAF 確保平滑；模擬時間沒動就不重算
   const unsubScenario = scenarioStore.subscribe(refresh);
-  let raf = 0;
-  const loop = () => { refresh(); raf = requestAnimationFrame(loop); };
+  let raf = 0, last = -1;
+  const loop = () => { const t = wargameClock.getSimTime(); if (t !== last) { last = t; refresh(); } raf = requestAnimationFrame(loop); };
   raf = requestAnimationFrame(loop);
 
   return () => {

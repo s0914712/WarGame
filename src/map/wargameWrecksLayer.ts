@@ -8,6 +8,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
 import { wargameClock } from "../wargame/clock";
 import type { Wreck } from "../wargame/types";
+import { frameSource } from "./frameSource";
 
 const SRC_ID = "wg-wrecks-src";
 const SYM_ID = "wg-wrecks-symbol";
@@ -81,20 +82,20 @@ export function attachWargameWrecksLayer(map: MapboxMap): () => void {
     },
   });
 
+  const push = frameSource(map, SRC_ID);
   const refresh = () => {
     if (!map.getStyle()) return;
     const state = scenarioStore.getState();
     const simSec = wargameClock.getSimTime();
     const sideColorMap = new Map(state.scenario.sides.map((s) => [s.id, s.colorPrimary]));
-    const src = map.getSource(SRC_ID) as mapboxgl.GeoJSONSource | undefined;
-    if (src) src.setData(buildFC(state.wreckages, simSec, sideColorMap));
+    push(buildFC(state.wreckages, simSec, sideColorMap));
   };
 
   refresh();
   const unsub = scenarioStore.subscribe(refresh);
-  // 沿用 combat layer 的 RAF 更新 — 殘骸 opacity 也要平滑變化
-  let raf = 0;
-  const loop = () => { refresh(); raf = requestAnimationFrame(loop); };
+  // 沿用 combat layer 的 RAF 更新 — 殘骸 opacity 也要平滑變化；模擬時間沒動就不重算
+  let raf = 0, last = -1;
+  const loop = () => { const t = wargameClock.getSimTime(); if (t !== last) { last = t; refresh(); } raf = requestAnimationFrame(loop); };
   raf = requestAnimationFrame(loop);
 
   return () => {

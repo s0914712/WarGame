@@ -6,6 +6,7 @@
  */
 import type { Map as MapboxMap } from "mapbox-gl";
 import { scenarioStore } from "../wargame/scenarioStore";
+import { frameSource } from "./frameSource";
 
 const SRC_ID = "wg-selection-src";
 const RING_OUTER = "wg-selection-outer";
@@ -58,19 +59,23 @@ export function attachWargameSelectionLayer(map: MapboxMap): () => void {
     },
   });
 
+  const push = frameSource(map, SRC_ID);
+  let any = false;
   const refreshData = () => {
     if (!map.getStyle()) return;
-    const src = map.getSource(SRC_ID) as mapboxgl.GeoJSONSource | undefined;
-    if (src) src.setData(buildFC());
+    const fc = buildFC();
+    any = fc.features.length > 0;
+    push(fc);
   };
+  refreshData();
 
   const unsub = scenarioStore.subscribe(refreshData);
 
-  // RAF 動畫：脈動 radius / opacity
+  // RAF 動畫：脈動 radius / opacity（沒選單位就不動，讓地圖能停下來）
   let raf = 0;
   const start = performance.now();
   const loop = () => {
-    if (map.getStyle()) {
+    if (any && map.getStyle()) {
       const t = (performance.now() - start) / 1000;
       const phase = (Math.sin(t * 2.4) + 1) * 0.5;       // 0..1
       if (map.getLayer(RING_OUTER)) {
