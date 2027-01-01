@@ -143,7 +143,7 @@ export function presetProfile(id: TargetPriorityPresetId, blend = DEFAULT_BLEND)
 }
 
 /**
- * 陣營優序的文字摘要（給 LLM / MCP 狀態匯出）：高到低排列，0 分類別列為不攻擊。
+ * 陣營優序的文字摘要（給 MCP 狀態匯出）：高到低排列，0 分類別列為不攻擊。
  */
 export function describeProfile(profile: TargetPriorityProfile): {
   ranked: { category: TargetCategory; weight: number }[];

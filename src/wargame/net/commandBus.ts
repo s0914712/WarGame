@@ -1,5 +1,5 @@
 /**
- * 指令唯一出口（Editor / LLM 面板共用）。
+ * 指令唯一出口（編輯器、右鍵選單、火力分配…共用）。
  *
  *   - 單人（off）  → scenarioStore.enqueueCommand（原行為）
  *   - host         → 本機 enqueue（simAtSec 用 host 時間）+ 寫 wg_commands 當 log

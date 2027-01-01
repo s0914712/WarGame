@@ -59,7 +59,7 @@ export function CinemaControls({ map, bottomOffset = 0 }: { map: MapboxMap | nul
 
   return (
     <>
-      {/* 開關鈕：在 LLM 鈕上方 */}
+      {/* 開關鈕 */}
       <button
         onClick={() => (snap.active ? cinemaDirector.stop() : cinemaDirector.start(map))}
         className="wg-btn"

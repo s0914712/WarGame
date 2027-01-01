@@ -11,7 +11,6 @@ import { attachWargameGrgLayer } from "./map/wargameGrgLayer";
 import { grgStore } from "./wargame/editor/grgStore";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./wargame/styles.css";
-import { LLMPanel } from "./components/LLMPanel";
 import { CinemaControls } from "./components/CinemaControls";
 import { BattleStatsHud } from "./components/BattleStatsHud";
 import { UnitPalette, CAMERA_REQUEST_EVENT } from "./components/UnitPalette";
@@ -92,7 +91,7 @@ import { attachWargameBearingLayer } from "./map/wargameBearingLayer";
 import { loadWargameSymbols } from "./wargame/symbology/loadSymbols";
 import { registerFlagMarkers } from "./wargame/symbology/flagMarkers";
 import { useSimLoop } from "./hooks/useSimLoop";
-import { useAiSideLoop } from "./hooks/useAiSideLoop";
+import { useRedOpponent } from "./hooks/useRedOpponent";
 import { INITIAL_STYLE_ID, applyStyleExtras, isLocalStyle, localMapOptions, rememberPackStyle, rememberedPackStyle, resolveMapStyle, setupMapboxToken, styleKey } from "./map/offlineBasemap";
 import { OFFLINE_STYLE_ID } from "./wargame/mapStyles";
 import { mapPackStore } from "./map/mapPack";
@@ -105,7 +104,6 @@ import { WargameMobileLayout } from "./components/wargame/WargameMobileLayout";
 import { DesktopTopBar, TOP_BAR_HEIGHT } from "./components/wargame/DesktopTopBar";
 import { CommandConsole, CONSOLE_HEIGHT } from "./components/wargame/CommandConsole";
 import { PlanModeUnitCard } from "./components/wargame/PlanModeUnitCard";
-import { AiCommanderHud } from "./components/wargame/AiCommanderHud";
 import { LANDING_BG, LANDING_ART } from "./components/landingArt";
 import { bootLoader } from "./lib/bootLoader";
 import { installPressFeedback } from "./lib/pressFeedback";
@@ -195,7 +193,6 @@ export default function WargameApp() {
   const [bootDone, setBootDone] = useState(false);
   const [artReady, setArtReady] = useState(false);
   const bootRef = useRef({ art: false, style: false, tiles: false });
-  const [llmOpen, setLlmOpen] = useState(false);
   const [styleId, setStyleId] = useState(INITIAL_STYLE_ID);
   // 離線地圖資料包換了 → 使用中的道路 / 衛星底圖要重建
   const packVersion = useSyncExternalStore(mapPackStore.subscribe, () => mapPackStore.get().version);
@@ -249,7 +246,7 @@ export default function WargameApp() {
   const planMode = useSyncExternalStore(editorStore.subscribe, isPlaceMode, isPlaceMode);
 
   useSimLoop();
-  useAiSideLoop();
+  useRedOpponent();
   useCameraFollow(mapRef.current);
   const openCheat = useCallback(() => setCheatOpen(true), []);
   useWargameHotkeys({ onOpenCheat: openCheat });
@@ -854,17 +851,11 @@ export default function WargameApp() {
       )}
       <RouteNoticeBanner top={isMobile ? 72 : TOP_BAR_HEIGHT + 12} />
       <PlayerRosterHUD isMobile={isMobile} top={isMobile ? undefined : TOP_BAR_HEIGHT + 12} />
-      {/* LLM 面板：桌面 / 行動版共用（行動版由選單抽屜開啟），故移出 !demoMode 分支 */}
-      <LLMPanel open={llmOpen} onClose={() => setLlmOpen(false)} />
       <UnitContextMenu />
       <AmmoStatsPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       <FirePanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} map={mapRef.current} />
       <TurnPanel top={isMobile ? 64 : TOP_BAR_HEIGHT + 8} isMobile={isMobile} />
       <TurnBriefModal map={mapRef.current} isMobile={isMobile} />
-      {/* LLM 接手指揮時的浮動研判小卡（關掉面板看地圖用） */}
-      {!demoMode && !llmOpen && (
-        <AiCommanderHud top={isMobile ? 64 : TOP_BAR_HEIGHT + 12} onOpenPanel={() => setLlmOpen(true)} />
-      )}
 
       {/* Demo Mode 隱藏所有其他控制 */}
       {!demoMode && (
@@ -874,7 +865,6 @@ export default function WargameApp() {
             isLandscape={isLandscape}
             styleId={styleId}
             onStyleChange={changeStyle}
-            onOpenLlm={() => setLlmOpen(true)}
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}
           />
@@ -885,7 +875,6 @@ export default function WargameApp() {
             map={mapRef.current}
             styleId={styleId}
             onStyleChange={changeStyle}
-            onOpenLlm={() => setLlmOpen(true)}
             onOpenBriefing={() => setBriefingOpen(true)}
             onOpenCheat={() => setCheatOpen(true)}
           />

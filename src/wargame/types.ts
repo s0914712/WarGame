@@ -516,7 +516,7 @@ export interface EngagementEvent {
 /**
  * 陣營控制權：
  *   - human：人玩，可在 UI 編輯 / 規劃航線
- *   - ai：由 LLM 或 scriptedAi 自動操作（Phase 7b/7c）
+ *   - ai：由電腦對手（scriptedAiV2）或 MCP 對戰的模型自動操作
  *   - scripted：只跑場景預設指令，不主動下命令
  */
 export type SideOwnership = "human" | "ai" | "scripted";

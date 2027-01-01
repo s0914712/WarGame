@@ -9,7 +9,7 @@ import { turnStore, sideLabel, type TurnRole } from "../../wargame/turn/turnStor
 import { scenarioStore } from "../../wargame/scenarioStore";
 import { wargameClock, formatTPlus } from "../../wargame/clock";
 import { useLang } from "../../wargame/i18n/lang";
-import { describeCommand } from "../../wargame/llm/adversary";
+import { describeCommand } from "../../wargame/io/commandText";
 import { FloatingWindow } from "./FloatingWindow";
 import type { Command, SideId } from "../../wargame/types";
 

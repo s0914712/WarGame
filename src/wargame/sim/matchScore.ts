@@ -1,5 +1,5 @@
 /**
- * Match Score — 給「紅方 LLM 跑共軍登陸」場景的計分。
+ * Match Score — 給「紅方跑共軍登陸」場景的計分（MCP 對戰評比用）。
  *
  * 設計：紅方視角，分數越高代表 AI 越會打。
  *   +30 / 已成立的灘頭（hold_area 持滿 forSec）

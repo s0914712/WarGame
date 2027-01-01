@@ -1,7 +1,8 @@
 /**
  * 行動版「設定」面板內容 — 原右側抽屜的次要控制，改為底部 dock 內的流式內容。
- * 場景 / 底圖 / 視角 POV / 錄製回放 + 動作鈕（LLM・簡報・教學・說明・Demo・返回主選單）。
+ * 場景 / 底圖 / 視角 POV / 錄製回放 + 動作鈕（電腦對手・簡報・教學・說明・Demo・返回主選單）。
  */
+import { useSyncExternalStore } from "react";
 import { assetPanelStore } from "./AssetPanel";
 import { rulerStore } from "../../map/rulerTool";
 import type { Map as MapboxMap } from "mapbox-gl";
@@ -19,6 +20,8 @@ import { AutoRouteToggle } from "./AutoRouteToggle";
 import { ScheduleCsvButton } from "./ScheduleCsvButton";
 import { ammoStatsStore } from "./AmmoStatsPanel";
 import { firePlanStore } from "../../wargame/editor/firePlanStore";
+import { opponentStore } from "../../wargame/ai/opponentStore";
+import { netStore } from "../../wargame/net/netStore";
 import { PovSwitcher } from "../PovSwitcher";
 import { ReplayPanel } from "../ReplayPanel";
 import { uiStore } from "../../wargame/uiStore";
@@ -34,7 +37,6 @@ interface Props {
   map: MapboxMap | null;
   styleId: string;
   onStyleChange: (id: string) => void;
-  onOpenLlm: () => void;
   onOpenBriefing: () => void;
   onOpenCheat: () => void;
   /** 收起底部 dock（開六角格圖層面板時讓出地圖） */
@@ -42,10 +44,12 @@ interface Props {
 }
 
 export function WargameMobileSettings({
-  map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat, onCloseDock,
+  map, styleId, onStyleChange, onOpenBriefing, onOpenCheat, onCloseDock,
 }: Props) {
   const en = useLang() === "en";
   const L = (zh: string, e: string) => (en ? e : zh);
+  const opponentOn = useSyncExternalStore(opponentStore.subscribe, opponentStore.isOn, opponentStore.isOn);
+  const net = useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 4 }}>
       <Section label={L("場景", "Scenario")}>
@@ -123,7 +127,10 @@ export function WargameMobileSettings({
 
       <Section label={L("動作", "Actions")}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-          <ActionBtn Icon={Bot} label={L("LLM 介接", "LLM link")} onClick={onOpenLlm} primary />
+          {net.role !== "client" && (
+            <ActionBtn Icon={Bot} testId="mobile-opponent" primary={opponentOn} onClick={() => opponentStore.toggle()}
+              label={opponentOn ? L("紅方電腦對手：開", "Red opponent: on") : L("紅方電腦對手：關", "Red opponent: off")} />
+          )}
           <ActionBtn Icon={Crosshair} label={L("資產 / 攻擊優序", "Assets / priority")} onClick={() => assetPanelStore.toggle()} />
           <ActionBtn Icon={Ruler} label={L("尺規", "Ruler")} onClick={() => rulerStore.setActive(!rulerStore.isActive())} />
           <ActionBtn Icon={Swords} label={L("場景簡報", "Briefing")} onClick={onOpenBriefing} />
@@ -146,11 +153,12 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function ActionBtn({ Icon, label, onClick, primary = false }: {
-  Icon: typeof Bot; label: string; onClick: () => void; primary?: boolean;
+function ActionBtn({ Icon, label, onClick, primary = false, testId }: {
+  Icon: typeof Bot; label: string; onClick: () => void; primary?: boolean; testId?: string;
 }) {
   return (
     <button
+      data-testid={testId}
       onClick={onClick}
       className="wg-btn"
       style={{

@@ -8,12 +8,12 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 33 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 33 種單位 / 戰鬥模擬
 - **`?mode=search`**：獨立無人機搜索規劃器 — IAMSAR 掃掠寬度 / POD / 蒙地卡羅 / 六大圖形（中英雙語）
 
 兵棋部分的完整文件見 [`WARGAME.md`](./WARGAME.md)（專案說明 / 模組地圖 / 架構 / 多方對戰 roadmap）。
 
-兵棋相關目錄：`src/wargame/*`、`src/WargameApp.tsx`、`src/map/wargame*.ts`、`src/components/{WargameClockHUD, UnitEditorPanel, EngagementLog, LLMPanel}.tsx`。
+兵棋相關目錄：`src/wargame/*`、`src/WargameApp.tsx`、`src/map/wargame*.ts`、`src/components/{WargameClockHUD, UnitEditorPanel, EngagementLog}.tsx`。
 入口：`src/main.tsx` 根據 `?mode=` 分流。
 
 ## Session 開頭必讀（記憶迴圈）
@@ -141,7 +141,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 - **電子戰 / 無人艇 / 特戰進階**：雷達開關機 + ESM 測向、反輻射飛彈 `arm`、陣地轉換、誘餌雷達 / 假艦（`sim/deception.ts` `apparentKind`）、射控品質；SOF 潛伏 / 爆破 / 登載；USV 自殺 / 蜂群 / 警戒 / 布雷（`sim/mines.ts`）；布雷艦 `minelayer`（分批 `mineBatch`）/ 掃雷艦 `minesweeper`（`catalog.mcm` 偵知 + 掃除）/ Plan Mode「海上雷區（地形）」預置雷區（`Scenario.mines`、`editor/minefieldStore.ts`）；戰損評估 BDA。引擎 `sim/electronicWarfare.ts`，開關 `scenario.ewModel`（設 false 關閉）。見 `WARGAME.md` §8.12。
 - **回合制（檔案交換）**：頂部 ⚔ 面板；玩家匯入狀態檔 → 規劃（時鐘鎖定 `wargameClock.setLocked`）→ 匯出計畫卡；統裁（兼一方）匯入計畫卡 → 開始統裁 → 暫停自動匯出下一回合狀態檔（依玩家方迷霧過濾）。純函式 `src/wargame/io/turnFiles.ts`、狀態 `src/wargame/turn/turnStore.ts`。載入計畫卡 / 狀態檔 / 完整存檔後自動跳出「變更說明」大視窗（可略過、可關自動，面板「變更說明」再開；純函式 `io/turnBrief.ts`、`turn/turnBriefStore.ts`、`TurnBriefModal.tsx`）。見 `WARGAME.md` §8.13。
 - **民防 / 地下設施參考圖層**：地圖選單勾「防空疏散避難設施」（警政署全台 ~8 萬處，聚合顯示）/「下水道」（臺北 / 桃園 / 嘉義市，線色 = 人員通行性、縮放 ≥ 15 顯示人孔），勾了才抓 `public/geo/wg_*.geojson.gz`（gzip GeoJSON，`scripts/fetch/fetch-air-raid-shelters.mjs` / `fetch-sewers.py` 重新產生）；離線版已內嵌，「載入圖層檔…」可換新版（存 IndexedDB）。狀態 `src/wargame/civil/civilLayerStore.ts`、圖層 `src/map/civilDefenseLayer.ts`。見 `WARGAME.md` §8.18。
-- **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
+- **AI 介接介面已移除**（2027-01）：app 不連任何 AI 服務，沒有 LLM 面板 / API key 設定，`src/wargame/llm/` 只給 `mcp-server/` 與評測腳本（Node）用，app 端不要匯入。紅方自動對手 = 內建規則 `src/wargame/ai/scriptedAiV2.ts`（不連網），開關 `ai/opponentStore.ts`、迴圈 `src/hooks/useRedOpponent.ts`。見 `WARGAME.md` §二。
 
 ## Wargame 資料模型守則
 

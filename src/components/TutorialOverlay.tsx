@@ -23,8 +23,8 @@ interface Step {
 const STEPS: Step[] = [
   {
     title: { zh: "歡迎來到台灣兵棋", en: "Welcome to Taiwan Wargame" },
-    body: { zh: "這是一個可暫停即時制的台海兵推平台。8 個快速導覽帶你走完所有面板。",
-            en: "Pausable real-time Taiwan Strait wargame. An 8-step quick tour of every panel." },
+    body: { zh: "這是一個可暫停即時制的台海兵推平台。7 個快速導覽帶你走完所有面板。",
+            en: "Pausable real-time Taiwan Strait wargame. A 7-step quick tour of every panel." },
     anchor: "center",
   },
   {
@@ -35,8 +35,8 @@ const STEPS: Step[] = [
   },
   {
     title: { zh: "場景 / 視角 / 選單", en: "Scenario / POV / Menu" },
-    body: { zh: "頂部列右側：切換場景、視角（POV）、FoW、Plan Mode、語言、LLM。☰ 選單收納底圖、錄製 / 回放、簡報與教學。",
-            en: "Right side of the top bar: scenario, POV, FoW, Plan Mode, language, LLM. The ☰ menu holds base map, record/replay, briefing and help." },
+    body: { zh: "頂部列右側：切換場景、視角（POV）、FoW、Plan Mode、語言、電腦對手。☰ 選單收納底圖、錄製 / 回放、簡報與教學。",
+            en: "Right side of the top bar: scenario, POV, FoW, Plan Mode, language, computer opponent. The ☰ menu holds base map, record/replay, briefing and help." },
     anchor: "top-right",
   },
   {
@@ -62,12 +62,6 @@ const STEPS: Step[] = [
     body: { zh: "頂部列 📋 Plan 鈕（或 ☰ 選單）→ Plan Mode：選陣營 + 單位種類 → 點地圖放單位；選中單位後可在控制台刪除，或右鍵單位 → 刪除單位。",
             en: "Top-bar 📋 Plan button (or ☰ menu) → Plan Mode: pick side + unit kind, click the map to place; delete a selected unit from the console, or right-click it → Delete unit." },
     anchor: "left",
-  },
-  {
-    title: { zh: "🤖 LLM 介接", en: "🤖 LLM Bridge" },
-    body: { zh: "頂部列 LLM 鈕：給 LLM 看當前狀態 / 套用 LLM 產出的指令 / 啟用自動駕駛讓 AI 操控某一方。",
-            en: "LLM button in the top bar: feed state JSON to an LLM, paste its commands back, or let an AI drive a side." },
-    anchor: "top-right",
   },
 ];
 

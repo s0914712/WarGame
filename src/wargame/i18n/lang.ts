@@ -79,27 +79,6 @@ const ZH: Dict = {
   "Free placement, no enemies": "自由擺放、無敵方",
   "Pick a side and fight": "選邊作戰",
 
-  // LLM panel
-  "LLM Bridge": "LLM 介接",
-  "Current State": "當前狀態",
-  "Apply Commands": "套用指令",
-  "Schema": "Schema",
-  "AI Autopilot": "自動駕駛",
-  "Scoreboard": "比分",
-  "Copy": "複製",
-  "Execute": "執行",
-  "Load Example": "載入範例",
-  "Test Call (no commands applied)": "測試呼叫（不會套用指令）",
-  "Reset to .env": "重設為 .env",
-  "Model": "Model",
-  "Endpoint": "Endpoint",
-  "API Key": "API Key",
-  "Temperature": "Temperature",
-  "Decision interval (sim sec)": "決策間隔（sim sec）",
-  "AI Mode": "AI 模式",
-  "Controlled side": "控制陣營",
-  "Enable AI Adversary": "啟用 AI Adversary",
-
   // Engagement log / generic
   "Engagement Log": "戰報",
   "Close": "關閉",

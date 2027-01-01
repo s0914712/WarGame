@@ -1,5 +1,5 @@
 /**
- * 戰力保存率 — 勝負判定（time_limit / attrition）、目標 HUD、LLM 戰場摘要共用的純函式。
+ * 戰力保存率 — 勝負判定（time_limit / attrition）、目標 HUD、MCP 戰場摘要共用的純函式。
  *
  * 開局兵力表（roster）：SimulationState.roster（loadScenario 建立；Plan Mode 增刪單位同步更新）。
  * 舊存檔沒有 roster → 退回場景初始單位表 scenario.units。

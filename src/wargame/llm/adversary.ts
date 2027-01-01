@@ -1,7 +1,7 @@
 /**
- * LLM AI 指揮官（Adversary）—— 戰場摘要、prompt、回應解析、跨回合記憶。
+ * MCP benchmark 的 LLM 指揮官（Adversary）—— 戰場摘要、prompt、回應解析、跨回合記憶。
  *
- * 瀏覽器（useAiSideLoop / LLMPanel）與 Node（mcp-server benchmark、評測腳本）共用，
+ * 只給 Node 端用（mcp-server benchmark、評測腳本）；app 內的 LLM 介接介面已移除，不要再從 app 匯入 llm/ 底下的檔案。
  * 純函式：只讀 scenarioStore 的權威 state（simTimeSec 也取 state，不讀 wargameClock）。
  *
  * 與舊版「整包 buildStateExport 丟給 LLM」的差異：
@@ -19,6 +19,7 @@ import { loadoutOf, weaponCanHit } from "../catalog/weapons";
 import { describeProfile } from "../sim/targetPriority";
 import { haversineKm, bearingDeg } from "../sim/geo";
 import { formatTPlus } from "../clock";
+import { describeCommand } from "../io/commandText";
 import { coalitionOf, rosterOf, strengthOf, timeLimitVerdict } from "../sim/strength";
 import type { LngLat, SideId, Unit } from "../types";
 import type { LlmCommandResult } from "./schema";
@@ -300,12 +301,12 @@ const RULES_ZH = `# 你的角色
 - 每回合 3–10 條指令，只命令 ownUnits 中的單位。已在執行合理任務（movingTo / engaging）的單位不必重複下令。
 - 只能使用上列指令種類。`;
 
-/** 指揮策略（使用者在面板選），附加在 system prompt 最後 */
-export const STRATEGY_TEXT: Record<string, { label: string; labelEn: string; hint: string; hintEn: string; prompt: string }> = {
-  balanced: { label: "均衡", labelEn: "Balanced", hint: "依兵力對比自行判斷攻守", hintEn: "Attack or defend based on the force ratio", prompt: "依 outlook 與兵力對比自行判斷攻守。" },
-  aggressive: { label: "積極進攻", labelEn: "Aggressive", hint: "主動推進、集中火力，可接受損失", hintEn: "Push forward, mass fires, accept losses", prompt: "積極進攻：主動推進、集中火力擊殺敵人，可接受合理損失；不要長時間按兵不動。" },
-  defensive: { label: "保守防守", labelEn: "Defensive", hint: "保存兵力、防區外打擊、守住目標區", hintEn: "Preserve forces, stand-off strikes, hold objectives", prompt: "保守防守：保存兵力優先，盡量 stand-off、守住己方目標區，只打有把握的目標。" },
-  recon: { label: "偵察優先", labelEn: "Recon first", hint: "先建立完整接觸圖，再擇機打擊", hintEn: "Build a full contact picture, then strike", prompt: "偵察優先：先用無人機 / 戰機 / 雷達建立完整接觸圖，再對已分類的高價值目標集中打擊。" },
+/** 指揮策略，附加在 system prompt 最後 */
+const STRATEGY: Record<string, string> = {
+  balanced: "依 outlook 與兵力對比自行判斷攻守。",
+  aggressive: "積極進攻：主動推進、集中火力擊殺敵人，可接受合理損失；不要長時間按兵不動。",
+  defensive: "保守防守：保存兵力優先，盡量 stand-off、守住己方目標區，只打有把握的目標。",
+  recon: "偵察優先：先用無人機 / 戰機 / 雷達建立完整接觸圖，再對已分類的高價值目標集中打擊。",
 };
 
 export function buildAdversaryPrompts(
@@ -320,8 +321,8 @@ export function buildAdversaryPrompts(
     if (mem.orders?.length) memLines.push(`上回合已下達：${mem.orders.slice(0, 10).join("；")}`);
     if (mem.rejections?.length) memLines.push(`上回合被拒的指令（請修正，不要重犯）：\n- ${mem.rejections.slice(0, 8).join("\n- ")}`);
   }
-  const strat = STRATEGY_TEXT[opts.strategy ?? "balanced"] ?? STRATEGY_TEXT.balanced!;
-  const system = `${RULES_ZH}\n\n你指揮 side "${sideId}"（${brief.you.name}）。約每 ${opts.intervalSec} 模擬秒呼叫你一次。\n\n# 指揮官指定策略\n${strat.prompt}`;
+  const strategy = STRATEGY[opts.strategy ?? "balanced"] ?? STRATEGY.balanced!;
+  const system = `${RULES_ZH}\n\n你指揮 side "${sideId}"（${brief.you.name}）。約每 ${opts.intervalSec} 模擬秒呼叫你一次。\n\n# 指揮官指定策略\n${strategy}`;
   const user = [
     memLines.length ? `# 回合記憶\n${memLines.join("\n")}` : "",
     `# 戰場（你的視角；只含你已偵測到的敵方）\n${JSON.stringify(brief)}`,
@@ -353,61 +354,6 @@ export function parseAdversaryResponse(parsed: unknown): AdversaryTurn {
     ? o.commands.map((c) => (c && typeof c === "object" && typeof (c as { reason?: unknown }).reason === "string" ? (c as { reason: string }).reason : ""))
     : [];
   return { assessment, reasons, doc: o };
-}
-
-/** 一行指令摘要（記憶 / UI 用） */
-export function describeCommand(c: unknown, en = false): string {
-  if (!c || typeof c !== "object") return "?";
-  const x = c as Record<string, unknown>;
-  const onOff = (v: unknown) => (en ? (v ? "on" : "off") : (v ? "開" : "關"));
-  switch (x.kind) {
-    case "set_waypoints": {
-      const w = Array.isArray(x.waypoints) ? x.waypoints : [];
-      const last = w[w.length - 1] as number[] | undefined;
-      const to = last ? `[${last.map((n) => Number(n).toFixed(2)).join(",")}]` : "?";
-      return en
-        ? `${x.unitId} move→${to}${w.length > 1 ? ` (${w.length} pts)` : ""}`
-        : `${x.unitId} 移動→${to}${w.length > 1 ? `（${w.length} 點）` : ""}`;
-    }
-    case "engage": return en ? `${x.unitId} engage ${x.targetUnitId}` : `${x.unitId} 攻擊 ${x.targetUnitId}`;
-    case "set_speed": return en ? `${x.unitId} speed ${x.speedKnots}kn` : `${x.unitId} 速度 ${x.speedKnots}kn`;
-    case "hold": return en ? `${x.unitId} hold` : `${x.unitId} 停止`;
-    case "set_roe": return `${x.unitId} ROE ${x.roe}`;
-    case "set_active_sonar": return `${x.unitId} ${en ? "active sonar" : "主動聲納"} ${onOff(x.on)}`;
-    case "set_towed_array": return `${x.unitId} ${en ? "towed array" : "拖曳陣列"} ${onOff(x.on)}`;
-    case "set_depth": return `${x.unitId} ${en ? "depth" : "深度"} ${x.depthM}m`;
-    case "deploy_sonobuoys": return `${x.unitId} ${en ? "sonobuoys" : "佈聲標"} ×${x.count}`;
-    case "set_radar": return `${x.unitId} ${en ? "radar" : "雷達"} ${onOff(x.on)}`;
-    case "relocate": return `${x.unitId} ${en ? "relocate" : "陣地轉換"}`;
-    case "set_hide": return `${x.unitId} ${en ? "hide" : "潛伏"} ${onOff(x.on)}`;
-    case "lay_mines": return `${x.unitId} ${en ? "lay mines" : "布雷"}`;
-    case "embark": return `${x.unitId} ${en ? "embark on" : "登上"} ${x.carrierId}`;
-    case "disembark": return `${x.unitId} ${en ? "disembark" : "放下特戰"}`;
-    default: return `${x.unitId ?? "?"} ${String(x.kind)}`;
-  }
-}
-
-/** UI 用：每條指令的摘要 / 理由 / 套用結果 */
-export interface AiOrderView {
-  text: string;
-  /** 英文摘要（介面語言 = en） */
-  textEn?: string;
-  reason: string;
-  status: "applied" | "rejected";
-  note?: string;
-}
-
-export function ordersView(turn: AdversaryTurn, result: LlmCommandResult): AiOrderView[] {
-  const cmds = (turn.doc as { commands?: unknown[] }).commands ?? [];
-  const byIdx = new Map(result.results.map((r) => [r.index, r]));
-  const out: AiOrderView[] = cmds.map((c, i) => {
-    const r = byIdx.get(i);
-    const note = !r ? undefined : r.status === "rejected" ? r.reason : r.warnings?.join("；");
-    return { text: describeCommand(c), textEn: describeCommand(c, true), reason: turn.reasons[i] ?? "", status: r?.status ?? "rejected", ...(note ? { note } : {}) };
-  });
-  // document 層級錯誤（index -1）
-  for (const r of result.results) if (r.index < 0 && r.status === "rejected") out.push({ text: "（整份指令）", textEn: "(whole command document)", reason: "", status: "rejected", note: r.reason });
-  return out;
 }
 
 /** 依本回合結果產生下回合記憶 */

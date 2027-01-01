@@ -16,7 +16,7 @@
 - 偵測 + 戰爭迷霧 + 隱身（stealth）
 - 航線規劃編輯器 + 驗證（地形 / 油料 / 時間）
 - 自動接戰（auto-engage）+ 飛彈飛行 + 命中判定 + 戰報
-- LLM JSON 介接（state out / commands in / result back）
+- 紅方電腦對手（內建規則，不連網，頂部機器人按鈕開關）
 
 兩種模式並存：
 - 預設 / `?mode=civilian` → 原視覺化（App.tsx）
@@ -54,7 +54,7 @@
 - `loadScenario(s)` — 重置整個世界
 - `setSelectedUnitId(id)` / `getSelectedUnit()` — UI 選單位
 - `updateUnitAttribute(id, key, value)` — slider 即時改 core
-- `enqueueCommand(cmd)` — 編輯器與 LLM 都走這
+- `enqueueCommand(cmd)` — 編輯器、電腦對手、MCP 都走這
 - `isFogOfWar() / setFogOfWar(v)` — FoW 嚴格 / 寬鬆切換
 - `subscribe(cb)` — symbol / route / radar / log 層全部訂閱
 
@@ -155,14 +155,24 @@
 - 圖層 `map/wargameGrayzoneLayer.ts`（六角格之上、單位之下；換算航速超過合理值（漁船 18 kn、其他 35 kn）的 AIS 跳點斷線）；
   UI：桌面頂部列「情資」、行動版設定面板（`components/wargame/GrayzonePanel.tsx`）。純本機顯示，不進模擬、不同步多人。
 
-### `src/wargame/llm/` — LLM 介接
+### `src/wargame/ai/` — 紅方電腦對手（內建規則，不連網）
+| 檔 | 用途 |
+|---|---|
+| `scriptedAiV2.ts` | `runScriptedAiV2Tick(side)`：照單位角色與火力數學下命令（繞陸地、雷達打帶跑、協同齊射）。純函式，決定性 |
+| `opponentStore.ts` | 開關（存 localStorage `wargame.redOpponent.v1`）。頂部機器人按鈕 / 行動版設定頁共用同一個開關 |
+
+app 內的 AI 介接介面（LLM 面板、API key 設定、研判小卡、瀏覽器直連）**2027-01 已移除**：app 不再連任何 AI 服務。舊瀏覽器裡存的設定（可能含 API key）開啟 app 時自動刪除。
+
+### `src/wargame/llm/` — 狀態 / 指令格式（只給 Node 端的 `mcp-server/` 與評測腳本用）
 | 檔 | 用途 |
 |---|---|
 | `schema.ts` | 3 個 document type：State / Commands / Result |
-| `exportState.ts` | scenarioStore → JSON（給 LLM 看的戰場態勢） |
-| `applyCommands.ts` | LLM JSON → 驗證 → enqueue → 回 result |
-| `schemaDoc.ts` | Markdown schema doc（給 LLM 當 system prompt） |
-| `adversary.ts` | AI 指揮官：符合戰爭迷霧的精簡戰場摘要（射程內目標 / 威脅圈 / 勝利條件與時限勝負預估）、策略、assessment + 每條指令 reason、跨回合記憶。瀏覽器自動駕駛與 MCP benchmark 共用 |
+| `exportState.ts` | scenarioStore → JSON（戰場態勢） |
+| `applyCommands.ts` | 指令 JSON → 驗證 → enqueue → 回 result |
+| `schemaDoc.ts` | Markdown schema doc（system prompt） |
+| `adversary.ts` | MCP benchmark 的指揮官：符合戰爭迷霧的精簡戰場摘要（射程內目標 / 威脅圈 / 勝利條件與時限勝負預估）、策略、assessment + 每條指令 reason、跨回合記憶 |
+
+**app 端（`src/components`、`src/hooks`、`src/map`、`WargameApp.tsx`）不要匯入這個資料夾。**
 
 支援 5 種指令：`set_waypoints`、`set_speed`、`engage`、`hold`、`update_attributes`。
 
@@ -184,8 +194,6 @@
 | `WargameClockHUD.tsx` | 左上 T+ 顯示 + 暫停按鈕 + 速率切換 + FoW 開關 |
 | `UnitEditorPanel.tsx` | 右側選中單位面板：5 slider + 規劃航線 / 驗證 |
 | `EngagementLog.tsx` | 左下戰報滾動（含 50 條最近事件 + 摺疊） |
-| `LLMPanel.tsx` | 「AI 指揮官」modal：預設頁只填 API key / 模型 / 策略 / 指揮哪一方 →「取得 AI 研判」或「AI 接手指揮」；JSON / Schema / 腳本 AI / 比分收在進階 |
-| `wargame/AiCommanderHud.tsx` | AI 接手時地圖右上的浮動小卡：研判、意圖、各指令理由、停止 |
 | `SearchPlannerPanel.tsx` | 右側搜索規劃器：框搜索區 → 解算掃區時間 / POD / 建議架數與圖形 → 產生航線並指派 |
 
 ### `src/hooks/`
@@ -193,6 +201,7 @@
 |---|---|
 | `useWargameClock.ts` | RAF 驅動 `wargameClock.tickFromWall` + 同步寫 `timeStore` + UI snapshot |
 | `useSimLoop.ts` | 監聽 sim-time 變化 → 呼叫 `engine.step()`；每幀計算預算 40 ms，跑不動時時鐘退回到 engine 實際時間（自動降速，避免大場景高倍速越積越多卡死） |
+| `useRedOpponent.ts` | 電腦對手：每 60 模擬秒下一次命令；暫停、多人 client、該方由玩家操作、換場景時自動略過 / 重置 |
 
 ### 頂層
 | 檔 | 用途 |
@@ -222,9 +231,9 @@ UI 用 `useSyncExternalStore` + 快取 snapshot 訂閱；Mapbox layer 用 `subsc
 
 **Sub-tick guard**：60× 速率下單一 frame ≈ 0.96 秒 sim time，太粗。`step()` 切成 ≤ 0.5s 的 sub-tick 避免飛彈交戰時序錯亂。
 
-### 命令流（Editor / LLM 共用）
+### 命令流（編輯器 / 電腦對手 / MCP 共用）
 ```
-UI / LLM
+UI / 電腦對手 / MCP
   ↓ enqueueCommand(cmd)
 scenarioStore.pendingCommands
   ↓ engine.tick → applyDueCommands
@@ -245,7 +254,7 @@ units[id].waypoints / speed / engagingTargetId 改寫
 | 換戰鬥公式（Salvo / Lanchester） | 實作新 `CombatRuleSet`，engine 換 ruleSet |
 | 加新 unit attribute（不必改 schema） | 用 `unit.extensions[k]` + 加 `ExtensionKey` enum |
 | 加新移動限制（禁飛 / 天候） | `validate.ts` 加新 `RouteIssueType` |
-| 加新 LLM 命令 | `schema.ts` 加 union member + `applyCommands.ts` 加 switch case |
+| 加新 MCP 指令 | `schema.ts` 加 union member + `applyCommands.ts` 加 switch case |
 | 加新單位種類 | `UnitKind` enum + `UNIT_CATALOG` + `sidc.ts` 加 SIDC + `UnitPalette` KIND_OPTIONS + `scriptedAiV2.roleOf` + `UnitScene.domainOf` |
 | 換符號集（MIL-STD-2525D） | `loadSymbols.ts` 改 milsymbol 版本 / 加 standard option |
 | FoW 升級為 4 級漸進 | `detection.ts` 加 unknown/classified 計時器 + symbol layer 多 opacity 階段 |
@@ -263,19 +272,11 @@ units[id].waypoints / speed / engagingTargetId 改寫
 - UI 加「視角切換」（右上角 dropdown）
 - 同樣的 FoW / detection 規則套到任一視角
 
-### Phase 7b — LLM as Adversary（紅方 LLM 操控）
-- 新 hook `useAiSideLoop({ sideId: "red", intervalSec: 30 })`
-- 每 30 sim-sec：
-  1. 建 LLM state export（**只含紅方 POV** — 過濾 detectedBy.red）
-  2. 呼叫使用者設定的 LLM endpoint（Anthropic / OpenAI / 本地）
-  3. 收到 commands JSON → applyLlmCommands 加 `{ pauseFirst: false, sideFilter: "red" }`
-- `applyCommands.ts` 加 `sideFilter` 選項：拒絕對非該陣營單位的指令
-- UI：設定 LLM API key + interval
+### Phase 7b — LLM 操控紅方（❌ 已取消）
+曾做成瀏覽器內的 AI 介接面板，2027-01 依需求移除。要讓模型操作戰場只剩開發者用的 `mcp-server/`（Node 端，不在 app 裡）。
 
-### Phase 7c — 簡單腳本 AI（不用真 LLM）
-- `src/wargame/ai/scriptedAi.ts`：直接寫 if/else 邏輯
-- 例如：「敵方 < 100km → 退；自己彈藥充足 + 敵方未偵測自己 → 接近」
-- 跑相同的 useAiSideLoop pattern，只是換成 local function
+### Phase 7c — 電腦對手（✅ 已實作，不連網）
+- `src/wargame/ai/scriptedAiV2.ts` + `src/hooks/useRedOpponent.ts`，開關見 `src/wargame/ai/opponentStore.ts`
 
 ### Phase 7d — 多人線上對戰（✅ 已實作：Supabase host 權威制）
 
@@ -295,16 +296,16 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 | `src/wargame/net/netStore.ts` | `role: off / host / client`、房間、玩家、在線；`canControlSide()` / `canControlClock()` |
 | `src/wargame/net/session.ts` | 房間生命週期：建房 / 加入 / 認領 / 開始、host 廣播 loop、client 訂閱、重連 |
 | `src/wargame/net/snapshot.ts` | 快照格式（`epoch` + `seq`、events 增量 + 每 20 則 keyframe）、client 插值套用 |
-| `src/wargame/net/commandBus.ts` | `submitCommand()` — 所有 UI / LLM 面板指令唯一出口 |
+| `src/wargame/net/commandBus.ts` | `submitCommand()` — 所有 UI 指令唯一出口 |
 | `src/components/{AuthPanel, MultiplayerLobby, PlayerRosterHUD}.tsx` | 登入、大廳、遊戲內名單 |
 | `supabase/migrations/20260926*.sql` | `wg_*` 表 + RLS + Realtime authorization（已套用到 project `fyvaqwqnwgfutwfaaeei`） |
 
 **多人模式規則**
 - 單位指令一律走 `submitCommand()`，不要直接 `scenarioStore.enqueueCommand`（AI loop / 場景腳本只在 host 跑，例外）。
 - 只有 host 能暫停 / 調速；editor 規劃航線時不暫停（`pauseForPlanning()`）。
-- 多人模式隱藏 ScenarioPicker / UnitPalette / ReplayPanel，屬性 slider 與 LLM `update_attributes` 停用。
+- 多人模式隱藏 ScenarioPicker / UnitPalette / ReplayPanel，屬性 slider 停用。
 - 陣營玩家強制 FoW、POV 鎖定己方；旁觀者可切換。
-- AI loop 只在 host 跑，且跳過被玩家認領的陣營。
+- 電腦對手只在 host 跑，且跳過被玩家認領的陣營。
 - Host 每 30 秒及每次暫停時把快照寫進 `wg_room_snapshots`；重新整理後由「回到房間」還原（新 `epoch`，client 自動重置）。
 - supabase-js 查詢 builder 是 lazy thenable：`void client.from(...).upsert(...)` **不會送出**，必須 `await` 或 `.then()`。
 - 已知限制：v1 所有 client 都持有完整 state（FoW 只在渲染時過濾），可從 devtools 作弊；之後可改成 host 依陣營分別送出過濾後的快照。
@@ -367,7 +368,7 @@ GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 
 | 字型 | 不向 Mapbox 取 glyphs，`localFontFamily` 用系統字型在本機產生（含中文） |
 | 需要 WebGL 2 | Mapbox GL v3 需要 WebGL 2。離線 / 內網電腦常見「圖形加速關閉、VM、遠端桌面、舊驅動被列黑名單」→ 地圖引擎起不來（Chrome 137+ 不再自動退回軟體繪圖）。`src/map/mapSupport.ts` 先探測 WebGL 2，失敗時開機畫面 / 搜索規劃器顯示原因與排除方式（不再誤報 token） |
 | 軟體繪圖啟動器 | `scripts/offline/Start-WarGame.bat`：用獨立設定檔啟動 Chrome / Edge，帶 `--ignore-gpu-blocklist --enable-unsafe-swiftshader`，無顯示卡加速也能畫地圖 |
-| 不可用功能 | LLM 面板、多人對戰、灰色地帶即時資料、搜索模式的海流資料（皆需網路，離線時自然失敗不影響其餘功能） |
+| 不可用功能 | 多人對戰、灰色地帶即時資料、搜索模式的海流資料（皆需網路，離線時自然失敗不影響其餘功能） |
 
 一般版沒設 `VITE_MAPBOX_TOKEN` 時同樣自動退回離線底圖；有 token 時底圖選單多一個「離線底圖（海岸線）」選項。
 
@@ -592,7 +593,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 低可視（`sim/detection.ts`） | 任何感測器對 sof 的有效範圍 = min(偵測距離 × (1 − stealth), `SOF_MAX_DETECT_KM` 3 km) —— 長程雷達 / 預警機也只能近距發現；小組進到 4 km 破襲射程時對方通常還沒看到 |
 | 地形視線 | 有 sof 參與的觀測（sof 看別人、別人看 sof）兩端都加地表海拔（`groundElevM`）；其他單位仍沿用海平面基準，既有場景結果不變 |
 | 偵察指引 | sof 看到的目標進入己方共享接觸（`detectedBy[side]`）→ 飛彈車 / HIMARS / 無人機可以接戰，不需額外指令 |
-| 誰打得到 sof（`weaponCanHit`） | 只有 `antiPersonnel` 武器：導引火箭、火砲、自殺無人機、近距破襲；雄風 / 巡弋 / 彈道飛彈不會浪費在小組上（combat、火力分配、主控台、LLM 簡報共用同一規則） |
+| 誰打得到 sof（`weaponCanHit`） | 只有 `antiPersonnel` 武器：導引火箭、火砲、自殺無人機、近距破襲；雄風 / 巡弋 / 彈道飛彈不會浪費在小組上（combat、火力分配、主控台、MCP 簡報共用同一規則） |
 | 移動 | 走完最後一個航點會停下就位（其他單位仍保持慣性前進） |
 | 攻擊優序 | 新類別 `ground_forces`「地面部隊」（資產頁攻擊優序表可調） |
 | 場景 | H 時登島作戰 2030：藍方 3 組（桃園灘岸 / 台中港 / 澎湖）、紅方 2 組（滲透接近樂山雷達、新竹 HIMARS） |
@@ -600,14 +601,14 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 
 ### 8.12 電子戰 / 特戰進階 / 無人艇（雷達車、SOF、USV 特殊功能）
 
-所有右鍵選單動作都在「右鍵己方單位」選單的分隔線下（`components/wargame/specialActions.tsx`）；LLM / MCP 指令同名（`set_radar` / `relocate` / `set_hide` / `lay_mines` / `embark` / `disembark`）。開關 `scenario.ewModel`（省略 = 開；設 `false` 關閉）。
+所有右鍵選單動作都在「右鍵己方單位」選單的分隔線下（`components/wargame/specialActions.tsx`）；MCP 指令同名（`set_radar` / `relocate` / `set_hide` / `lay_mines` / `embark` / `disembark`）。開關 `scenario.ewModel`（省略 = 開；設 `false` 關閉）。
 
 | 代號 | 功能 | 規則（檔案） |
 |---|---|---|
 | R1 | 雷達開關機 + 電子偵察（ESM） | 開機中的雷達（catalog `radarEmitter`）會被具 `esm` 的敵方單位（預警機 / 反潛機 / 戰機 / 水面艦 / 無人機 / 偵察無人艇）在 **訊號距離 × 1.5** 內測得**方位**（`bearing`）；連續開機 `emitSec` ≥ 600 s → 單站即可定位（`acoustic`）。關機 → 偵測距離降到 `radarOffDetectionKm`（艦 25 / 預警機 40 / 陸上 0），暴露值以 0.5/s 衰減（`sim/electronicWarfare.ts`、`sim/detection.ts`）。ESM 視線忽略低於兩端地面的地形（簡化地形的海岸是斷崖） |
 | R2 | 反輻射飛彈 `arm` | 120 km、Pk 0.7，只能打開機中的雷達；只有方位（bearing）的接觸也能發射；飛行中目標關機 → Pk × 0.3（`weaponCanHit` + `combat.ts`）。場景：紅方 J-16 SEAD ×2、藍方 F-16V CAP-1 掛載 |
 | R3 | 陣地轉換 | 右鍵「陣地轉換」→ 點新位置：關機移動，到達後架設 `deploymentTimeSec`（預設 300 s）再自動開機 |
-| R4 | 誘餌雷達 `radar_decoy` | 陸上，發射與機動雷達相同訊號（`spoofKind`）；敵方未在 6 km 內目視前看到的是「機動雷達」（`sim/deception.ts` `apparentKind`，符號 / 主控台 / 火力分配 / LLM 都用它） |
+| R4 | 誘餌雷達 `radar_decoy` | 陸上，發射與機動雷達相同訊號（`spoofKind`）；敵方未在 6 km 內目視前看到的是「機動雷達」（`sim/deception.ts` `apparentKind`，符號 / 主控台 / 火力分配 / MCP 都用它） |
 | R5 | 射控品質 | 目標只有 ESM / 聲學定位（非雷達目視）→ 飛彈 Pk × 0.7；記憶接觸 × 0.8（反輻射、自殺、魚雷、直射不打折） |
 | S2 | 開火暴露 / 潛伏 | SOF 開火後 10 分鐘任何感測器 8 km 內可見；右鍵「潛伏」→ 停止、≤1.5 km 才看得到、不主動開火 |
 | S3 | 敵後阻絕 + 破壞補給 | 右鍵「爆破道路」在單位位置放道路阻絕（耗 `demoCharges`，預設 2）；`sof_raid` 命中 AST / FLST → 庫存再砍 50% |
@@ -630,7 +631,7 @@ node scripts/offline/build-mapdata.mjs      # 後：→ dist-offline/WarGame-map
 | 掃雷艦 `minesweeper`（解放軍 082II / 國軍永靖級，`catalog.mcm`） | 距敵方雷區邊緣 `MCM_DETECT_KM` 2 km 內 → 偵知（`MineField.revealedTo[side]`，己方地圖以粗線「敵雷區 ×N」顯示）；在雷區內每 60 秒掃除 1 枚（航速 > 10 節減半，右鍵「掃雷航速 8 節」）、掃清發事件；自身觸雷機率 × 0.2（消磁 + 遙控獵雷具）。控制台「反水雷」晶片顯示掃雷中 / 已偵知片數 |
 | 觸雷曝光 | 艦艇觸雷 → 該雷區對受害方曝光（之後在其地圖與回合狀態檔中可見） |
 | 海上雷區地形（Plan Mode「海上雷區（地形）」） | 選佈雷陣營 + 水雷數（8 / 16 / 24 / 32）→ 點海面放置預置雷區（陸地不放）、點既有雷區移除、「清除」移除全部預置雷區；放置中地圖顯示所有陣營的雷區。存在 `SimulationState.mines`（`preset: true`），匯出場景 JSON 帶 `mines`，匯入後成為 `Scenario.mines`，開局由 `buildInitialState` 複製。狀態 `editor/minefieldStore.ts`、面板 `components/wargame/MinefieldControls.tsx` |
-| 回合制 / LLM | 狀態檔只留己方 / 盟軍雷區 + 已偵知的敵方雷區（`scenario.mines` 預置清單只留己方）；LLM 狀態匯出 `minefields`（同可見規則，`mineFieldVisibleTo`） |
+| 回合制 / MCP | 狀態檔只留己方 / 盟軍雷區 + 已偵知的敵方雷區（`scenario.mines` 預置清單只留己方）；MCP 狀態匯出 `minefields`（同可見規則，`mineFieldVisibleTo`） |
 
 場景 H 時登島 2030：藍方閩江級布雷艇 ×2（桃園 / 台中待命）+ 預置雷區 4 片（海峽桃園航道 A 群必經處、台中港北 / 南、台南外海，各 24 枚）；紅方 082II 獵雷艦 ×3 編在三個兩棲艦群最前方。
 
@@ -718,7 +719,7 @@ Plan Mode → 地面單位（雙方皆可放）：國軍 M109A7 自走砲 / 機�
 - **`all_of`**：子條件全部達成才勝（子條件可為 preserve / destroy / eliminate / hold_area / attrition / time_limit；time_limit 子條件 = 撐到時限）。
 - **`hold_area.minUnits`**：區內至少 N 個單位同時在場才計時。
 - 場景調整（藍方被動不下令時不再自動獲勝）：台海 2030 加「藍方擊毀紅方 70% 戰力」；彈藥測試「未全數攔截 = 平手」；金門 823 改「≥ 2 艘運補艦同時在料羅灣卸載 10 分鐘」+ 共軍「擊沉 2 艘以上運補艦」+ 45 分時限；反潛護航改「補給艦存活到時限且擊沉至少 1 艘敵潛艦」（`all_of`）。
-- LLM 指揮官（`llm/adversary.ts`）的戰場摘要用同一套 `timeLimitVerdict` 預估時限勝負。
+- MCP 對戰評比（`llm/adversary.ts`）的戰場摘要用同一套 `timeLimitVerdict` 預估時限勝負。
 
 ### 8.18 民防 / 地下設施參考圖層：防空疏散避難設施（全台）+ 下水道（臺北 / 桃園 / 嘉義市）
 

@@ -243,7 +243,7 @@ export async function runBenchmark(req: BenchmarkRequest): Promise<BenchmarkMode
 
         // 叫 LLM 決策
         try {
-          // 與瀏覽器 AI 自動駕駛同一套 prompt / 記憶（src/wargame/llm/adversary.ts）
+          // prompt / 記憶：src/wargame/llm/adversary.ts
           const { system, user } = buildAdversaryPrompts(sideId, { intervalSec: stepSec, memory });
           const content = await callLlmDirect({
             endpoint: req.endpoint, apiKey: req.apiKey, model, temperature: temp,
@@ -280,8 +280,6 @@ export async function runBenchmark(req: BenchmarkRequest): Promise<BenchmarkMode
 }
 
 // ── LLM call (OpenAI-compatible only, since Apertis is OpenAI-flavoured) ──
-//   Note: aiClient.ts in src/ also handles Anthropic Messages format, but for
-//   benchmark via Apertis we only need OpenAI-compatible.
 async function callLlmDirect(
   cfg: { endpoint: string; apiKey: string; model: string; temperature: number },
   systemPrompt: string,

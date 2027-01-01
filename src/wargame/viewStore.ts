@@ -2,7 +2,7 @@
  * 視角 store — 玩家當下「從哪個陣營看戰場」。
  *
  * 三種模式：
- *   - "blue" / "red" / "neutral"：那個陣營的 POV（FoW 套用、雷達是該方的、LLM 看那方狀態）
+ *   - "blue" / "red" / "neutral"：那個陣營的 POV（FoW 套用、雷達是該方的）
  *   - "spectator"：全局視角（god mode，無 FoW、所有雷達都顯示）
  *
  * 與 scenarioStore / wargameClock 平行，independently subscribable。

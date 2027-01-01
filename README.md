@@ -8,7 +8,7 @@
 
 | URL | 模式 | 說明 |
 |---|---|---|
-| `/` | **兵棋** | 11 種單位、8 場景、戰鬥模擬、LLM 介接、自由 Plan Mode |
+| `/` | **兵棋** | 11 種單位、8 場景、戰鬥模擬、自由 Plan Mode |
 | `/?mode=civilian` | 民用視覺化 | 原 Mini Taiwan Pulse — 23 圖層即時資料 |
 
 兵棋完整文件：[`WARGAME.md`](./WARGAME.md) · 專業兵棋 gap analysis：[`docs/wargame_professional_gaps.md`](./docs/wargame_professional_gaps.md)
@@ -21,8 +21,8 @@
 ## 兵推場景介紹
 
 兵棋模式把同一張 Mapbox 台海底圖變成可推演的戰場：可暫停的即時制（1×–60× 加速）、11 種單位、
-NATO APP-6 軍事符號、戰爭迷霧 + 漸進偵測、自動接戰 + 飛彈飛行 + 分層防空、航線規劃編輯器、
-以及把整個戰場態勢吐成 JSON 給 LLM 操控的介接層。所有模擬都是純函式 + 決定性 RNG（可重播、可 headless 跑）。
+NATO APP-6 軍事符號、戰爭迷霧 + 漸進偵測、自動接戰 + 飛彈飛行 + 分層防空、航線規劃編輯器，
+以及不需連網的紅方電腦對手。所有模擬都是純函式 + 決定性 RNG（可重播、可 headless 跑）。
 
 ### 核心模擬機制
 
@@ -94,7 +94,7 @@ Claude Code 在專案根目錄會自動讀 `.mcp.json`；第一次跑 `/mcp` 會
 | `step` | 推進 N 秒 sim time，回傳這段時間內發生的 events |
 | `get_state` | LLM-friendly state；支援 `brief` / `onlySides` / `limit` / `bySideSummary` 把 90-unit 場景從 ~50KB 壓到 ~3KB |
 | `apply_commands` | 套用 `wargame-commands-v1` JSON 指令 |
-| `compute_score` | 算某方分數（同瀏覽器「比分」tab 算法） |
+| `compute_score` | 算某方分數（`src/wargame/sim/matchScore.ts`） |
 | `run_benchmark` | 自動跑 N 個 LLM model 對同一場景，回傳 leaderboard |
 
 ### Benchmark 範例
@@ -702,9 +702,6 @@ npm run build              # 正式建置
 
 `npm run dev` 預設打開 = 兵棋。`?mode=civilian` 才看原民用視覺化。
 詳細功能見 [`WARGAME.md`](./WARGAME.md)。
-
-LLM 介接需要 OpenAI / Anthropic / OpenRouter / Groq 等支援瀏覽器直連的 API key，
-在 UI「🤖 LLM 介接 → 自動駕駛」分頁手動設定（存 localStorage、不上傳）。
 
 ### GitHub Pages 部署
 

@@ -64,8 +64,8 @@ const MENU: { id: MenuId; zh: string; en: string; descZh: string; descEn: string
   },
   {
     id: "tutorial", zh: "遊戲教學", en: "Tutorial",
-    descZh: "逐步導覽所有介面：時鐘、戰報、指令卡、任務目標、六角格與 LLM 介接。",
-    descEn: "Step-by-step tour of the whole UI: clock, log, command card, objectives, hex grid and LLM bridge.",
+    descZh: "逐步導覽所有介面：時鐘、戰報、指令卡、任務目標與六角格。",
+    descEn: "Step-by-step tour of the whole UI: clock, log, command card, objectives and hex grid.",
   },
   {
     id: "search", zh: "無人機搜索", en: "UAV Search",

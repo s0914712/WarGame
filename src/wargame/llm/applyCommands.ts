@@ -40,7 +40,7 @@ export interface ApplyOptions {
   forbidAttributeEdits?: boolean;
   /**
    * 海上單位的航點落在陸地時，自動推到最近海面（回 warning）而不是整條拒絕。
-   * AI 指揮官用：LLM 對海岸線的估計常差幾公里，整條拒絕會讓單位整回合原地不動。
+   * LLM 指揮官用：模型對海岸線的估計常差幾公里，整條拒絕會讓單位整回合原地不動。
    */
   repairRoutes?: boolean;
 }

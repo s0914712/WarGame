@@ -1,6 +1,6 @@
 /**
  * 桌面頂部資訊列（一排到底）：
- *   [▶ T+ 速率] [雙方戰力]  ……  [場景▾] [視角▾] [FoW] [中/EN] [LLM] [☰]
+ *   [▶ T+ 速率] [雙方戰力]  ……  [場景▾] [視角▾] [FoW] [中/EN] [電腦對手] [☰]
  * ☰ 選單收納不常用功能：底圖、錄製/回放、Plan Mode（頂部列也有鈕）、簡報、教學、快捷鍵、展示模式、主選單。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -41,7 +41,7 @@ import { GrayzoneBarButton } from "./GrayzonePanel";
 import { turnPanelStore } from "./TurnPanel";
 import { turnStore } from "../../wargame/turn/turnStore";
 import { sideName } from "../../wargame/i18n/names";
-import { aiConfigStore } from "../../wargame/llm/aiConfig";
+import { opponentStore } from "../../wargame/ai/opponentStore";
 
 export const TOP_BAR_HEIGHT = 56;
 
@@ -49,7 +49,6 @@ interface Props {
   map: MapboxMap | null;
   styleId: string;
   onStyleChange: (id: string) => void;
-  onOpenLlm: () => void;
   onOpenBriefing: () => void;
   onOpenCheat: () => void;
 }
@@ -62,7 +61,7 @@ function getDrawOpen() { return drawStore.isOpen(); }
 function getAssetOpen() { return assetPanelStore.isOpen(); }
 function getPlanMode() { return editorStore.getMode() === "placeUnit"; }
 
-export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat }: Props) {
+export function DesktopTopBar({ map, styleId, onStyleChange, onOpenBriefing, onOpenCheat }: Props) {
   const lang = useLang();
   const fow = useSyncExternalStore(scenarioStore.subscribe, getFow, getFow);
   const net = useSyncExternalStore(netStore.subscribe, netStore.get, netStore.get);
@@ -80,8 +79,7 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
   const planMode = useSyncExternalStore(editorStore.subscribe, getPlanMode, getPlanMode);
   const turnOpen = useSyncExternalStore(turnPanelStore.subscribe, turnPanelStore.isOpen, turnPanelStore.isOpen);
   const turnActive = useSyncExternalStore(turnStore.subscribe, turnStore.isActive, turnStore.isActive);
-  const aiCfg = useSyncExternalStore(aiConfigStore.subscribe, aiConfigStore.getConfig, aiConfigStore.getConfig);
-  const redAiOn = aiCfg.enabled;
+  const opponentOn = useSyncExternalStore(opponentStore.subscribe, opponentStore.isOn, opponentStore.isOn);
   const width = useWindowWidth();
   // 窄螢幕：右側按鈕改純圖示（文字留在 tooltip），避免擠出畫面。
   // 門檻依實測（含 Plan / 火力鈕）：帶文字的按鈕列 + 時鐘 + 戰況 + 場景 / 視角約需 2060 px（英文最寬），
@@ -171,32 +169,19 @@ export function DesktopTopBar({ map, styleId, onStyleChange, onOpenLlm, onOpenBr
           onClick={() => { if (rulerActive) { rulerStore.setActive(false); drawStore.setOpen(false); } else rulerStore.setActive(true); }}>
           <Ruler size={15} />{!iconOnly && (lang === "en" ? " Ruler·Layers" : " 尺規·圖層")}
         </BarButton>
-        {net.role === "off" && (
+        {net.role !== "client" && (
           <BarButton
             accent="#ef4444"
-            active={redAiOn}
-            testId="topbar-red-ai"
+            active={opponentOn}
+            testId="topbar-opponent"
             title={lang === "en"
-              ? (redAiOn ? `AI opponent ON (${aiCfg.mode}) — click to disable` : "1-click enable Red tactical AI v2 (no API key required)")
-              : (redAiOn ? `AI 對手已啟用（${aiCfg.mode === "scripted_v2" ? "戰術 AI v2" : aiCfg.mode}）— 點擊關閉` : "一鍵啟用紅方戰術 AI v2（免 API Key，含繞陸／雷達打帶跑／齊射協同）")}
-            onClick={() => {
-              if (redAiOn) {
-                aiConfigStore.updateConfig({ enabled: false });
-              } else {
-                aiConfigStore.updateConfig({
-                  enabled: true,
-                  mode: aiCfg.mode === "llm" && !aiCfg.apiKey.trim() ? "scripted_v2" : aiCfg.mode,
-                  sideId: aiCfg.sideId || "red",
-                });
-              }
-            }}
+              ? (opponentOn ? "Red computer opponent is on — click to turn it off" : "Turn on the red computer opponent (built-in rules, works offline: routes around land, shoot-and-scoot radars, coordinated salvos)")
+              : (opponentOn ? "紅方電腦對手已開啟 — 點擊關閉" : "開啟紅方電腦對手（內建規則、不需連網：會繞過陸地、雷達打帶跑、協同齊射）")}
+            onClick={() => opponentStore.toggle()}
           >
-            <Bot size={15} />{!iconOnly && (lang === "en" ? (redAiOn ? " AI ON" : " AI v2") : (redAiOn ? " 紅AI開" : " 紅AI"))}
+            <Bot size={15} />{!iconOnly && (lang === "en" ? " Opponent" : " 電腦對手")}
           </BarButton>
         )}
-        <BarButton accent="#3b82f6" active title={lang === "en" ? "LLM bridge (state export / command import / AI opponent)" : "LLM 介接（狀態匯出 / 指令匯入 / AI 對手）"} onClick={onOpenLlm}>
-          <Bot size={15} />{!iconOnly && " LLM"}
-        </BarButton>
         <MainMenu
           styleId={styleId} onStyleChange={onStyleChange}
           onOpenBriefing={onOpenBriefing} onOpenCheat={onOpenCheat}

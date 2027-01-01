@@ -1,7 +1,7 @@
 /**
  * Scripted AI v2 — QMIX-inspired centralized assignment + role-based behavior.
  *
- * 比 v1 (純 greedy nearest-target) 強的點：
+ * 比「各自打最近的目標」強的點：
  *   1. **集中分配（centralized assignment）**：避免 N 個 unit 全打同一個瀕死目標，
  *      用 utility 排序 + 每目標分配上限（依目標 HP / 預期傷害）
  *   2. **HVU 優先**：辨識 CVN / airbase / supply / radar 為高價值目標，加大 utility 權重
@@ -17,13 +17,28 @@ import type { LngLat, SideId, Unit, UnitKind } from "../types";
 import { scenarioStore } from "../scenarioStore";
 import { wargameClock } from "../clock";
 import { advanceTowardKm, haversineKm } from "../sim/geo";
-import { aiConfigStore, DEFAULT_V2_PARAMS, type ScriptedV2Params } from "../llm/aiConfig";
 import { DEFAULT_WEIGHT, MAX_PRIORITY, weightOf, type TargetPriorityProfile } from "../sim/targetPriority";
 import { UNIT_CATALOG } from "../catalog/units";
 import { offenseAmmoOf } from "../catalog/weapons";
 import { getTerrainProbe } from "../sim/terrain";
 import { routeAtSea } from "../routing/seaRoute";
 import { EXPOSURE_FIX_SEC } from "../sim/electronicWarfare";
+
+/** 決策權重 */
+const W = {
+  /** 攻擊性：威脅分數與射程內加分的倍率；越大推進越深、越願意吃對方火力 */
+  aggression: 1.0,
+  /** 高價值目標（航艦 / 機場 / 補給）加分；越大越集火 */
+  hvuPriority: 2.0,
+  /** 每多一隊打同一目標扣的分；越大越分散 */
+  coordination: 0.4,
+  /** 目標血量低於 40% 的加分；越大越優先收尾 */
+  finishing: 0.6,
+  /** 推進到射程的幾成就停（留餘裕） */
+  approachPct: 0.8,
+  /** 自己的血量低於這個比例就停下，不再往前 */
+  selfPreserve: 0.25,
+};
 
 export interface ScriptedTickResult {
   commandsIssued: number;
@@ -160,14 +175,13 @@ function findRelocateSpot(u: Unit): LngLat | null {
 
 /**
  * 計算 unit i 攻擊 enemy e 的綜合 utility。
- * 越高代表越值得打。所有 weights 從 ScriptedV2Params 讀（可調）。
+ * 越高代表越值得打。
  */
 function computeUtility(
   i: Unit,
   e: Unit,
   distKm: number,
   assignedToTarget: number,
-  p: ScriptedV2Params,
   priority?: TargetPriorityProfile,
 ): number {
   const inRange = distKm <= i.core.rangeKm;
@@ -178,24 +192,24 @@ function computeUtility(
   // 陣營有攻擊優序 → 以使用者的類別分數取代寫死的 HVU 名單：
   //   5 分 = +hvuPriority、3 分（預設）= 0、1 分 = −hvuPriority（0 分在配對階段就排除）
   const hvuBonus = priority
-    ? p.hvuPriority * (weightOf(priority, e.kind, i.kind) - DEFAULT_WEIGHT) / (MAX_PRIORITY - DEFAULT_WEIGHT)
-    : (isHighValue(e) ? p.hvuPriority : 0);
+    ? W.hvuPriority * (weightOf(priority, e.kind, i.kind) - DEFAULT_WEIGHT) / (MAX_PRIORITY - DEFAULT_WEIGHT)
+    : (isHighValue(e) ? W.hvuPriority : 0);
   const threat = threatScore(e);
   // 已有 N 個 unit 排隊打這目標 → 邊際效益遞減（係數越大越分散）
-  const crowdPenalty = assignedToTarget * p.coordination;
-  // 角色匹配 bonus (固定，不暴露)
+  const crowdPenalty = assignedToTarget * W.coordination;
+  // 角色匹配 bonus
   let roleBonus = 0;
   const myRole = roleOf(i.kind);
   if (myRole === "stalker" && e.kind === "ship_surface") roleBonus += 0.5;
   if (myRole === "striker" && (e.kind === "fighter" || e.kind === "drone")) roleBonus += 0.3;
   if (myRole === "defender" && (e.kind === "drone" || e.kind === "fighter")) roleBonus += 0.4;
   // 在射程內 → 加分（已經能打了），權重綁 aggression
-  const rangeBonus = inRange ? (1.0 + p.aggression * 0.5) : 0;
+  const rangeBonus = inRange ? (1.0 + W.aggression * 0.5) : 0;
   // 已殘血 → 收尾 bonus
-  const finishBonus = hpFrac < 0.4 ? p.finishing : 0;
+  const finishBonus = hpFrac < 0.4 ? W.finishing : 0;
 
   return (
-    threat * p.aggression
+    threat * W.aggression
     + hvuBonus
     + roleBonus
     + rangeBonus
@@ -218,8 +232,6 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
   const side = state.scenario.sides.find((s) => s.id === sideId);
   if (!side) return { commandsIssued: 0, details: [] };
   const hostiles = side.isHostileTo;
-  // 從 aiConfig 讀可調參數（fallback 預設）
-  const params: ScriptedV2Params = aiConfigStore.getConfig().v2Params ?? DEFAULT_V2_PARAMS;
 
   const ownUnits = Object.values(state.units).filter((u) => u.sideId === sideId && u.hpCurrent > 0);
   const enemyUnits = Object.values(state.units).filter((u) => hostiles.includes(u.sideId) && u.hpCurrent > 0);
@@ -262,7 +274,7 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
   const assignedToUnit: Record<string, Pair> = {};
 
   // 先粗算 utility（assignedToTarget 為 0）
-  for (const p of pairs) p.utility = computeUtility(p.unit, p.target, p.dist, 0, params, side.targetPriority);
+  for (const p of pairs) p.utility = computeUtility(p.unit, p.target, p.dist, 0, side.targetPriority);
   // 從最高 utility 開始貪心
   pairs.sort((a, b) => b.utility - a.utility);
 
@@ -271,7 +283,7 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
     const cur = assignedToTarget[p.target.id] ?? 0;
     if (cur >= maxAssignableTo(p.target)) continue;           // 目標已滿
     // 重算 utility（考慮已分配人數）
-    const realUtility = computeUtility(p.unit, p.target, p.dist, cur, params, side.targetPriority);
+    const realUtility = computeUtility(p.unit, p.target, p.dist, cur, side.targetPriority);
     if (realUtility < 0.2) continue;                          // 太爛就放棄
     assignedToTarget[p.target.id] = cur + 1;
     assignedToUnit[p.unit.id] = { ...p, utility: realUtility };
@@ -315,7 +327,7 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
 
     // ── 低血量保命 ──
     const hpPct = u.hpCurrent / u.core.hpMax;
-    if (hpPct < params.selfPreserve && u.waypoints.length > 0) {
+    if (hpPct < W.selfPreserve && u.waypoints.length > 0) {
       scenarioStore.enqueueCommand({ id: makeId(), unitId: u.id, simAtSec: simSec, kind: "hold" });
       details.push(`${u.callsign}: HP ${(hpPct * 100).toFixed(0)}% → hold`);
       issued++;
@@ -355,7 +367,7 @@ export function runScriptedAiV2Tick(sideId: SideId): ScriptedTickResult {
 
     // ── 推進到 rangeKm * approachPct 處（繞陸 / 避水，留邊際避免敵方先打中）──
     if (u.waypoints.length > 0) continue;     // 已有 plan 不打斷
-    const stopAtKm = u.core.rangeKm * params.approachPct;
+    const stopAtKm = u.core.rangeKm * W.approachPct;
     const approachKm = dist - stopAtKm;
     if (approachKm <= 0) continue;
 

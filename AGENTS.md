@@ -8,11 +8,11 @@
 
 本 repo 並存兩個 app，由 URL 決定：
 - **`?mode=civilian`（預設）**：原 Mini Taiwan Pulse — 23 圖層即時資料視覺化
-- **`?mode=wargame`**：軍事兵棋推演 — 6 種單位 / 戰鬥模擬 / LLM 介接
+- **`?mode=wargame`**：軍事兵棋推演 — 6 種單位 / 戰鬥模擬
 
 兵棋部分的完整文件見 [`WARGAME.md`](./WARGAME.md)（專案說明 / 模組地圖 / 架構 / 多方對戰 roadmap）。
 
-兵棋相關目錄：`src/wargame/*`、`src/WargameApp.tsx`、`src/map/wargame*.ts`、`src/components/{WargameClockHUD, UnitEditorPanel, EngagementLog, LLMPanel}.tsx`。
+兵棋相關目錄：`src/wargame/*`、`src/WargameApp.tsx`、`src/map/wargame*.ts`、`src/components/{WargameClockHUD, UnitEditorPanel, EngagementLog}.tsx`。
 入口：`src/main.tsx` 根據 `?mode=` 分流。
 
 ## Session 開頭必讀（記憶迴圈）
@@ -114,7 +114,7 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 
 - **Pages base path**：`vite.config.ts` 用 `VITE_BASE_PATH || (mode === "production" ? "./" : "/")`；GH Actions 在 build 前 export `VITE_BASE_PATH=/{repo}/`。本地 build 預覽用 `./` 才能直接打開 `dist/index.html`。
 - **唯一 Pages workflow**：`.github/workflows/deploy.yml`。**禁止**讓 GitHub UI 自動建 `static.yml`（會跟 deploy.yml 在 `concurrency: pages` group race，上傳 raw source 蓋掉 build）。
-- **LLM API CORS 限制**：browser 直連 LLM 只能用 CORS-friendly 端點（OpenAI / Anthropic / OpenRouter / Groq）。Apertis 擋 preflight，**只能**在 dev 透過 Vite proxy 用。production build 走 `src/wargame/llm/aiConfig.ts`（localStorage 讀使用者自填的 endpoint + key），開發者的 `VITE_LLM_API_KEY` **不會**進 prod bundle。
+- **AI 介接介面已移除**（2027-01）：app 不連任何 AI 服務，沒有 LLM 面板 / API key 設定，`src/wargame/llm/` 只給 `mcp-server/` 與評測腳本（Node）用，app 端不要匯入。紅方自動對手 = 內建規則 `src/wargame/ai/scriptedAiV2.ts`（不連網），開關 `ai/opponentStore.ts`、迴圈 `src/hooks/useRedOpponent.ts`。見 `WARGAME.md` §二。
 
 ## Wargame 資料模型守則
 

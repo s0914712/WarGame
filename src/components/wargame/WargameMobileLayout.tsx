@@ -20,13 +20,12 @@ interface Props {
   isLandscape: boolean;
   styleId: string;
   onStyleChange: (id: string) => void;
-  onOpenLlm: () => void;
   onOpenBriefing: () => void;
   onOpenCheat: () => void;
 }
 
 export function WargameMobileLayout({
-  map, isLandscape, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat,
+  map, isLandscape, styleId, onStyleChange, onOpenBriefing, onOpenCheat,
 }: Props) {
   const [dockHeight, setDockHeight] = useState(56);
   const lang = useLang() === "en" ? "en" : "zh";
@@ -44,7 +43,6 @@ export function WargameMobileLayout({
         isLandscape={isLandscape}
         styleId={styleId}
         onStyleChange={onStyleChange}
-        onOpenLlm={onOpenLlm}
         onOpenBriefing={onOpenBriefing}
         onOpenCheat={onOpenCheat}
         onHeightChange={setDockHeight}

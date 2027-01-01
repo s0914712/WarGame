@@ -5,7 +5,7 @@
  * 切換時：
  *   - 各圖層的 FoW / 偵測 / 雷達歸屬都跟著轉
  *   - 選中單位自動清除（viewStore 內處理）
- *   - LLM exportState 從新視角看
+ *   - MCP 的 exportState 從新視角看
  */
 import { useSyncExternalStore } from "react";
 import { Globe } from "lucide-react";

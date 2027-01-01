@@ -44,14 +44,13 @@ interface Props {
   isLandscape: boolean;
   styleId: string;
   onStyleChange: (id: string) => void;
-  onOpenLlm: () => void;
   onOpenBriefing: () => void;
   onOpenCheat: () => void;
   onHeightChange?: (heightPx: number) => void;
 }
 
 export function WargameMobileDock({
-  map, isLandscape, styleId, onStyleChange, onOpenLlm, onOpenBriefing, onOpenCheat, onHeightChange,
+  map, isLandscape, styleId, onStyleChange, onOpenBriefing, onOpenCheat, onHeightChange,
 }: Props) {
   const selectedId = useSyncExternalStore(scenarioStore.subscribe, selSnap, selSnap);
   const mode = useSyncExternalStore(editorStore.subscribe, modeSnap, modeSnap);
@@ -143,7 +142,6 @@ export function WargameMobileDock({
               map={map}
               styleId={styleId}
               onStyleChange={onStyleChange}
-              onOpenLlm={onOpenLlm}
               onOpenBriefing={onOpenBriefing}
               onOpenCheat={onOpenCheat}
               onCloseDock={() => setActive(null)}
