@@ -28,9 +28,9 @@ const SRC_T = "wg-mcoo-terrain-src", SRC_F = "wg-mcoo-feat-src", SRC_D = "wg-mco
 const L_TINT = "wg-mcoo-tint", L_R = "wg-mcoo-r", L_SR = "wg-mcoo-sr", L_EDGE = "wg-mcoo-edge", L_AO = "wg-mcoo-ao";
 const L_AREA = "wg-mcoo-area", L_AREA_LINE = "wg-mcoo-area-line", L_AA = "wg-mcoo-aa", L_AA_LINE = "wg-mcoo-aa-line", L_AIR_LINE = "wg-mcoo-air-line";
 const L_MC = "wg-mcoo-mc", L_OB_CASE = "wg-mcoo-ob-case", L_OB = "wg-mcoo-ob", L_OB_TEETH = "wg-mcoo-ob-teeth";
-const L_ICON = "wg-mcoo-icon", L_TEXT = "wg-mcoo-text", L_AREA_TEXT = "wg-mcoo-area-text", L_TITLE = "wg-mcoo-title", L_KEY = "wg-mcoo-key";
+const L_ICON = "wg-mcoo-icon", L_TEXT = "wg-mcoo-text", L_AREA_TEXT = "wg-mcoo-area-text", L_KEY_TEXT = "wg-mcoo-key-text", L_OBJ_TEXT = "wg-mcoo-obj-text", L_AA_TEXT = "wg-mcoo-aa-text", L_TITLE = "wg-mcoo-title", L_KEY = "wg-mcoo-key";
 const L_D_FILL = "wg-mcoo-draft-fill", L_D_LINE = "wg-mcoo-draft-line", L_D_PT = "wg-mcoo-draft-pt";
-const LAYERS = [L_TINT, L_R, L_SR, L_EDGE, L_AO, L_AREA, L_AREA_LINE, L_AA, L_AA_LINE, L_AIR_LINE, L_MC, L_OB_CASE, L_OB, L_OB_TEETH, L_ICON, L_TEXT, L_AREA_TEXT, L_TITLE, L_KEY, L_D_FILL, L_D_LINE, L_D_PT];
+const LAYERS = [L_TINT, L_R, L_SR, L_EDGE, L_AO, L_AREA, L_AREA_LINE, L_AA, L_AA_LINE, L_AIR_LINE, L_MC, L_OB_CASE, L_OB, L_OB_TEETH, L_ICON, L_TEXT, L_KEY_TEXT, L_AREA_TEXT, L_OBJ_TEXT, L_AA_TEXT, L_TITLE, L_KEY, L_D_FILL, L_D_LINE, L_D_PT];
 const CLICKABLE = [L_KEY, L_ICON, L_MC, L_OB, L_AA, L_AREA];
 
 const FONT = ["Open Sans Bold", "Arial Unicode MS Bold"];
@@ -169,17 +169,24 @@ export function avenueRing(pts: LngLat[], half: number, air: boolean): LngLat[] 
 const bearing = (a: LngLat, b: LngLat): number =>
   (Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 180) / Math.PI;
 const bboxRing = (b: Bbox): LngLat[] => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]];
-/** 區域名稱位置：中間留給 K / 走廊符號 → 接戰區放下緣（上緣常是渡河點），可防禦地形 / 目標放上緣 */
-function areaLabelAt(f: McooFeature): LngLat {
-  const ys = f.pts.map((p) => p[1]);
-  return [centroid(f.pts)[0], f.kind === "ea" ? Math.min(...ys) : Math.max(...ys)];
-}
-/** 接近路線名稱：沿線找離其他標示夠遠（minKm）的位置，都不夠遠就取最遠的 */
-function avenueLabelAt(pts: LngLat[], avoid: LngLat[], minKm: number): LngLat {
+/** 依序挑第一個離既有符號至少 minKm 的位置；都太近就挑最遠的 */
+function pickSpot(spots: LngLat[], avoid: LngLat[], minKm: number): LngLat {
   const gap = (p: LngLat) => Math.min(Infinity, ...avoid.map((q) => Math.hypot((p[0] - q[0]) * KM * Math.cos((p[1] * Math.PI) / 180), (p[1] - q[1]) * KM)));
-  const spots = [0.5, 0.65, 0.35, 0.75, 0.25].map((t) => along(pts, t));
   return spots.find((p) => gap(p) >= minKm) ?? spots.reduce((m, p) => (gap(p) > gap(m) ? p : m));
 }
+/** 接戰區 / 可防禦地形：名稱放在自己的框內，避開關鍵地形與最窄處符號；目標框小 → 放在上緣 */
+function areaLabelAt(f: McooFeature, marks: LngLat[]): LngLat {
+  const [x, y] = centroid(f.pts);
+  const ys = f.pts.flatMap((p, i) => {   // 通過重心的南北線與各邊的交點（斜的框也算得準）
+    const q = f.pts[(i + 1) % f.pts.length]!;
+    return p[0] !== q[0] && (p[0] - x) * (q[0] - x) <= 0 ? [p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1])] : [];
+  });
+  const lo = Math.min(y, ...ys), hi = Math.max(y, ...ys);
+  return f.kind === "obj" ? [x, hi] : pickSpot([0.5, 0.2, 0.8].map((t): LngLat => [x, lo + t * (hi - lo)]), marks, (hi - lo) * KM * 0.3);
+}
+/** 接近路線名稱：中段優先 */
+const avenueLabelAt = (pts: LngLat[], avoid: LngLat[], minKm: number): LngLat =>
+  pickSpot([0.5, 0.65, 0.35, 0.75, 0.25].map((t) => along(pts, t)), avoid, minKm);
 /** 折線上比例 t 處（依頂點序內插） */
 function along(p: LngLat[], t: number): LngLat {
   const k = t * (p.length - 1), i = Math.min(p.length - 2, Math.floor(k)), f = k - i, a = p[i]!, b = p[i + 1]!;
@@ -211,6 +218,9 @@ function featureLabel(f: McooFeature, en: boolean): string {
   return `${featureName(f, en)}${f.air ? (en ? " AIR" : " 空中") : ""}${e}`;
 }
 
+/** 標籤分層，先放的優先：接近路線 > 目標 > 接戰區 / 可防禦地形 > 關鍵地形 > 走廊 / 障礙 */
+type LabelKind = "t-aa" | "t-obj" | "t-area" | "t-key" | "t-line";
+
 function buildFeatures(en: boolean): GeoJSON.FeatureCollection {
   const out: GeoJSON.Feature[] = [];
   const activeId = mcooStore.isToolsOpen() ? mcooStore.getActiveId() : null;
@@ -221,35 +231,33 @@ function buildFeatures(en: boolean): GeoJSON.FeatureCollection {
     out.push(feat(point([b[0], b[3]]), { k: "title", label: en ? (o.nameEn ?? o.name) : o.name }));
     const diag = Math.hypot((b[2] - b[0]) * KM * 0.91, (b[3] - b[1]) * KM);
     const half = Math.min(1.2, Math.max(0.18, diag * 0.01));
-    const avoid = o.features.flatMap((f) => (f.kind === "key" ? [f.pts[0]!] : f.kind === "mc" && f.choke ? [f.choke] : geomOf(f.kind) === "polygon" ? [areaLabelAt(f)] : []));
-    let aaNo = 0;
+    const marks = o.features.flatMap((f) => (f.kind === "key" ? [f.pts[0]!] : f.kind === "mc" && f.choke ? [f.choke] : []));
+    const avoid = [...marks, ...o.features.filter((f) => geomOf(f.kind) === "polygon").map((f) => areaLabelAt(f, marks))];
     for (const f of o.features) {
       const base = { fid: f.id, oid: o.id, color: colorOf(f), side: f.side ?? "enemy" };
-      const text = (at: LngLat, label: string, x: Record<string, unknown> = {}) =>
-        out.push(feat(point(at), { k: "text", label, color: base.color, anchor: "center", size: 12.5, sort: 5, ...x }));
+      const text = (k: LabelKind, at: LngLat, label: string) => out.push(feat(point(at), { k, label, color: base.color }));
       if (f.kind === "aa") {
         out.push(feat({ type: "Polygon", coordinates: [avenueRing(f.pts, half, !!f.air)] }, { ...base, k: f.air ? "air" : "aa" }));
         const at = f.pts.length > 4 ? avenueLabelAt(f.pts, avoid, diag * 0.06) : along(f.pts, f.air ? 0.2 : 0.45);
         avoid.push(at);
-        text(at, featureLabel(f, en), { size: 14, sort: aaNo / 100 });
-        aaNo++;
+        text("t-aa", at, featureLabel(f, en));
       } else if (f.kind === "mc") {
         out.push(feat(line(f.pts), { ...base, k: "mc" }));
         const n = f.pts.length;
         out.push(feat(point(f.pts[n - 1]!), { ...base, k: "icon", icon: `wg-mcoo-head-${base.side}`, rot: bearing(f.pts[Math.max(0, n - 3)]!, f.pts[n - 1]!) }));
         if (f.choke) {
           out.push(feat(point(f.choke), { ...base, k: "icon", icon: `wg-mcoo-choke-${base.side}`, rot: 0 }));
-          text(f.choke, `${featureName(f, en)} ${f.widthKm !== undefined ? widthText(f.widthKm, en) : ""}`.trim(), { anchor: "top", size: 11.5, sort: 6, off: 1 });
-        } else text(f.pts[n >> 1]!, featureLabel(f, en), { size: 11.5, sort: 6 });
+          text("t-line", f.choke, `${featureName(f, en)} ${f.widthKm !== undefined ? widthText(f.widthKm, en) : ""}`.trim());
+        } else text("t-line", f.pts[n >> 1]!, featureLabel(f, en));
       } else if (f.kind === "key") {
         out.push(feat(point(f.pts[0]!), { ...base, k: "key", icon: "wg-mcoo-key" }));
-        text(f.pts[0]!, featureName(f, en), { anchor: "top", size: 12, sort: 2, off: 1 });
+        text("t-key", f.pts[0]!, featureName(f, en));
       } else if (f.kind === "obstacle") {
         out.push(feat(line(f.pts), { ...base, k: "ob" }));
-        text(f.pts[f.pts.length >> 1]!, featureName(f, en), { anchor: "top", size: 11.5, sort: 7, off: 1 });
+        text("t-line", f.pts[f.pts.length >> 1]!, featureName(f, en));
       } else {
         out.push(feat({ type: "Polygon", coordinates: [[...f.pts, f.pts[0]!]] }, { ...base, k: "area", fo: f.kind === "obj" ? 0.1 : 0.16, obj: f.kind === "obj" ? 1 : 0 }));
-        text(areaLabelAt(f), featureName(f, en), f.kind === "obj" ? { anchor: "top", size: 13, sort: 1, off: 2 } : { k: "atext" });
+        text(f.kind === "obj" ? "t-obj" : "t-area", areaLabelAt(f, marks), featureName(f, en));
       }
     }
     if (o.id === activeId) o.axes.forEach((x, i) => {
@@ -358,28 +366,27 @@ function addLayers(map: MapboxMap): void {
     id: L_ICON, type: "symbol", source: SRC_F, filter: is("icon"), minzoom: 8.5,
     layout: { "icon-image": ["get", "icon"], "icon-size": byZoom(0.5, 1), "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
   });
-  map.addLayer({
-    id: L_TEXT, type: "symbol", source: SRC_F, filter: is("text"), minzoom: 8,
+  // 標籤：依 anchors 順序找不互擋的位置；上面的層先放。縮放 ≥ 11 放不下也照樣顯示
+  const around = ["top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
+  const label = (id: string, k: LabelKind, size: number, offset: number, anchors: ("center" | (typeof around)[number])[]) => map.addLayer({
+    id, type: "symbol", source: SRC_F, filter: is(k), minzoom: 8,
     layout: {
-      "text-field": ["get", "label"], "text-font": FONT, "text-size": ["get", "size"], "text-anchor": ["get", "anchor"],
-      "text-offset": ["match", ["get", "off"], 1, ["literal", [0, 1.2]], 2, ["literal", [0, 0.35]], ["literal", [0, 0]]],
-      "symbol-sort-key": ["get", "sort"], "text-padding": 1, "text-max-width": 14,
+      "text-field": ["get", "label"], "text-font": FONT, "text-size": size, "text-padding": 1, "text-max-width": 14, "text-justify": "auto",
+      "text-variable-anchor": anchors, "text-radial-offset": offset,
       "text-allow-overlap": ["step", ["zoom"], false, 11, true] as unknown as boolean,
     },
     paint: { "text-color": ["get", "color"], "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2 },
   });
-  // 接戰區 / 可防禦地形常相鄰：名稱先放邊線上方，被擋就改放下方
-  map.addLayer({
-    id: L_AREA_TEXT, type: "symbol", source: SRC_F, filter: is("atext"), minzoom: 8,
-    layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 13, "text-padding": 1, "text-max-width": 14,
-      "text-variable-anchor": ["bottom", "top"], "text-radial-offset": 0.35, "text-allow-overlap": ["step", ["zoom"], false, 11, true] as unknown as boolean },
-    paint: { "text-color": ["get", "color"], "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2 },
-  });
+  label(L_TEXT, "t-line", 11.5, 1.2, [...around]);
+  label(L_KEY_TEXT, "t-key", 12, 1.55, [...around]);   // 偏移要大於 K 圖示半徑（12 px），否則被自己的圖示擋住
+  label(L_AREA_TEXT, "t-area", 13, 0.8, ["center", ...around]);
+  label(L_OBJ_TEXT, "t-obj", 13, 0.35, ["bottom", "top", "left", "right"]);
+  label(L_AA_TEXT, "t-aa", 14, 0.8, ["center", ...around]);
   map.addLayer({
     id: L_TITLE, type: "symbol", source: SRC_F, filter: is("title"),
-    // 框的左上角；右邊被鄰區擋住就改放左邊
+    // 框的左上角；全島比例尺時右邊被鄰區擋住就改放左邊，放大後固定貼在框上（引擎會沿用前一次的位置）
     layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-max-width": 60, "text-padding": 1,
-      "text-variable-anchor": ["bottom-left", "top-right", "bottom-right"], "text-radial-offset": 0.15, "text-justify": "auto" },
+      "text-variable-anchor": ["step", ["zoom"], ["literal", ["bottom-left", "top-right", "bottom-right"]], 9, ["literal", ["bottom-left", "top-left"]]], "text-radial-offset": 0.15, "text-justify": "auto" },
     paint: { "text-color": MCOO_COLORS.ao, "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2 },
   });
   // 關鍵地形 / 起點目標在文字之上並佔位置：其他文字會讓開
