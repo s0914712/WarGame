@@ -108,12 +108,12 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 | `SUPABASE_SERVICE_ROLE_KEY` | 腳本（禁止進 bundle） |
 | `SUPABASE_DB_URL` | psql 直連 |
 | `VITE_DATA_SOURCE=supabase` | 啟用 Supabase（否則用 Pulse API） |
-| `VITE_BASE_PATH` | GitHub Pages 部署用，`deploy.yml` 自動從 repo 名稱算（如 `/WarGame/`），本地 dev 留空 |
+| `VITE_BASE_PATH` | 平常留空；自行架站放在子路徑時才設（如 `/WarGame/`） |
 
-## Wargame 部署與整合（GitHub Pages）
+## Wargame 交付與整合（不發布公開網頁）
 
-- **Pages base path**：`vite.config.ts` 用 `VITE_BASE_PATH || (mode === "production" ? "./" : "/")`；GH Actions 在 build 前 export `VITE_BASE_PATH=/{repo}/`。本地 build 預覽用 `./` 才能直接打開 `dist/index.html`。
-- **唯一 Pages workflow**：`.github/workflows/deploy.yml`。**禁止**讓 GitHub UI 自動建 `static.yml`（會跟 deploy.yml 在 `concurrency: pages` group race，上傳 raw source 蓋掉 build）。
+- **不對外公開網頁**（2027-01 起）：GitHub Pages / Cloudflare Pages 的部署 workflow 已移除，**不要再加回任何會把網站公開的 workflow**，也不要讓 GitHub UI 建 `static.yml`（會把整個原始碼當網頁公開）。CI 只剩 `.github/workflows/offline.yml`（打包離線版 artifact）。
+- **Base path**：`vite.config.ts` 用 `VITE_BASE_PATH || (mode === "production" ? "./" : "/")`；build 用相對路徑 `./`，可直接打開 `dist/index.html`。
 - **AI 介接介面已移除**（2027-01）：app 不連任何 AI 服務，沒有 LLM 面板 / API key 設定，`src/wargame/llm/` 只給 `mcp-server/` 與評測腳本（Node）用，app 端不要匯入。紅方自動對手 = 內建規則 `src/wargame/ai/scriptedAiV2.ts`（不連網），開關 `ai/opponentStore.ts`、迴圈 `src/hooks/useRedOpponent.ts`。見 `WARGAME.md` §二。
 
 ## Wargame 資料模型守則

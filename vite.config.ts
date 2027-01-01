@@ -2,14 +2,9 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
-/**
- * 部署到 GitHub Pages：
- *   - VITE_BASE_PATH 環境變數設成 "/<your-repo-name>/"（GitHub Actions 會帶）
- *   - 沒設就用 "./"（相對路徑，自動跟隨 host）
- */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  // GitHub Pages 部署在 /repo-name/ 子路徑；本機 dev 走根目錄
+  // build 預設用相對路徑，放哪裡都能開；自行架站放在子路徑時才設 VITE_BASE_PATH（例 "/WarGame/"）
   const base = env.VITE_BASE_PATH || (mode === "production" ? "./" : "/");
 
   // 離線版（npm run build:offline）：全部 JS / CSS / 底圖資料 inline 成單一 HTML，

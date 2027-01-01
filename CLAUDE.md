@@ -109,12 +109,12 @@ Hook 參數表**不收** `currentTime`。理由與節流表見 [`docs/developmen
 | `SUPABASE_SERVICE_ROLE_KEY` | 腳本（禁止進 bundle） |
 | `SUPABASE_DB_URL` | psql 直連 |
 | `VITE_DATA_SOURCE=supabase` | 啟用 Supabase（否則用 Pulse API） |
-| `VITE_BASE_PATH` | GitHub Pages 部署用，`deploy.yml` 自動從 repo 名稱算（如 `/WarGame/`），本地 dev 留空 |
+| `VITE_BASE_PATH` | 平常留空；自行架站放在子路徑時才設（如 `/WarGame/`） |
 
-## Wargame 部署與整合（GitHub Pages）
+## Wargame 交付與整合（不發布公開網頁）
 
-- **Pages base path**：`vite.config.ts` 用 `VITE_BASE_PATH || (mode === "production" ? "./" : "/")`；GH Actions 在 build 前 export `VITE_BASE_PATH=/{repo}/`。本地 build 預覽用 `./` 才能直接打開 `dist/index.html`。
-- **唯一 Pages workflow**：`.github/workflows/deploy.yml`。**禁止**讓 GitHub UI 自動建 `static.yml`（會跟 deploy.yml 在 `concurrency: pages` group race，上傳 raw source 蓋掉 build）。
+- **不對外公開網頁**（2027-01 起）：GitHub Pages / Cloudflare Pages 的部署 workflow 已移除，**不要再加回任何會把網站公開的 workflow**，也不要讓 GitHub UI 建 `static.yml`（會把整個原始碼當網頁公開）。CI 只剩 `.github/workflows/offline.yml`（打包離線版 artifact）。
+- **Base path**：`vite.config.ts` 用 `VITE_BASE_PATH || (mode === "production" ? "./" : "/")`；build 用相對路徑 `./`，可直接打開 `dist/index.html`。
 - **離線單檔版**：`npm run build:offline` → `dist-offline/WarGame-offline/`（HTML + `Start-WarGame.bat` 軟體繪圖啟動器），無網路 / 無 npm 電腦雙擊即開（內嵌台灣 OSM 向量圖資 `scripts/offline/osm-taiwan.wgmap` 與空域 / 風場 / 防空 / 下水道圖層、不帶 Mapbox token）。離線版不能 fetch → 圖資一律用 `src/wargame/io/geoAsset.ts` `loadGeoAsset()` 讀，並加進 `package-offline.mjs` 的 `EMBED`。地圖起不來多半是**無 WebGL 2**，不是 token。細節見 `WARGAME.md` §八；改 `src/map/offlineBasemap.ts` 後要用 `file://` + 斷網實測。
 - **OSM 標準地圖底圖**（id `osm`，不需 token）：線上版疊 `tile.openstreetmap.org` 圖磚、底下墊同配色本機海陸（`offlineBasemap.ts` `offlineStyle("osm")`，離線版改畫內嵌 OSM 向量資料包）；使用政策禁止大量預抓 / 打包離線，標註不可隱藏。見 `WARGAME.md` §八。
 - **離線地圖資料包**（衛星 2016 CC BY z5–12 + NLSC 正射影像台澎金馬 z13–15（`--photo-zmax` / `--focus` 可更細）+ OSM 主要道路 + 分塊細部道路，預設 ~0.8 GB）：`build:offline` **之後**跑 `node scripts/offline/build-mapdata.mjs` → `dist-offline/WarGame-mapdata.wgmap`（vite 會清空 dist-offline）。隨身碟帶，app 內「載入地圖資料包…」選一次即存 IndexedDB。啟用沿道路 / 繞陸地自動路徑（`src/wargame/routing/*` 純函式）。見 `WARGAME.md` §8.1。

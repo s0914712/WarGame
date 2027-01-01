@@ -54,7 +54,7 @@ if (wgSupabase) {
   });
 }
 
-/** 登入完成後回到兵棋模式（GitHub Pages 需帶 base path） */
+/** 登入完成後回到兵棋模式（放在子路徑時要帶 base path） */
 function redirectUrl(): string {
   const base = new URL(import.meta.env.BASE_URL, window.location.origin);
   base.searchParams.set("mode", "wargame");

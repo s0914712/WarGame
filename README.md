@@ -1,6 +1,6 @@
 # Taiwan Wargame Platform · Mini Taiwan Pulse
 
-> **🎮 Live demo**: <https://s0914712.github.io/WarGame/>
+> 本專案**不提供公開網頁**。使用方式：離線單檔版（雙擊 HTML 即開，見 [`WARGAME.md`](./WARGAME.md) §八），或本機 `npm run dev`。
 >
 > 預設進入兵棋平台。原 Mini Taiwan Pulse 視覺化加 `?mode=civilian` 後綴。
 
@@ -137,7 +137,7 @@ Claude Code 在專案根目錄會自動讀 `.mcp.json`；第一次跑 `/mcp` 會
 - **無 CORS 問題**：Node `fetch` 不做 preflight，可以直連任何 OpenAI-compatible endpoint（包括 Apertis）
 - **State process-global**：一個 MCP session 就是一場仗，`load_scenario` 重置
 - **Determinism**：engine 用 LCG RNG，同 seed + 同指令 = 完全可重現；但 LLM stochastic，建議 `runsPerModel: 3+` 取平均
-- **不會上 GitHub Pages**：MCP server 是 Node-side 工具，只在本機跑；網頁版只有 Browser-side 的「比分」tab
+- **只在本機跑**：MCP server 是 Node-side 工具，不在 app 裡；app 本身沒有 AI 介接介面
 
 詳見 [`mcp-server/README.md`](./mcp-server/README.md)。
 
@@ -703,26 +703,16 @@ npm run build              # 正式建置
 `npm run dev` 預設打開 = 兵棋。`?mode=civilian` 才看原民用視覺化。
 詳細功能見 [`WARGAME.md`](./WARGAME.md)。
 
-### GitHub Pages 部署
+### 離線單檔版（交付方式）
 
-本 repo 含 `.github/workflows/deploy.yml`，push 到 `main` 自動 build 並部署：
+```bash
+npm run build:offline      # → dist-offline/WarGame-offline/
+```
 
-1. **GitHub 設定**：
-   - Repo `Settings → Pages → Source: GitHub Actions`
-   - Repo `Settings → Secrets and variables → Actions`：
-     - **Secrets**（必填）：`VITE_MAPBOX_TOKEN`
-     - **Variables**（選填）：`BASE_PATH=/your-repo-name/`（不設則自動用 repo 名）
-   - ⚠ **絕對不要**設 `VITE_LLM_API_KEY` secret — 會被 bundle 進 client 任何人可看
-2. **Mapbox token 限域**（強烈建議）：
-   - Mapbox dashboard → 你的 token → URL restrictions
-   - 加入 `https://<username>.github.io/<repo-name>/*`
-3. **首次部署後**：訪問 `https://<username>.github.io/<repo-name>/` 直接進兵棋
-   - 加 `?mode=civilian` 看原民用版本
-4. **使用者設定 LLM**：每個訪客在 UI 自己貼 API key（存 localStorage、不會傳給第三方）
+整個資料夾複製到任何電腦，雙擊 `WarGame-offline.html` 即可，不需網路、不需架站。
+push 到 `main` 時 `.github/workflows/offline.yml` 也會打包一份（Actions 頁面下載）。
 
-**已知限制（瀏覽器直連 LLM）**：
-- ✅ OpenAI / Anthropic / OpenRouter / Groq 支援
-- ❌ Apertis / 某些 self-hosted 端點不支援 CORS（需自己架 backend proxy）
+> 本專案自 2027-01 起不再發布公開網頁：GitHub Pages / Cloudflare Pages 的部署流程已移除。
 
 ### Docker 本地部署
 

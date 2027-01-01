@@ -311,9 +311,9 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 - 已知限制：v1 所有 client 都持有完整 state（FoW 只在渲染時過濾），可從 devtools 作弊；之後可改成 host 依陣營分別送出過濾後的快照。
 
 **一次性設定**
-1. Supabase Dashboard → Auth → URL Configuration → Redirect URLs：加 `http://localhost:5173/**` 與 GitHub Pages 網址。
+1. Supabase Dashboard → Auth → URL Configuration → Redirect URLs：加 `http://localhost:5173/**` 與實際使用的網址。
 2. Google OAuth：Google Cloud Console 建 OAuth client，redirect URI 填 `https://fyvaqwqnwgfutwfaaeei.supabase.co/auth/v1/callback`，client id / secret 填進 Supabase → Auth → Providers → Google。
-3. GitHub repo secrets 加 `VITE_WG_SUPABASE_URL` / `VITE_WG_SUPABASE_ANON_KEY`（publishable key，可公開）。
+3. 建置環境的 `.env` 加 `VITE_WG_SUPABASE_URL` / `VITE_WG_SUPABASE_ANON_KEY`（publishable key，可公開）。
 
 ### Phase 7e — Replay 系統
 - `src/wargame/replay/recorder.ts` — 每 10 sim-sec 寫 SimulationState snapshot + 所有 enqueueCommand
@@ -356,7 +356,7 @@ Presence（wg:room:<id>:presence）：在線名單、房主斷線偵測
 ## 八、離線單檔版（無網路 / 無 npm 的電腦）
 
 `npm run build:offline` → `dist-offline/WarGame-offline/`（`WarGame-offline.html` 約 29 MB 單一檔案，內嵌台灣 OSM 圖資與圖層 + `Start-WarGame.bat` + 使用說明）。整個資料夾複製到任何電腦，用 Chrome / Edge / Firefox **雙擊 HTML** 即可，不需 npm、不需網路、不需架 server。
-GitHub Actions（`deploy.yml` 的 `offline` job）每次 push main 也會產出 artifact `WarGame-offline`（Actions 頁面下載，保留 90 天）。
+GitHub Actions（`.github/workflows/offline.yml`）每次 push main 也會產出 artifact `WarGame-offline`（Actions 頁面下載，保留 90 天）。本專案**不發布公開網頁**，離線版就是交付方式。
 
 | 項目 | 作法 |
 |---|---|
@@ -750,7 +750,7 @@ Plan Mode → 地面單位（雙方皆可放）：國軍 M109A7 自走砲 / 機�
 node scripts/fetch/fetch-air-raid-shelters.mjs   # → public/geo/wg_air_raid_shelters.geojson.gz
 python3 -I scripts/fetch/fetch-sewers.py          # → public/geo/wg_sewers.geojson.gz（只用標準函式庫，自帶 SHP / DBF 讀取 + TWD97 → WGS84）
 ```
-- 輸出是 gzip 的 GeoJSON（GitHub Pages 不保證壓縮 `.geojson`）；app 用 `DecompressionStream` 解，若伺服器已用 `Content-Encoding` 解過也能讀。QGIS 可直接開 `/vsigzip/…geojson.gz`。屬性鍵名見兩支腳本開頭。
+- 輸出是 gzip 的 GeoJSON（靜態主機不保證壓縮 `.geojson`）；app 用 `DecompressionStream` 解，若伺服器已用 `Content-Encoding` 解過也能讀。QGIS 可直接開 `/vsigzip/…geojson.gz`。屬性鍵名見兩支腳本開頭。
 - 資料品質處理：文字 NFC 正規化（來源混有 CJK 相容字，如 U+F97E「量」）；避難點座標落在所屬縣市範圍外的略過並列出（本版 14 筆：掉一位數、`122,25` 佔位、緯度差 0.4° 跑到海上）；臺北污水管線用上下游人孔連線，人孔資料只有約 4 成（47,807 段缺人孔座標），兩端直線距離與記載長度差太多的 23 段略過；桃園公共管線雨水段與竣工圖重疊（~20 m 格網）的不重畫；桃園「測量點（箱涵 / 明溝）」與明溝不收。
 
 **離線單檔版**：兩份資料已內嵌在 HTML（§八「內嵌圖資」），勾選即顯示。「載入圖層檔…」仍可換成較新的 `wg_air_raid_shelters.geojson` / `wg_sewers.geojson`（`.gz` 或解壓後都可，依檔內 `name` 判斷是哪一層），存進 IndexedDB、優先於內嵌版本。

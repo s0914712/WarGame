@@ -8,7 +8,7 @@
  *
  * 作法：下載台澎金馬範圍的 z9 圖磚 → 解 MVT → 依「電腦編號」去重 → 取屬性內的經緯度（圖磚幾何在 z9 只有 ~17 m 精度）
  *
- * 輸出 gzip（GitHub Pages 不一定壓縮 .geojson；app 端 civilDefenseLayer 用 DecompressionStream 解），
+ * 輸出 gzip（靜態主機不一定壓縮 .geojson；app 端 civilDefenseLayer 用 DecompressionStream 解），
  * 屬性：id 電腦編號、name 建築物名稱、addr 地址、fl 地下避難樓層（"1,2"）、cap 可容納人數、pol 轄管分局 / 派出所、city 縣市
  *
  * 用法：node scripts/fetch/fetch-air-raid-shelters.mjs [--cache .cache/civil] [--out public/geo/wg_air_raid_shelters.geojson.gz]

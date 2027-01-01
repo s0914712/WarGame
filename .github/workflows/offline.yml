@@ -1,0 +1,43 @@
+name: Build offline package
+
+# 本專案不發布公開網頁（2027-01 起停用 GitHub Pages / Cloudflare Pages）。
+# 這裡只打包離線單檔版：下載 artifact → 解壓 → 雙擊 HTML（地圖不出來改用 Start-WarGame.bat）。
+# 刻意不帶 VITE_MAPBOX_TOKEN：離線版只用內建底圖與內嵌 OSM 圖資。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:     # 也允許手動觸發
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-package
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build offline single-file
+        # 產出 dist-offline/WarGame-offline/：HTML + Start-WarGame.bat（軟體繪圖啟動器）+ 說明
+        run: npm run build:offline
+
+      - name: Upload offline artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WarGame-offline
+          path: dist-offline/WarGame-offline/
+          retention-days: 90

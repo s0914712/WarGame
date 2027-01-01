@@ -1,7 +1,7 @@
 /**
  * 主選單美術素材。背景取自設計稿（WarGame of Taiwan 簡報）；
  * 四張選單預覽插圖依背景風格生成（台海暮色 + 全息戰術格線，無文字 / 旗幟）。
- * 經 Vite import → 自動加 hash 與 GitHub Pages base path。
+ * 經 Vite import → 自動加 hash 與 base path。
  */
 import bg from "../assets/landing/bg.webp";
 import campaign from "../assets/landing/campaign.webp";
