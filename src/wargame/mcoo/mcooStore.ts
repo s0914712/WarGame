@@ -1,16 +1,16 @@
 /**
- * 混合障礙透明圖（MCOO）狀態：透明圖清單、編輯工具、地形網格載入、分析快取。
+ * 混合障礙透明圖（MCOO）狀態：透明圖清單、編輯工具、地形網格與細圖載入、分析快取。
  *
  * - 地形與場景無關 → 全部場景共用一份，存 localStorage（wargame.mcoo.v1）；分享用 JSON 匯出入
  * - 內建範例（MCOO_EXAMPLES，五區）唯讀，按「複製來編輯」才能改
- * - 地形網格 public/geo/wg_terrain_grid.bin.gz 第一次需要時才載入（離線版內嵌）
+ * - 地形網格（全台 200 m + 五區 100 m）與各區地形道路細圖（mcooDetail.ts）第一次需要時才載入（離線版內嵌）
  * - 純規劃圖層：不影響模擬、單位移動或自動路徑
  */
 import type { LngLat } from "../types";
-import { loadingRegistry } from "../../lib/loadingRegistry";
+import { withLoading } from "../../lib/loadingRegistry";
 import { loadGeoAsset } from "../io/geoAsset";
 import {
-  cellAt, clampBbox, classify, classStats, extractAo, MOBILITY_PRESET, overrideKey, parseTerrainGrid, tracePolygons,
+  cellAt, clampBbox, classify, classStats, extractAo, MOBILITY_PRESET, moveOverrides, overrideKey, parseTerrainGrid, tracePolygons,
   type Ao, type Bbox, type ClassStats, type McooParams, type Mobility, type TerrainClass, type TerrainGrid,
 } from "./mcoo";
 import {
@@ -18,8 +18,9 @@ import {
   type McooAxis, type McooFeature, type McooFeatureKind, type McooOverlay, type McooSide,
 } from "./mcooOverlay";
 import { MCOO_EXAMPLES } from "./mcooExamples";
+import { DETAIL_PARTS, detailAt, detailFile, parseDetail, type DetailId, type DetailPart, type McooDetail } from "./mcooDetail";
 
-const GRID_FILE = "geo/wg_terrain_grid.bin.gz";
+const GRID_FILES = ["geo/wg_terrain_grid.bin.gz", "geo/wg_terrain_fine.bin.gz"];
 const KEY = "wargame.mcoo.v1";
 const UNDO_MAX = 40;
 
@@ -34,27 +35,30 @@ export interface McooAnalysis {
   ao: Ao; cls: Uint8Array; stats: ClassStats;
   r: GeoJSON.MultiPolygon; sr: GeoJSON.MultiPolygon;
 }
-export type GridStatus = "idle" | "loading" | "ready" | "error";
+export type LoadStatus = "idle" | "loading" | "ready" | "error";
 /** 地圖能力（wargameMcooLayer 掛上時登記） */
 export interface McooMapApi { bounds(): Bbox; fit(b: Bbox): void }
 
-/** examples = 有勾選的範例 id */
-interface Saved { overlays: McooOverlay[]; examples: string[] }
+/** examples = 有勾選的範例 id、hidden = 圖例中關掉的部分 */
+interface Saved { overlays: McooOverlay[]; examples: string[]; hidden: DetailPart[] }
 function load(): Saved {
   try {
-    const o = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { overlays?: unknown; examples?: unknown };
+    const o = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { overlays?: unknown; examples?: unknown; hidden?: unknown };
     const overlays = Array.isArray(o.overlays) ? o.overlays.map((x) => sanitizeOverlay(x, true)).filter((x): x is McooOverlay => !!x) : [];
-    return { overlays, examples: Array.isArray(o.examples) ? o.examples.filter((x): x is string => typeof x === "string") : [] };
+    const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+    return { overlays, examples: list(o.examples).filter((x): x is string => typeof x === "string"), hidden: DETAIL_PARTS.filter((p) => list(o.hidden).includes(p)) };
   } catch {
-    return { overlays: [], examples: [] };
+    return { overlays: [], examples: [], hidden: [] };
   }
 }
 
 const saved = load();
 let overlays: McooOverlay[] = saved.overlays;
 let examples: McooOverlay[] = MCOO_EXAMPLES.map((o) => ({ ...o, visible: saved.examples.includes(o.id) }));
+const hidden = new Set<DetailPart>(saved.hidden);
 let grid: TerrainGrid | null = null;
-let gridStatus: GridStatus = "idle";
+let gridStatus: LoadStatus = "idle";
+const details = new Map<DetailId, McooDetail | "loading" | "error">();
 let toolsOpen = false;
 let activeId: string | null = null;
 /** 起點 / 目標工具作用在第幾條軸線 */
@@ -71,14 +75,14 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const cache = new Map<string, { bbox: Bbox; params: McooParams; overrides: McooOverlay["overrides"]; a: McooAnalysis | null }>();
 
-function emit(): void { version++; for (const cb of listeners) cb(); }
+function emit(): void { version++; loadNeeded(); for (const cb of listeners) cb(); }
 
 function flush(): void {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   try {
     const on = examples.filter((o) => o.visible).map((o) => o.id);
-    if (!overlays.length && !on.length) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, JSON.stringify({ overlays, examples: on } satisfies Saved));
+    if (!overlays.length && !on.length && !hidden.size) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, JSON.stringify({ overlays, examples: on, hidden: [...hidden] } satisfies Saved));
   } catch { /* 無痕模式 / 配額 → 只是不記住 */ }
 }
 function scheduleSave(): void {
@@ -114,27 +118,29 @@ async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
-let inflight: Promise<void> | null = null;
-function ensureGrid(): Promise<void> {
-  if (grid) return Promise.resolve();
-  if (inflight) return inflight;
-  inflight = (async () => {
+/** 看得到的透明圖需要的檔案：地形網格、各區細圖；載過 / 載入中 / 失敗過的不重來 */
+function loadNeeded(): void {
+  const vis = all().filter((o) => o.visible);
+  if (gridStatus === "idle" && (vis.length || toolsOpen)) {
     gridStatus = "loading";
-    emit();
-    loadingRegistry.start("mcoo:grid", "載入 MCOO 地形網格");
-    try {
-      grid = parseTerrainGrid(await gunzip(await loadGeoAsset(GRID_FILE)));
-      gridStatus = "ready";
-    } catch (e) {
-      console.warn("[mcoo] terrain grid failed:", e);
-      gridStatus = "error";
-    } finally {
-      loadingRegistry.end("mcoo:grid");
-      inflight = null;
-      emit();
-    }
-  })();
-  return inflight;
+    void withLoading("mcoo:grid", "載入 MCOO 地形網格", Promise.all(GRID_FILES.map(async (f) => parseTerrainGrid(await gunzip(await loadGeoAsset(f))))))
+      .then((gs) => { grid = { patches: gs.flatMap((g) => g.patches) }; gridStatus = "ready"; })
+      .catch((e) => { console.warn("[mcoo] terrain grid failed:", e); gridStatus = "error"; })
+      .finally(emit);
+  }
+  for (const { detail: id } of vis) {
+    if (!id || details.has(id)) continue;
+    details.set(id, "loading");
+    void withLoading(`mcoo:${id}`, "載入 MCOO 地形道路細圖", loadGeoAsset(detailFile(id)).then(gunzip).then(parseDetail))
+      .then((d) => { details.set(id, d); })
+      .catch((e) => { console.warn(`[mcoo] detail ${id} failed:`, e); details.set(id, "error"); })
+      .finally(emit);
+  }
+}
+/** 失敗的重新載入 */
+function clearErrors(): void {
+  if (gridStatus === "error") gridStatus = "idle";
+  for (const [id, d] of details) if (d === "error") details.delete(id);
 }
 
 function analysis(id: string): McooAnalysis | null {
@@ -164,23 +170,33 @@ export const mcooStore = {
   get,
   isReadOnly(id: string | null): boolean { return !overlays.some((o) => o.id === id); },
   setVisible(id: string, on: boolean): void {
+    if (on) clearErrors();
     if (isExample(id)) { examples = examples.map((o) => (o.id === id ? { ...o, visible: on } : o)); scheduleSave(); emit(); }
     else setOverlays(overlays.map((o) => (o.id === id ? { ...o, visible: on } : o)));
-    if (on) void ensureGrid();
   },
   /** 範例全部顯示 / 隱藏 */
   setExamplesVisible(on: boolean): void {
+    if (on) clearErrors();
     examples = examples.map((o) => (o.visible === on ? o : { ...o, visible: on }));
     scheduleSave();
     emit();
-    if (on) void ensureGrid();
   },
-  /** 開機 / 掛圖層時：有勾選的才載入網格 */
-  ensureLoaded(): void { if (all().some((o) => o.visible)) void ensureGrid(); },
-  retry(): void { void ensureGrid(); },
-  gridStatus(): GridStatus { return gridStatus; },
-  gridSource(): string { return grid?.source ?? ""; },
+  /** 開機 / 掛圖層時：有勾選的才載入 */
+  ensureLoaded(): void { emit(); },
+  retry(): void { clearErrors(); emit(); },
+  gridStatus(): LoadStatus { return gridStatus; },
   analysis,
+
+  // ── 地形道路細圖 ──
+  detail(id: DetailId): McooDetail | null { const d = details.get(id); return typeof d === "object" ? d : null; },
+  /** 看得到的細圖整體狀態 */
+  detailStatus(): LoadStatus {
+    const s = all().flatMap((o) => (o.visible && o.detail ? [details.get(o.detail)] : []));
+    return !s.length ? "idle" : s.includes("error") ? "error" : s.every((d) => typeof d === "object") ? "ready" : "loading";
+  },
+  partOn(p: DetailPart): boolean { return !hidden.has(p); },
+  partsKey(): string { return [...hidden].sort().join(); },
+  setPart(p: DetailPart, on: boolean): void { if (on) hidden.delete(p); else hidden.add(p); scheduleSave(); emit(); },
 
   // ── 工具視窗 ──
   isToolsOpen(): boolean { return toolsOpen; },
@@ -189,7 +205,6 @@ export const mcooStore = {
     if (id !== undefined) activate(id);
     // 沒指定就帶出地圖上看得到的那張（自己的優先，其次範例）
     if (!get(activeId)) activate((overlays.find((o) => o.visible) ?? examples.find((o) => o.visible) ?? overlays[0])?.id ?? null);
-    void ensureGrid();
     emit();
   },
   closeTools(): void { toolsOpen = false; tool = null; draft = []; cursor = null; emit(); },
@@ -204,7 +219,6 @@ export const mcooStore = {
     remember();
     activate(o.id);
     setOverlays([...overlays, o]);
-    void ensureGrid();
     return o.id;
   },
   duplicate(id: string, name: string): string | null {
@@ -229,11 +243,20 @@ export const mcooStore = {
     remember();
     activate(add[0]!.id);
     setOverlays([...overlays, ...add]);
-    void ensureGrid();
     return add.length;
   },
   rename(name: string): void { const n = name.trim().slice(0, MCOO_LIMITS.name); if (n) patchActive({ name: n }); },
-  patch(p: Partial<Pick<McooOverlay, "side" | "widths">>): void { patchActive(p); },
+  patch(p: Partial<Pick<McooOverlay, "side" | "widths" | "detail">>): void { patchActive(p); },
+  /** 改範圍：換了網格就把人工修正搬過去，細圖跟著換區（離開五區就不墊） */
+  setArea(b: Bbox): void {
+    const o = editable();
+    if (!o) return;
+    const bbox = clampBbox(b), from = analysis(o.id)?.ao, to = grid && extractAo(grid, bbox);
+    patchActive({
+      bbox, ...(o.detail ? { detail: detailAt(bbox) } : {}),
+      ...(from && to && from.patch !== to.patch ? { overrides: moveOverrides(o.overrides, from, to) } : {}),
+    });
+  },
   /** 目前編輯的軸線（復原後軸線變少 → 取最後一條） */
   axisNo(): number { return Math.min(axisNo, Math.max(0, (get(activeId)?.axes.length ?? 1) - 1)); },
   setAxisNo(i: number): void { axisNo = i; emit(); },
@@ -301,6 +324,7 @@ export const mcooStore = {
   isCapturing(): boolean { return tool !== null; },
   setTool(t: McooTool | null): void {
     if (t && t.t !== "area" && t.t !== "inspect" && !editable()) return;
+    if (t?.t === "brush") hidden.delete("hatch");   // 塗抹要看得到分級
     tool = t;
     draft = [];
     cursor = null;
@@ -329,7 +353,7 @@ export const mcooStore = {
       draft = [];
       cursor = null;
       if (target === "new") mcooStore.create(b, `MCOO ${overlays.length + 1}`);
-      else patchActive({ bbox: clampBbox(b) });
+      else mcooStore.setArea(b);
       return;
     }
     if (tool.t !== "draw") return;

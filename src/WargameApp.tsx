@@ -49,6 +49,7 @@ import { ThreatAlert } from "./components/wargame/ThreatAlert";
 import { hexStore } from "./wargame/hex/hexStore";
 import { HexToolbar } from "./components/wargame/HexToolbar";
 import { McooToolWindow } from "./components/wargame/McooToolWindow";
+import { attachMcooTerrainLayer } from "./map/mcooTerrainLayer";
 import { attachWargameMcooLayer } from "./map/wargameMcooLayer";
 import { mcooStore } from "./wargame/mcoo/mcooStore";
 import { attachWargameRadarLayer } from "./map/wargameRadarLayer";
@@ -301,6 +302,7 @@ export default function WargameApp() {
 
     const attachers: Array<[string, (m: mapboxgl.Map) => () => void]> = [
       ["detailRoads", attachDetailRoads],
+      ["mcooTerrain", attachMcooTerrainLayer],   // 底圖之上、方格線與其他作戰圖層之下
       ["grid", attachGridLayer],
       ["maritimeRef", attachMaritimeRefLayer],
       ["tacticalRef", attachWargameTacticalRefLayer],

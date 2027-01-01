@@ -1,7 +1,6 @@
 /**
- * 混合障礙透明圖（MCOO）圖層 — 壓在單位符號之下。
+ * 混合障礙透明圖（MCOO）圖層 — 壓在單位符號之下；通行性斜線與地形道路細圖在 mcooTerrainLayer.ts。
  *
- *   通行性  受限 = 綠色單斜線、嚴重受限 = 綠色交叉線、可通行 = 留白
  *   接近路線（空心箭頭，敵紅 / 我藍；空中 = 虛線、交叉箭身）、機動走廊（虛線 + 箭頭）、最窄處 )(
  *   關鍵地形（紫圈 K）、障礙線（帶齒）、接戰區 / 可防禦地形 / 目標（多邊形）
  * 一般模式點圖徵 → 說明；「查格」工具點地形 → 分級與成因。
@@ -10,6 +9,7 @@
 import mapboxgl from "mapbox-gl";
 import type { Map as MapboxMap, MapMouseEvent, MapTouchEvent } from "mapbox-gl";
 import { consumeMapClick, isMapClickConsumed } from "./mapClickGuard";
+import { iconImage as canvas, type IconImage as Img } from "./mcooTerrainLayer";
 import { SYMBOL_LAYER_ID } from "./wargameSymbolLayer";
 import { drawStore } from "./drawTool";
 import { rulerStore } from "./rulerTool";
@@ -24,13 +24,13 @@ import { CAUSE_LABEL, cellAt, cellCenter, classifyCell, ECHELON_LABEL, elevOf, o
 import { geomOf, KIND_LABEL, MCOO_LIMITS, type McooFeature, type McooOverlay } from "../wargame/mcoo/mcooOverlay";
 import { mcooStore } from "../wargame/mcoo/mcooStore";
 
-const SRC_T = "wg-mcoo-terrain-src", SRC_F = "wg-mcoo-feat-src", SRC_D = "wg-mcoo-draft-src";
-const L_TINT = "wg-mcoo-tint", L_R = "wg-mcoo-r", L_SR = "wg-mcoo-sr", L_EDGE = "wg-mcoo-edge", L_AO = "wg-mcoo-ao";
+const SRC_F = "wg-mcoo-feat-src", SRC_D = "wg-mcoo-draft-src";
+const L_AO = "wg-mcoo-ao";
 const L_AREA = "wg-mcoo-area", L_AREA_LINE = "wg-mcoo-area-line", L_AA = "wg-mcoo-aa", L_AA_LINE = "wg-mcoo-aa-line", L_AIR_LINE = "wg-mcoo-air-line";
 const L_MC = "wg-mcoo-mc", L_OB_CASE = "wg-mcoo-ob-case", L_OB = "wg-mcoo-ob", L_OB_TEETH = "wg-mcoo-ob-teeth";
 const L_ICON = "wg-mcoo-icon", L_TEXT = "wg-mcoo-text", L_AREA_TEXT = "wg-mcoo-area-text", L_KEY_TEXT = "wg-mcoo-key-text", L_OBJ_TEXT = "wg-mcoo-obj-text", L_AA_TEXT = "wg-mcoo-aa-text", L_TITLE = "wg-mcoo-title", L_KEY = "wg-mcoo-key";
 const L_D_FILL = "wg-mcoo-draft-fill", L_D_LINE = "wg-mcoo-draft-line", L_D_PT = "wg-mcoo-draft-pt";
-const LAYERS = [L_TINT, L_R, L_SR, L_EDGE, L_AO, L_AREA, L_AREA_LINE, L_AA, L_AA_LINE, L_AIR_LINE, L_MC, L_OB_CASE, L_OB, L_OB_TEETH, L_ICON, L_TEXT, L_KEY_TEXT, L_AREA_TEXT, L_OBJ_TEXT, L_AA_TEXT, L_TITLE, L_KEY, L_D_FILL, L_D_LINE, L_D_PT];
+const LAYERS = [L_AO, L_AREA, L_AREA_LINE, L_AA, L_AA_LINE, L_AIR_LINE, L_MC, L_OB_CASE, L_OB, L_OB_TEETH, L_ICON, L_TEXT, L_KEY_TEXT, L_AREA_TEXT, L_OBJ_TEXT, L_AA_TEXT, L_TITLE, L_KEY, L_D_FILL, L_D_LINE, L_D_PT];
 const CLICKABLE = [L_KEY, L_ICON, L_MC, L_OB, L_AA, L_AREA];
 
 const FONT = ["Open Sans Bold", "Arial Unicode MS Bold"];
@@ -38,7 +38,7 @@ const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: 
 
 /** 面板圖例共用 */
 export const MCOO_COLORS = {
-  terrain: "#16a34a", enemy: "#dc2626", friendly: "#2563eb", key: "#9333ea", obstacle: "#14532d",
+  enemy: "#dc2626", friendly: "#2563eb", key: "#9333ea", obstacle: "#14532d",
   ea: "#ea580c", def: "#0d9488", obj: "#111827", ao: "#334155", from: "#f59e0b",
 } as const;
 export const colorOf = (f: Pick<McooFeature, "kind" | "side">): string =>
@@ -47,37 +47,13 @@ export const colorOf = (f: Pick<McooFeature, "kind" | "side">): string =>
 const KM = 111.32;
 const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-// ── 圖示 / 花紋（canvas）──────────────────────────────
-type Img = { width: number; height: number; data: Uint8ClampedArray };
-function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): Img {
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const g = c.getContext("2d")!;
-  g.lineCap = "round"; g.lineJoin = "round";
-  draw(g);
-  return { width: w, height: h, data: g.getImageData(0, 0, w, h).data };
-}
-function hatch(cross: boolean): Img {
-  const S = 24;
-  return canvas(S, S, (g) => {
-    g.strokeStyle = MCOO_COLORS.terrain;
-    g.lineWidth = cross ? 2.6 : 2;
-    g.lineCap = "square";
-    const step = cross ? 12 : 24;   // 單斜線疏、交叉線密
-    for (let x = -S; x <= S * 2; x += step) {
-      g.beginPath(); g.moveTo(x, S); g.lineTo(x + S, 0); g.stroke();
-      if (cross) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + S, S); g.stroke(); }
-    }
-  });
-}
+// ── 圖示（canvas）─────────────────────────────────────
 const arrowHead = (color: string): Img => canvas(28, 28, (g) => {
   g.fillStyle = color; g.strokeStyle = "#ffffff"; g.lineWidth = 2;
   g.beginPath(); g.moveTo(14, 3); g.lineTo(25, 24); g.lineTo(14, 18); g.lineTo(3, 24); g.closePath(); g.stroke(); g.fill();
 });
 function addImages(map: MapboxMap): void {
   const add = (id: string, img: () => Img) => { if (!map.hasImage(id)) map.addImage(id, img(), { pixelRatio: 2 }); };
-  add("wg-mcoo-hatch", () => hatch(false));
-  add("wg-mcoo-cross", () => hatch(true));
   add("wg-mcoo-head-enemy", () => arrowHead(MCOO_COLORS.enemy));
   add("wg-mcoo-head-friendly", () => arrowHead(MCOO_COLORS.friendly));
   add("wg-mcoo-key", () => canvas(48, 48, (g) => {
@@ -198,16 +174,6 @@ const centroid = (p: LngLat[]): LngLat => [p.reduce((s, q) => s + q[0], 0) / p.l
 const feat = (geometry: GeoJSON.Geometry, properties: Record<string, unknown>): GeoJSON.Feature => ({ type: "Feature", geometry, properties });
 const line = (c: LngLat[]): GeoJSON.LineString => ({ type: "LineString", coordinates: c });
 const point = (c: LngLat): GeoJSON.Point => ({ type: "Point", coordinates: c });
-
-function buildTerrain(): GeoJSON.FeatureCollection {
-  const out: GeoJSON.Feature[] = [];
-  for (const o of mcooStore.visibleOverlays()) {
-    const a = mcooStore.analysis(o.id);
-    if (!a) continue;
-    out.push(feat(a.r, { c: 2 }), feat(a.sr, { c: 3 }));
-  }
-  return { type: "FeatureCollection", features: out };
-}
 
 /** 走廊最窄寬度；路線被嚴重受限地形夾住、只剩道路時不寫 0.0 km */
 export const widthText = (km: number, en: boolean): string => (km < 0.1 ? (en ? "road only" : "僅道路") : `${km.toFixed(1)} km`);
@@ -335,21 +301,16 @@ function cellHtml(o: McooOverlay, lng: number, lat: number, en: boolean): string
 function removeAll(map: MapboxMap): void {
   if (!map.getStyle()) return;
   for (const id of [...LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
-  for (const s of [SRC_T, SRC_F, SRC_D]) if (map.getSource(s)) map.removeSource(s);
+  for (const s of [SRC_F, SRC_D]) if (map.getSource(s)) map.removeSource(s);
 }
 
 function addLayers(map: MapboxMap): void {
   addImages(map);
-  map.addSource(SRC_T, { type: "geojson", data: EMPTY, tolerance: 0.3 });
   map.addSource(SRC_F, { type: "geojson", data: EMPTY, tolerance: 0.2 });
   map.addSource(SRC_D, { type: "geojson", data: EMPTY });
   const is = (k: string): mapboxgl.FilterSpecification => ["==", ["get", "k"], k];
   /** 全島比例尺時縮細，近看才到正常粗細 */
   const byZoom = (far: number, near: number): mapboxgl.ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 7, far, 10, near];
-  map.addLayer({ id: L_TINT, type: "fill", source: SRC_T, paint: { "fill-color": MCOO_COLORS.terrain, "fill-opacity": ["case", ["==", ["get", "c"], 3], 0.16, 0.05], "fill-antialias": false } });
-  map.addLayer({ id: L_R, type: "fill", source: SRC_T, filter: ["==", ["get", "c"], 2], paint: { "fill-pattern": "wg-mcoo-hatch", "fill-opacity": 0.75 } });
-  map.addLayer({ id: L_SR, type: "fill", source: SRC_T, filter: ["==", ["get", "c"], 3], paint: { "fill-pattern": "wg-mcoo-cross", "fill-opacity": 0.8 } });
-  map.addLayer({ id: L_EDGE, type: "line", source: SRC_T, minzoom: 10, filter: ["==", ["get", "c"], 3], paint: { "line-color": MCOO_COLORS.terrain, "line-width": 0.9, "line-opacity": 0.75 } });
   map.addLayer({ id: L_AO, type: "line", source: SRC_F, filter: is("ao"), paint: { "line-color": MCOO_COLORS.ao, "line-width": ["case", ["==", ["get", "on"], 1], 2.6, 1.5], "line-dasharray": [5, 2] } });
   map.addLayer({ id: L_AREA, type: "fill", source: SRC_F, filter: is("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fo"] } });
   map.addLayer({ id: L_AREA_LINE, type: "line", source: SRC_F, filter: is("area"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": byZoom(1, 2.6) } });
@@ -413,20 +374,17 @@ export function attachWargameMcooLayer(map: MapboxMap): () => void {
   addLayers(map);
   const set = (id: string, d: GeoJSON.FeatureCollection) => (map.getSource(id) as mapboxgl.GeoJSONSource | undefined)?.setData(d);
 
-  let pushedT: unknown[] = [];
-  let pushedF: unknown[] = [];
+  let pushed: unknown[] = [];
   let wasCapturing = false;
   const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   const popup = new mapboxgl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "300px" });
 
   const sync = () => {
-    if (!map.getStyle() || !map.getSource(SRC_T)) return;
+    if (!map.getStyle() || !map.getSource(SRC_F)) return;
     const vis = mcooStore.visibleOverlays();
     // 只有內容真的變了才重送（滑鼠移動 / 草稿也會通知）
-    const t = vis.map((o) => mcooStore.analysis(o.id));
-    if (!same(t, pushedT)) { pushedT = t; set(SRC_T, buildTerrain()); }
-    const f = [...vis, ...t, langStore.get(), mcooStore.isToolsOpen() ? mcooStore.getActiveId() : ""];
-    if (!same(f, pushedF)) { pushedF = f; set(SRC_F, buildFeatures(langStore.get() === "en")); }
+    const f = [...vis, ...vis.map((o) => mcooStore.analysis(o.id)), langStore.get(), mcooStore.isToolsOpen() ? mcooStore.getActiveId() : ""];
+    if (!same(f, pushed)) { pushed = f; set(SRC_F, buildFeatures(langStore.get() === "en")); }
     set(SRC_D, buildDraft());
     const cap = mcooStore.isCapturing();
     if (cap !== wasCapturing) {

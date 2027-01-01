@@ -29,7 +29,9 @@ const EMBED = [
   "geo/wind_farms.geojson",                 // 離岸風場 / 航道 / 風機
   "geo/wg_air_raid_shelters.geojson.gz",    // 防空疏散避難設施
   "geo/wg_sewers.geojson.gz",               // 下水道
-  "geo/wg_terrain_grid.bin.gz",             // 混合障礙透明圖（MCOO）地形網格
+  "geo/wg_terrain_grid.bin.gz",             // 混合障礙透明圖（MCOO）地形網格：全台 200 m
+  "geo/wg_terrain_fine.bin.gz",             // 同上，五個範例區 100 m
+  ...["taipei", "taoyuan", "hsinchu", "taichung", "kaoping"].map((id) => `geo/wg_mcoo_${id}.bin.gz`),   // 五區地形與道路細圖
 ];
 /** 與 src/wargame/io/geoAsset.ts 的 EMBEDDED_PACK 相同 */
 const EMBEDDED_PACK = "wargame-osm.wgmap";

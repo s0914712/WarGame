@@ -2,14 +2,14 @@
  * 混合障礙透明圖（MCOO, Modified Combined Obstacle Overlay）分析引擎 — 純函式，無 DOM 依賴。
  *
  * 流程（同 IPB 步驟二的地形分析）：
- *   1. 地形網格（坡度 / 樹林 / 建成區 / 水域 / 河川 / 道路，200 m 一格）→ 依機動型態分級：
+ *   1. 地形網格（坡度 / 樹林 / 建成區 / 水域 / 河川 / 道路；全台 200 m 一格，五個範例區 100 m）→ 依機動型態分級：
  *      可通行 U（不標）/ 受限 R（單斜線）/ 嚴重受限 SR（交叉線）
  *   2. 起點 → 目標找多條機動走廊（MC），量每條的最窄寬度 → 可容納的部隊層級
  *   3. 間距夠近的走廊合成一條接近路線（AA）
  *   4. 沿接近路線建議關鍵地形（瞰制高地 / 渡河點）
  *
  * 門檻與走廊寬度都是可調參數（McooParams / EchelonTable），預設值見 DEFAULT_*。
- * 網格資料由 scripts/preprocess/build-terrain-grid.py 產生（格式見該檔）。
+ * 網格資料由 scripts/preprocess/build-terrain-grid.py（200 m）與 build-mcoo-detail.py（100 m）產生（格式見前者）。
  */
 import type { LngLat } from "../types";
 
@@ -21,8 +21,13 @@ export type Mobility = "tracked" | "wheeled" | "foot";
 /** 0 = 連以下（沿道路縱隊）、1 = 連、2 = 營、3 = 旅、4 = 師 */
 export type Echelon = 0 | 1 | 2 | 3 | 4;
 
-export interface TerrainPatch { id: string; w: number; n: number; nx: number; ny: number; slope: Uint8Array; cover: Uint8Array; elev: Uint8Array }
-export interface TerrainGrid { cell: number; slopePct: number[]; patches: TerrainPatch[]; source: string }
+export interface TerrainPatch {
+  id: string; w: number; n: number; nx: number; ny: number;
+  /** 一格的經緯度寬、坡度分級下界（%） */
+  cell: number; slopePct: number[];
+  slope: Uint8Array; cover: Uint8Array; elev: Uint8Array;
+}
+export interface TerrainGrid { patches: TerrainPatch[] }
 
 export interface McooParams {
   mobility: Mobility;
@@ -89,9 +94,9 @@ export function parseTerrainGrid(buf: ArrayBuffer): TerrainGrid {
   const plane = (len: number) => { const a = new Uint8Array(buf, o, len); o += len; return a; };
   const patches = h.patches.map((p) => {
     const len = p.nx * p.ny;
-    return { ...p, slope: plane(len), cover: plane(len), elev: plane(len) };
+    return { ...p, cell: h.cell, slopePct: h.slopePct, slope: plane(len), cover: plane(len), elev: plane(len) };
   });
-  return { cell: h.cell, slopePct: h.slopePct, patches, source: h.source };
+  return { patches };
 }
 
 export type Bbox = [number, number, number, number];
@@ -111,20 +116,19 @@ export function atMaxArea(b: Bbox): boolean {
 }
 const KM_PER_DEG = 111.32;
 
-/** 從網格裁出分析範圍；沒有涵蓋、太小回 null；超過上限則由中心裁到上限 */
+/** 從網格裁出分析範圍；沒有涵蓋、太小回 null；超過上限則由中心裁到上限。細網格蓋得到整個範圍就用細的 */
 export function extractAo(grid: TerrainGrid, bbox: Bbox): Ao | null {
-  let best: { p: TerrainPatch; x0: number; y0: number; x1: number; y1: number } | null = null;
-  let bestArea = 0;
-  for (const p of grid.patches) {
-    const x0 = Math.max(0, Math.round((bbox[0] - p.w) / grid.cell)), x1 = Math.min(p.nx, Math.round((bbox[2] - p.w) / grid.cell));
-    const y0 = Math.max(0, Math.round((p.n - bbox[3]) / grid.cell)), y1 = Math.min(p.ny, Math.round((p.n - bbox[1]) / grid.cell));
-    const a = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
-    if (a > bestArea) { bestArea = a; best = { p, x0, y0, x1, y1 }; }
-  }
-  if (!best) return null;
-  const { p } = best;
-  const dy = grid.cell * KM_PER_DEG;
-  const dx = dy * Math.cos(((p.n - ((best.y0 + best.y1) / 2) * grid.cell) * Math.PI) / 180);
+  const cuts = grid.patches.map((p) => {
+    const x0 = Math.max(0, Math.round((bbox[0] - p.w) / p.cell)), x1 = Math.min(p.nx, Math.round((bbox[2] - p.w) / p.cell));
+    const y0 = Math.max(0, Math.round((p.n - bbox[3]) / p.cell)), y1 = Math.min(p.ny, Math.round((p.n - bbox[1]) / p.cell));
+    return { p, x0, y0, x1, y1, area: Math.max(0, x1 - x0) * Math.max(0, y1 - y0) * p.cell * p.cell };
+  });
+  const most = Math.max(0, ...cuts.map((c) => c.area));
+  if (!most) return null;
+  const best = cuts.filter((c) => c.area >= most * 0.97).reduce((a, b) => (b.p.cell < a.p.cell ? b : a));
+  const { p } = best, { cell } = p;
+  const dy = cell * KM_PER_DEG;
+  const dx = dy * Math.cos(((p.n - ((best.y0 + best.y1) / 2) * cell) * Math.PI) / 180);
   const clip = (a: number, b: number, km: number): [number, number] => {
     const max = Math.floor(MAX_AO_KM / km);
     if (b - a <= max) return [a, b];
@@ -140,8 +144,8 @@ export function extractAo(grid: TerrainGrid, bbox: Bbox): Ao | null {
     return out;
   };
   return {
-    w: p.w + x0 * grid.cell, n: p.n - y0 * grid.cell, cell: grid.cell, nx, ny,
-    patch: p.id, ox: x0, oy: y0, slope: cut(p.slope), cover: cut(p.cover), elev: cut(p.elev), slopePct: grid.slopePct, dx, dy,
+    w: p.w + x0 * cell, n: p.n - y0 * cell, cell, nx, ny,
+    patch: p.id, ox: x0, oy: y0, slope: cut(p.slope), cover: cut(p.cover), elev: cut(p.elev), slopePct: p.slopePct, dx, dy,
   };
 }
 
@@ -154,6 +158,20 @@ export const cellCenter = (ao: Ao, i: number): LngLat =>
   [ao.w + ((i % ao.nx) + 0.5) * ao.cell, ao.n - (Math.floor(i / ao.nx) + 0.5) * ao.cell];
 /** 人工修正的鍵（patch 座標，與分析範圍無關） */
 export const overrideKey = (ao: Ao, i: number): string => `${ao.patch}:${ao.ox + (i % ao.nx)},${ao.oy + Math.floor(i / ao.nx)}`;
+/** 改範圍後換了網格（200 m ↔ 100 m）：人工修正依位置搬到新網格，不會默默消失 */
+export function moveOverrides(o: Readonly<Record<string, TerrainClass>>, from: Ao, to: Ao): Record<string, TerrainClass> {
+  const out: Record<string, TerrainClass> = {};
+  const n = Math.max(1, Math.round(from.cell / to.cell)), step = from.cell / n;   // 粗 → 細：一格變 n × n 格
+  for (const [k, c] of Object.entries(o)) {
+    const [patch, xy = ""] = k.split(":"), [x, y] = xy.split(",").map(Number) as [number, number];
+    if (patch !== from.patch) continue;
+    for (let j = 0; j < n * n; j++) {
+      const lng = from.w + (x - from.ox) * from.cell + ((j % n) + 0.5) * step, lat = from.n - (y - from.oy) * from.cell - (Math.floor(j / n) + 0.5) * step;
+      out[`${to.patch}:${to.ox + Math.floor((lng - to.w) / to.cell)},${to.oy + Math.floor((to.n - lat) / to.cell)}`] = c;
+    }
+  }
+  return out;
+}
 
 export const isLand = (ao: Ao, i: number): boolean => (ao.slope[i]! & 16) !== 0;
 const isRiver = (ao: Ao, i: number): boolean => (ao.slope[i]! & 32) !== 0;
@@ -192,6 +210,9 @@ export function classifyCell(ao: Ao, i: number, p: McooParams): { cls: TerrainCl
   if (r.length >= 2) return { cls: 3, causes: r };
   return r.length ? { cls: 2, causes: r } : { cls: 1, causes: [] };
 }
+
+/** 走廊分析用的去雜點門檻（~0.16 km²）：細網格畫得出的小塊障礙繞得過去，不該切斷走廊 */
+export const routeBlob = (ao: Ao): number => Math.max(4, Math.round(0.163 / (ao.dx * ao.dy)));
 
 /** 整個範圍分級：自動分級 → 去雜點（< minBlob 格的孤立塊併入周圍）→ 套人工修正 */
 export function classify(ao: Ao, p: McooParams, overrides: Readonly<Record<string, TerrainClass>> = {}, minBlob = 4): Uint8Array {
@@ -435,6 +456,9 @@ export function findCorridors(ao: Ao, cls: Uint8Array, from: LngLat, to: LngLat,
   return out;
 }
 
+/** 公里 → 格數（至少 1）；走廊演算法的距離都用公里，換網格解析度結果才一致 */
+const cellsOf = (ao: Ao, km: number): number => Math.max(1, Math.round(km / ao.dy));
+
 const kmBetween = (ao: Ao, i: number, j: number): number =>
   Math.hypot(((i % ao.nx) - (j % ao.nx)) * ao.dx, (((i / ao.nx) | 0) - ((j / ao.nx) | 0)) * ao.dy);
 
@@ -442,12 +466,12 @@ const kmBetween = (ao: Ao, i: number, j: number): number =>
 function nearestLand(ao: Ao, cls: Uint8Array, p: LngLat): number {
   const fx = Math.floor((p[0] - ao.w) / ao.cell), fy = Math.floor((ao.n - p[1]) / ao.cell);
   let best = -1, bd = Infinity;
-  const R = 15;
+  const R = cellsOf(ao, 3.3), far = cellsOf(ao, 1.3);
   for (let y = Math.max(0, fy - R); y <= Math.min(ao.ny - 1, fy + R); y++) {
     for (let x = Math.max(0, fx - R); x <= Math.min(ao.nx - 1, fx + R); x++) {
       const i = y * ao.nx + x;
       if (cls[i] === 0) continue;
-      const d = Math.hypot(x - fx, y - fy) + (cls[i] === 3 ? 6 : 0);
+      const d = Math.hypot(x - fx, y - fy) + (cls[i] === 3 ? far : 0);
       if (d < bd) { bd = d; best = i; }
     }
   }
@@ -522,6 +546,7 @@ function measure(ao: Ao, cls: Uint8Array, base: Float32Array, path: number[], wi
   const xy = path.map((i) => [(i % nx) + 0.5, ((i / nx) | 0) + 0.5] as const);
   const n = path.length;
   const RAY = 6;   // 單側最多掃 6 km
+  const near1 = cellsOf(ao, 0.45), dir = cellsOf(ao, 0.9);   // 滑動平均半寬、量方向用的前後距離
   const w: number[] = [];
   const crossings: Crossing[] = [];
   let cost = 0, r = 0, sr = 0, km = 0, lastX = -Infinity;
@@ -533,12 +558,12 @@ function measure(ao: Ao, cls: Uint8Array, base: Float32Array, path: number[], wi
     const step = k ? kmBetween(ao, i, path[k - 1]!) : 0;
     km += step; cost += step * base[i]!;
     if (!isWet(ao, i)) continue;
-    if (isBridge(ao, i)) for (let m = Math.max(0, k - 2); m <= Math.min(n - 1, k + 2); m++) near[m] = 1;
+    if (isBridge(ao, i)) for (let m = Math.max(0, k - near1); m <= Math.min(n - 1, k + near1); m++) near[m] = 1;
     if (km - lastX > 1) crossings.push({ at: cellCenter(ao, i), bridge: nearestBridge(ao, i, 1) });
     lastX = km;
   }
   for (let k = 0; k < n; k++) {
-    const p = xy[Math.max(0, k - 4)]!, q = xy[Math.min(n - 1, k + 4)]!;
+    const p = xy[Math.max(0, k - dir)]!, q = xy[Math.min(n - 1, k + dir)]!;
     const ux = (q[0] - p[0]) * dx, uy = (q[1] - p[1]) * dy, L = Math.hypot(ux, uy) || 1;
     let total = 0;
     if (cls[path[k]!] !== 3) for (const s of [1, -1]) {
@@ -559,12 +584,12 @@ function measure(ao: Ao, cls: Uint8Array, base: Float32Array, path: number[], wi
   for (let k = lo; k < hi; k++) {
     if (near[k]) continue;
     let s = 0, c = 0;
-    for (let m = Math.max(0, k - 2); m <= Math.min(n - 1, k + 2); m++) if (!near[m]) { s += w[m]!; c++; }
+    for (let m = Math.max(0, k - near1); m <= Math.min(n - 1, k + near1); m++) if (!near[m]) { s += w[m]!; c++; }
     if (s / c < min) { min = s / c; at = path[k]!; }
   }
   if (!Number.isFinite(min)) min = w[n >> 1]!;
   return {
-    pts: smoothPath(path.map((i) => cellCenter(ao, i))), km, minWidthKm: min, choke: cellCenter(ao, at),
+    pts: smoothPath(path.map((i) => cellCenter(ao, i)), dir, cellsOf(ao, 0.67)), km, minWidthKm: min, choke: cellCenter(ao, at),
     echelon: echelonOf(min, widths), rPct: r / n, srPct: sr / n, crossings, cost,
   };
 }
@@ -581,16 +606,16 @@ function nearestBridge(ao: Ao, i: number, km: number): LngLat | null {
   return best < 0 ? null : cellCenter(ao, best);
 }
 
-/** 移動平均去鋸齒，再每 ~3 點留 1 點 */
-function smoothPath(p: LngLat[]): LngLat[] {
-  const R = 4, n = p.length;
+/** 移動平均（前後各 R 點）去鋸齒，再每 step 點留 1 點 */
+function smoothPath(p: LngLat[], R: number, step: number): LngLat[] {
+  const n = p.length;
   const s = p.map((_, k): LngLat => {
     const r = Math.min(R, k, n - 1 - k);
     let x = 0, y = 0;
     for (let m = k - r; m <= k + r; m++) { x += p[m]![0]; y += p[m]![1]; }
     return [round6(x / (2 * r + 1)), round6(y / (2 * r + 1))];
   });
-  return s.filter((_, k) => k === 0 || k === n - 1 || k % 3 === 0);
+  return s.filter((_, k) => k === 0 || k === n - 1 || k % step === 0);
 }
 
 const km2 = (a: LngLat, b: LngLat): number =>

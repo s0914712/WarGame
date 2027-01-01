@@ -11,6 +11,7 @@ import { Copy, Crosshair, Download, Mountain, Plus, Search, Trash2, Undo2, Uploa
 import { featureFacts, featureName, colorOf, widthText } from "../../map/wargameMcooLayer";
 import { ECHELON_LABEL, MAX_AO_KM, atMaxArea, SLOPE_STEPS, type Bbox, type CorridorWidths, type Echelon, type Mobility, type TerrainClass } from "../../wargame/mcoo/mcoo";
 import { KIND_LABEL, MCOO_LIMITS, overlaysToJson, parseOverlaysJson, type McooFeature, type McooFeatureKind } from "../../wargame/mcoo/mcooOverlay";
+import { detailAt } from "../../wargame/mcoo/mcooDetail";
 import { mcooStore, type McooTool } from "../../wargame/mcoo/mcooStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { FloatingWindow } from "./FloatingWindow";
@@ -219,6 +220,13 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
         </div>
       )}
 
+      {o && !ro && detailAt(o.bbox) && (
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, cursor: "pointer" }}>
+          <input type="checkbox" data-testid="mcoo-detail" checked={!!o.detail} onChange={(e) => mcooStore.patch({ detail: e.target.checked ? detailAt(o.bbox) : undefined })} style={{ accentColor: "#4ade80" }} />
+          {L("墊上地形與道路細圖", "Show the detailed terrain and road sheet underneath")}
+        </label>
+      )}
+
       {o && (
         <Section title={L("① 地形分級", "① Terrain classes")}>
           <fieldset disabled={ro} style={{ border: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6, opacity: ro ? 0.7 : 1 }}>
@@ -316,8 +324,8 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
         <Section title={L("圖例與資料", "Legend and data")}>
           <McooLegend />
           <div style={hint}>
-            {L(`網格 200 m；單張最大 ${MAX_AO_KM} × ${MAX_AO_KM} km。坡度由 SRTM 30 m 高程算出，地表覆蓋為 ESA WorldCover 2021，河川與道路為 OpenStreetMap。不含土壤承載力、天候、橋梁載重與圍籬、溝渠等小型障礙；門檻與寬度為可調的預設值，請依準則或現地偵察修正。`,
-              `200 m grid; max ${MAX_AO_KM} × ${MAX_AO_KM} km per overlay. Slope from SRTM 30 m elevation, land cover from ESA WorldCover 2021, rivers and roads from OpenStreetMap. Soil strength, weather, bridge load class and small obstacles (fences, ditches) are not included. Thresholds and widths are adjustable defaults; correct them from doctrine or reconnaissance.`)}
+            {L(`網格：五個範例區 100 m、其他地區 200 m；單張最大 ${MAX_AO_KM} × ${MAX_AO_KM} km。高程：五區為內政部 20 m 網格 DTM，其他地區為 SRTM 30 m；地表覆蓋為 ESA WorldCover 2021；水系、道路、海岸與地名為 OpenStreetMap（海岸約半數沒有標類型）。不含土壤承載力、天候、橋梁載重與圍籬、溝渠等小型障礙；門檻與寬度為可調的預設值，請依準則或現地偵察修正。`,
+              `Grid: 100 m in the five sample areas, 200 m elsewhere; max ${MAX_AO_KM} × ${MAX_AO_KM} km per overlay. Elevation: Ministry of the Interior 20 m DTM in the sample areas, SRTM 30 m elsewhere. Land cover from ESA WorldCover 2021; water, roads, coast and names from OpenStreetMap (about half of the coast has no type recorded). Soil strength, weather, bridge load class and small obstacles (fences, ditches) are not included. Thresholds and widths are adjustable defaults; correct them from doctrine or reconnaissance.`)}
           </div>
         </Section>
       )}

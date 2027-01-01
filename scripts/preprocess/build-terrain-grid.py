@@ -197,6 +197,20 @@ def pack_sections():
     return sec("roads"), sec("osmWater")
 
 
+def pack_planes(slope, elev, cov, land, river, major, minor):
+    """三個平面（格式見檔頭）"""
+    q = lambda a: np.digitize(a, [0.15, 0.4, 0.7]).astype(np.uint8)
+    sl = (np.digitize(slope, SLOPE_PCT) - 1).astype(np.uint8)
+    p0 = sl | (1 << 4) | (river << 5).astype(np.uint8) | (major << 6).astype(np.uint8) | (minor << 7).astype(np.uint8)
+    p1 = q(cov["tree"]) | q(cov["built"]) << 2 | q(cov["water"]) << 4 | ((cov["crop"] >= 0.5) << 6).astype(np.uint8) | ((cov["wet"] >= 0.3) << 7).astype(np.uint8)
+    p2 = np.clip(np.round(np.sqrt(np.maximum(elev, 0)) * 4), 0, 255).astype(np.uint8)
+    out = []
+    for p in (p0, p1, p2):
+        p[~land] = 0
+        out.append(p.astype(np.uint8).tobytes())
+    return out
+
+
 def main(d):
     roads, water = pack_sections()
     heads, blobs = [], []
@@ -206,17 +220,8 @@ def main(d):
         cov = cover_planes(d, w, n, nx, ny)
         land = ~sea_mask(cov["water"])   # 海陸只看衛星影像；OSM 面在河口會把陸地吃掉
         cov["water"] = np.maximum(cov["water"], raster_polys(water, w, n, nx, ny))
-        q = lambda a: np.digitize(a, [0.15, 0.4, 0.7]).astype(np.uint8)
-        sl = (np.digitize(slope, SLOPE_PCT) - 1).astype(np.uint8)
-        river = raster_lines(water, {"river"}, w, n, nx, ny)
-        major = raster_lines(roads, MAJOR, w, n, nx, ny)
-        minor = raster_lines(roads, MINOR, w, n, nx, ny)
-        p0 = sl | (1 << 4) | (river << 5).astype(np.uint8) | (major << 6).astype(np.uint8) | (minor << 7).astype(np.uint8)
-        p1 = q(cov["tree"]) | q(cov["built"]) << 2 | q(cov["water"]) << 4 | ((cov["crop"] >= 0.5) << 6).astype(np.uint8) | ((cov["wet"] >= 0.3) << 7).astype(np.uint8)
-        p2 = np.clip(np.round(np.sqrt(elev) * 4), 0, 255).astype(np.uint8)
-        for p in (p0, p1, p2):
-            p[~land] = 0
-            blobs.append(p.astype(np.uint8).tobytes())
+        blobs += pack_planes(slope, elev, cov, land, raster_lines(water, {"river"}, w, n, nx, ny),
+                             raster_lines(roads, MAJOR, w, n, nx, ny), raster_lines(roads, MINOR, w, n, nx, ny))
         heads.append({"id": pid, "w": w, "n": n, "nx": nx, "ny": ny})
         L = land.sum()
         print(f"{pid:8s} {nx}x{ny} 陸地 {L} 格 ≈ {L * 0.2226 * 0.2226 * math.cos(math.radians((s + n) / 2)):.0f} km²  "

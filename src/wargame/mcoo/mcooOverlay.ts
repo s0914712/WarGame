@@ -3,9 +3,10 @@
  */
 import type { LngLat } from "../types";
 import {
-  clampBbox, classify, DEFAULT_PARAMS, DEFAULT_WIDTHS, findCorridors, groupAvenues, SLOPE_STEPS, suggestKeyTerrain,
+  clampBbox, classify, DEFAULT_PARAMS, DEFAULT_WIDTHS, findCorridors, groupAvenues, routeBlob, SLOPE_STEPS, suggestKeyTerrain,
   type Ao, type Bbox, type Corridor, type CorridorWidths, type Echelon, type KeyTerrainHint, type McooParams, type Mobility, type TerrainClass,
 } from "./mcoo";
+import { isDetailId, type DetailId } from "./mcooDetail";
 
 /**
  * aa 接近路線、mc 機動走廊、key 關鍵地形、obstacle 障礙線、ea 接戰區、def 可防禦地形、obj 目標
@@ -68,6 +69,8 @@ export interface McooOverlay {
   name: string;
   nameEn?: string;
   bbox: Bbox;
+  /** 底下墊哪一區的地形與道路細圖；沒有 = 直接疊在底圖上 */
+  detail?: DetailId;
   params: McooParams;
   widths: CorridorWidths;
   side: McooSide;
@@ -101,7 +104,7 @@ export function nextName(o: McooOverlay, kind: McooFeatureKind): string {
 
 /** 每條起點、目標都設好的軸線各找一組走廊 */
 function axisCorridors(o: McooOverlay, ao: Ao): Corridor[][] {
-  const cls = classify(ao, o.params, o.overrides);
+  const cls = classify(ao, o.params, o.overrides, routeBlob(ao));
   return o.axes.flatMap((x) => (x.from && x.to ? [findCorridors(ao, cls, x.from, x.to, { count: x.count, widths: o.widths, overrides: o.overrides })] : []));
 }
 
@@ -208,6 +211,7 @@ export function sanitizeOverlay(v: unknown, keepId = false): McooOverlay | null 
   if (keepId && typeof o.id === "string" && /^[\w-]{1,40}$/.test(o.id)) base.id = o.id;
   const nameEn = str(o.nameEn, MCOO_LIMITS.name);
   if (nameEn) base.nameEn = nameEn;
+  if (isDetailId(o.detail)) base.detail = o.detail;
   const p = o.params as Partial<McooParams> | undefined;
   if (p && typeof p === "object") {
     if ((["tracked", "wheeled", "foot"] as Mobility[]).includes(p.mobility as Mobility)) base.params.mobility = p.mobility as Mobility;
