@@ -4,7 +4,7 @@
 import type { LngLat } from "../types";
 import {
   clampBbox, classify, DEFAULT_PARAMS, DEFAULT_WIDTHS, findCorridors, groupAvenues, SLOPE_STEPS, suggestKeyTerrain,
-  type Ao, type Bbox, type CorridorWidths, type Echelon, type KeyTerrainHint, type McooParams, type Mobility, type TerrainClass,
+  type Ao, type Bbox, type Corridor, type CorridorWidths, type Echelon, type KeyTerrainHint, type McooParams, type Mobility, type TerrainClass,
 } from "./mcoo";
 
 /**
@@ -54,6 +54,15 @@ export interface McooFeature {
   auto?: boolean;
 }
 
+/** 一條軸線：起點 → 目標；一張透明圖可放多條（不同登陸點 / 目標） */
+export interface McooAxis {
+  from: LngLat | null;
+  to: LngLat | null;
+  /** 最多找幾條走廊 */
+  count: number;
+}
+export const newAxis = (): McooAxis => ({ from: null, to: null, count: 3 });
+
 export interface McooOverlay {
   id: string;
   name: string;
@@ -62,17 +71,14 @@ export interface McooOverlay {
   params: McooParams;
   widths: CorridorWidths;
   side: McooSide;
-  from: LngLat | null;
-  to: LngLat | null;
-  /** 要找幾條走廊 */
-  count: number;
+  axes: McooAxis[];
   /** 人工修正：patch:x,y → 分級 */
   overrides: Record<string, TerrainClass>;
   features: McooFeature[];
   visible: boolean;
 }
 
-export const MCOO_LIMITS = { overlays: 20, features: 200, overrides: 60000, name: 40, note: 200, pts: 400 } as const;
+export const MCOO_LIMITS = { overlays: 20, axes: 6, features: 200, overrides: 60000, name: 40, note: 200, pts: 400 } as const;
 
 let seq = 0;
 export const newMcooId = (p: string): string => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -80,7 +86,7 @@ export const newMcooId = (p: string): string => `${p}${Date.now().toString(36)}$
 export function newOverlay(bbox: Bbox, name: string): McooOverlay {
   return {
     id: newMcooId("mcoo"), name, bbox: clampBbox(bbox), params: { ...DEFAULT_PARAMS }, widths: [...DEFAULT_WIDTHS], side: "enemy",
-    from: null, to: null, count: 3, overrides: {}, features: [], visible: true,
+    axes: [newAxis()], overrides: {}, features: [], visible: true,
   };
 }
 
@@ -93,19 +99,27 @@ export function nextName(o: McooOverlay, kind: McooFeatureKind): string {
 
 // ── 分析 → 圖徵 ───────────────────────────────────────
 
-/** 起點 → 目標：產生走廊與接近路線圖徵（取代既有自動產生的 aa / mc） */
-export function analyzeAvenues(o: McooOverlay, ao: Ao): { features: McooFeature[]; avenues: number; corridors: number } | null {
-  if (!o.from || !o.to) return null;
+/** 每條起點、目標都設好的軸線各找一組走廊 */
+function axisCorridors(o: McooOverlay, ao: Ao): Corridor[][] {
   const cls = classify(ao, o.params, o.overrides);
-  const cs = findCorridors(ao, cls, o.from, o.to, { count: o.count, widths: o.widths });
+  return o.axes.flatMap((x) => (x.from && x.to ? [findCorridors(ao, cls, x.from, x.to, { count: x.count, widths: o.widths, overrides: o.overrides })] : []));
+}
+
+/** 各軸線的起點 → 目標：產生走廊與接近路線圖徵（取代既有自動產生的 aa / mc） */
+export function analyzeAvenues(o: McooOverlay, ao: Ao): { features: McooFeature[]; avenues: number; corridors: number } | null {
+  const sets = axisCorridors(o, ao);
+  if (!sets.length) return null;
   const kept = o.features.filter((f) => !(f.auto && (f.kind === "aa" || f.kind === "mc")));
-  const base = { ...o, features: kept };
-  const n0 = Number(nextName(base, "aa").slice(2)) - 1;
-  const avs = groupAvenues(cs);
+  // 編號補空號：重跑後 AA1 還是 AA1，不會跳過手動的接近路線往後加
+  const used = new Set(kept.filter((f) => f.kind === "aa").map((f) => Number(/^AA\s?(\d+)/.exec(f.name)?.[1] ?? 0)));
+  const free = () => { let n = 1; while (used.has(n)) n++; used.add(n); return n; };
   const out: McooFeature[] = [];
-  avs.forEach((a, k) => {
+  let avenues = 0, corridors = 0;
+  for (const cs of sets) for (const a of groupAvenues(cs)) {
     const lead = cs[a.lead]!;
-    const no = n0 + k + 1;
+    const no = free();
+    avenues++;
+    corridors += a.corridors.length;
     const stats = (c: (typeof cs)[number]) => ({
       widthKm: round2(c.minWidthKm), km: round2(c.km), rPct: round2(c.rPct), srPct: round2(c.srPct), choke: c.choke,
       crossings: c.crossings.length, noBridge: c.crossings.filter((x) => !x.bridge).length,
@@ -117,14 +131,13 @@ export function analyzeAvenues(o: McooOverlay, ao: Ao): { features: McooFeature[
       const c = cs[i]!;
       out.push({ id: newMcooId("f"), kind: "mc", pts: c.pts, name: `MC${no}${String.fromCharCode(97 + m)}`, side: o.side, echelon: c.echelon, auto: true, ...stats(c) });
     });
-  });
-  return { features: [...kept, ...out], avenues: avs.length, corridors: cs.length };
+  }
+  return { features: [...kept, ...out], avenues, corridors };
 }
 
 /** 依目前的走廊建議關鍵地形（取代既有自動產生的 key） */
 export function analyzeKeyTerrain(o: McooOverlay, ao: Ao, max = 5): { features: McooFeature[]; added: number } {
-  const cls = classify(ao, o.params, o.overrides);
-  const routes = o.from && o.to ? findCorridors(ao, cls, o.from, o.to, { count: o.count, widths: o.widths }) : [];
+  const routes = axisCorridors(o, ao).flat();
   const manual = o.features.filter((f) => (f.kind === "aa" || f.kind === "mc") && !f.auto && !f.air).map((f) => ({ pts: densify(f.pts), crossings: [] }));
   const hints = suggestKeyTerrain(ao, [...routes, ...manual], max);
   const kept = o.features.filter((f) => !(f.auto && f.kind === "key"));
@@ -209,9 +222,9 @@ export function sanitizeOverlay(v: unknown, keepId = false): McooOverlay | null 
     if (w.every((x, i) => x !== undefined && (i === 0 || x > w[i - 1]!))) base.widths = w as CorridorWidths;
   }
   if (o.side === "friendly") base.side = "friendly";
-  base.from = pt(o.from);
-  base.to = pt(o.to);
-  base.count = Math.round(num(o.count, 1, 6) ?? 3);
+  if (Array.isArray(o.axes) && o.axes.length) {
+    base.axes = o.axes.slice(0, MCOO_LIMITS.axes).map((x: Partial<McooAxis> | null) => ({ from: pt(x?.from), to: pt(x?.to), count: Math.round(num(x?.count, 1, 6) ?? 3) }));
+  }
   base.visible = o.visible !== false;
   if (o.overrides && typeof o.overrides === "object") {
     let n = 0;

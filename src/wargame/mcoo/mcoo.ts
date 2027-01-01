@@ -160,6 +160,7 @@ const isRiver = (ao: Ao, i: number): boolean => (ao.slope[i]! & 32) !== 0;
 const hasRoad = (ao: Ao, i: number): boolean => (ao.slope[i]! & 192) !== 0;
 export const elevOf = (ao: Ao, i: number): number => (ao.elev[i]! / 4) ** 2;
 export const slopeOf = (ao: Ao, i: number): number => ao.slopePct[ao.slope[i]! & 15]!;
+const builtLevel = (ao: Ao, i: number): number => (ao.cover[i]! >> 2) & 3;
 const waterLevel = (ao: Ao, i: number): number => (ao.cover[i]! >> 4) & 3;
 /** 要渡過的水：河川線或水面過半的格 */
 const isWet = (ao: Ao, i: number): boolean => isRiver(ao, i) || waterLevel(ao, i) >= 2;
@@ -168,23 +169,24 @@ export const isBridge = (ao: Ao, i: number): boolean => isWet(ao, i) && hasRoad(
 
 // ── 1. 通行性分級 ─────────────────────────────────────
 
-/** 單格分級 + 成因。兩個以上「受限」因素疊加 → 嚴重受限 */
+/** 單格分級 + 成因。兩個以上「受限」因素疊加 → 嚴重受限；密林 + 中等坡度（受限門檻一半以上）車輛離開道路就走不動 → 嚴重受限 */
 export function classifyCell(ao: Ao, i: number, p: McooParams): { cls: TerrainClass; causes: Cause[] } {
   if (!isLand(ao, i)) return { cls: 0, causes: [] };
   const c = ao.cover[i]!;
   const tree = c & 3, built = (c >> 2) & 3, water = (c >> 4) & 3, crop = (c >> 6) & 1, wet = c >> 7;
   const foot = p.mobility === "foot";
   const slope = slopeOf(ao, i);
+  const steepWood = tree === 3 && !foot && slope >= p.slopeR / 2;
   const r: Cause[] = [], sr: Cause[] = [];
   if (isBridge(ao, i) && water >= 1) r.push("river");   // 有橋 = 可渡但受限
   else if (water >= 2) sr.push("water");
   else if (isRiver(ao, i) && water >= 1) sr.push("river");
   else if (water === 1) r.push("water");
   else if (isRiver(ao, i) && !foot) r.push("river");
-  if (slope >= p.slopeSR) sr.push("slope"); else if (slope >= p.slopeR) r.push("slope");
+  if (steepWood || slope >= p.slopeSR) sr.push("slope"); else if (slope >= p.slopeR) r.push("slope");
   if (wet) (foot ? r : sr).push("wetland");
   if (built === 3) (foot ? r : sr).push("built"); else if (built === 2 && !foot) r.push("built");
-  if (tree === 3) (p.mobility === "wheeled" ? sr : r).push("forest"); else if (tree === 2 && p.mobility === "wheeled") r.push("forest");
+  if (tree === 3) (steepWood || p.mobility === "wheeled" ? sr : r).push("forest"); else if (tree === 2 && p.mobility === "wheeled") r.push("forest");
   if (crop && p.paddy && !foot) r.push("farmland");
   if (sr.length) return { cls: 3, causes: [...sr, ...r] };
   if (r.length >= 2) return { cls: 3, causes: r };
@@ -376,10 +378,25 @@ export interface Corridor {
 }
 export interface Avenue { echelon: Echelon; corridors: number[]; lead: number }
 
-export interface CorridorOptions { count?: number; widths?: CorridorWidths }
+export interface CorridorOptions {
+  count?: number;
+  widths?: CorridorWidths;
+  /** 人工修正：塗成嚴重受限的格不算有路可走（封路 / 斷橋） */
+  overrides?: Readonly<Record<string, TerrainClass>>;
+}
 
-/** 每公里代價：U 1、R 2.2；SR 可硬闖但代價高（需工兵 / 沿道路縱隊），海面不可走 */
+/** 每公里代價：U 1、R 2.2；SR 可硬闖但代價高（需工兵），海面不可走 */
 const COST = [Infinity, 1, 2.2, 14];
+/** SR 內有主要道路 → 沿道路成縱隊：山區較省、建成區較貴 */
+const ROAD_COST = { open: 4, built: 8 };
+function costMap(ao: Ao, cls: Uint8Array, overrides: Readonly<Record<string, TerrainClass>> = {}): Float32Array {
+  const out = new Float32Array(cls.length);
+  for (let i = 0; i < cls.length; i++) {
+    out[i] = cls[i] === 3 && hasRoad(ao, i) && !(overrideKey(ao, i) in overrides)
+      ? (builtLevel(ao, i) === 3 ? ROAD_COST.built : ROAD_COST.open) : COST[cls[i]!]!;
+  }
+  return out;
+}
 const WANT_KM = 3;   // 路線偏好 3 km 以上的寬度
 
 export function echelonOf(widthKm: number, w: CorridorWidths = DEFAULT_WIDTHS): Echelon {
@@ -390,16 +407,16 @@ export function echelonOf(widthKm: number, w: CorridorWidths = DEFAULT_WIDTHS): 
 export function findCorridors(ao: Ao, cls: Uint8Array, from: LngLat, to: LngLat, opt: CorridorOptions = {}): Corridor[] {
   const a = nearestLand(ao, cls, from), b = nearestLand(ao, cls, to);
   if (a < 0 || b < 0 || a === b) return [];
-  const clear = clearanceKm(ao, cls);
+  const clear = clearanceKm(ao, cls), base = costMap(ao, cls, opt.overrides);
   const mult = new Float32Array(cls.length).fill(1);
   const direct = kmBetween(ao, a, b);
   const sepKm = Math.min(3, Math.max(1, direct * 0.08)), endKm = direct * 0.18;
   const out: Corridor[] = [];
   const used: number[][] = [];
   for (let t = 0; t < (opt.count ?? 3) * 2 && out.length < (opt.count ?? 3); t++) {
-    const path = shortest(ao, cls, clear, mult, a, b);
+    const path = shortest(ao, cls, base, clear, mult, a, b);
     if (!path) break;
-    const c = measure(ao, cls, path, opt.widths ?? DEFAULT_WIDTHS);
+    const c = measure(ao, cls, base, path, opt.widths ?? DEFAULT_WIDTHS);
     // 代價太高 = 已無合理替代路線；與既有走廊大半重疊 = 同一條
     const dup = used.some((u) => overlap(ao, path, u, sepKm * 0.5, endKm) > 0.6);
     if (out.length && c.cost > out[0]!.cost * 2.5) break;
@@ -437,13 +454,13 @@ function nearestLand(ao: Ao, cls: Uint8Array, p: LngLat): number {
   return best;
 }
 
-function shortest(ao: Ao, cls: Uint8Array, clear: Float32Array, mult: Float32Array, a: number, b: number): number[] | null {
+function shortest(ao: Ao, cls: Uint8Array, base: Float32Array, clear: Float32Array, mult: Float32Array, a: number, b: number): number[] | null {
   const { nx, ny, dx, dy } = ao;
   const N = nx * ny;
   const dist = new Float64Array(N).fill(Infinity);
   const prev = new Int32Array(N).fill(-1);
   const done = new Uint8Array(N);
-  const per = (i: number) => COST[cls[i]!]! * mult[i]! * (1 + 1.5 * Math.max(0, 1 - (2 * clear[i]!) / WANT_KM));
+  const per = (i: number) => base[i]! * mult[i]! * (1 + 1.5 * Math.max(0, 1 - (2 * clear[i]!) / WANT_KM));
   // 二元堆（key = dist + 直線下界）
   const heap: number[] = [], key: number[] = [];
   const push = (i: number, k: number) => {
@@ -500,7 +517,7 @@ function overlap(ao: Ao, p: number[], q: number[], km: number, endKm: number): n
 }
 
 /** 走廊寬度 = 每一點往兩側垂直掃到嚴重受限 / 海 / 範圍邊為止 */
-function measure(ao: Ao, cls: Uint8Array, path: number[], widths: CorridorWidths): Corridor {
+function measure(ao: Ao, cls: Uint8Array, base: Float32Array, path: number[], widths: CorridorWidths): Corridor {
   const { nx, ny, dx, dy } = ao;
   const xy = path.map((i) => [(i % nx) + 0.5, ((i / nx) | 0) + 0.5] as const);
   const n = path.length;
@@ -514,7 +531,7 @@ function measure(ao: Ao, cls: Uint8Array, path: number[], widths: CorridorWidths
     if (cls[i] === 2) r++;
     if (cls[i] === 3) sr++;
     const step = k ? kmBetween(ao, i, path[k - 1]!) : 0;
-    km += step; cost += step * COST[cls[i]!]!;
+    km += step; cost += step * base[i]!;
     if (!isWet(ao, i)) continue;
     if (isBridge(ao, i)) for (let m = Math.max(0, k - 2); m <= Math.min(n - 1, k + 2); m++) near[m] = 1;
     if (km - lastX > 1) crossings.push({ at: cellCenter(ao, i), bridge: nearestBridge(ao, i, 1) });

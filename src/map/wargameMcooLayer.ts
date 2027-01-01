@@ -21,17 +21,17 @@ import { gridRefOf } from "../wargame/grid/gridRef";
 import { langStore } from "../wargame/i18n/lang";
 import type { LngLat } from "../wargame/types";
 import { CAUSE_LABEL, cellAt, cellCenter, classifyCell, ECHELON_LABEL, elevOf, overrideKey, slopeOf, type Bbox } from "../wargame/mcoo/mcoo";
-import { geomOf, KIND_LABEL, type McooFeature, type McooOverlay } from "../wargame/mcoo/mcooOverlay";
+import { geomOf, KIND_LABEL, MCOO_LIMITS, type McooFeature, type McooOverlay } from "../wargame/mcoo/mcooOverlay";
 import { mcooStore } from "../wargame/mcoo/mcooStore";
 
 const SRC_T = "wg-mcoo-terrain-src", SRC_F = "wg-mcoo-feat-src", SRC_D = "wg-mcoo-draft-src";
 const L_TINT = "wg-mcoo-tint", L_R = "wg-mcoo-r", L_SR = "wg-mcoo-sr", L_EDGE = "wg-mcoo-edge", L_AO = "wg-mcoo-ao";
 const L_AREA = "wg-mcoo-area", L_AREA_LINE = "wg-mcoo-area-line", L_AA = "wg-mcoo-aa", L_AA_LINE = "wg-mcoo-aa-line", L_AIR_LINE = "wg-mcoo-air-line";
 const L_MC = "wg-mcoo-mc", L_OB_CASE = "wg-mcoo-ob-case", L_OB = "wg-mcoo-ob", L_OB_TEETH = "wg-mcoo-ob-teeth";
-const L_ICON = "wg-mcoo-icon", L_TEXT = "wg-mcoo-text";
+const L_ICON = "wg-mcoo-icon", L_TEXT = "wg-mcoo-text", L_AREA_TEXT = "wg-mcoo-area-text", L_TITLE = "wg-mcoo-title", L_KEY = "wg-mcoo-key";
 const L_D_FILL = "wg-mcoo-draft-fill", L_D_LINE = "wg-mcoo-draft-line", L_D_PT = "wg-mcoo-draft-pt";
-const LAYERS = [L_TINT, L_R, L_SR, L_EDGE, L_AO, L_AREA, L_AREA_LINE, L_AA, L_AA_LINE, L_AIR_LINE, L_MC, L_OB_CASE, L_OB, L_OB_TEETH, L_ICON, L_TEXT, L_D_FILL, L_D_LINE, L_D_PT];
-const CLICKABLE = [L_ICON, L_MC, L_OB, L_AA, L_AREA];
+const LAYERS = [L_TINT, L_R, L_SR, L_EDGE, L_AO, L_AREA, L_AREA_LINE, L_AA, L_AA_LINE, L_AIR_LINE, L_MC, L_OB_CASE, L_OB, L_OB_TEETH, L_ICON, L_TEXT, L_AREA_TEXT, L_TITLE, L_KEY, L_D_FILL, L_D_LINE, L_D_PT];
+const CLICKABLE = [L_KEY, L_ICON, L_MC, L_OB, L_AA, L_AREA];
 
 const FONT = ["Open Sans Bold", "Arial Unicode MS Bold"];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -97,12 +97,16 @@ function addImages(map: MapboxMap): void {
     g.fillStyle = MCOO_COLORS.obstacle;
     g.beginPath(); g.moveTo(3, 10); g.lineTo(17, 10); g.lineTo(10, 0); g.closePath(); g.fill();
   }));
-  for (const [id, color, ch] of [["from", MCOO_COLORS.from, "S"], ["to", MCOO_COLORS.obj, "T"]] as const) add(`wg-mcoo-${id}`, () => canvas(40, 40, (g) => {
-    g.fillStyle = color; g.strokeStyle = "#ffffff"; g.lineWidth = 3;
-    g.beginPath(); g.rect(5, 5, 30, 30); g.fill(); g.stroke();
-    g.fillStyle = "#ffffff"; g.font = "bold 22px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(ch, 20, 21);
-  }));
+  // 軸線起點 S / 目標 T；0 = 只有一條軸線，不標號
+  for (const [id, color, ch] of [["from", MCOO_COLORS.from, "S"], ["to", MCOO_COLORS.obj, "T"]] as const) for (let n = 0; n <= MCOO_LIMITS.axes; n++) {
+    const w = n ? 50 : 40;
+    add(`wg-mcoo-${id}-${n}`, () => canvas(w, 40, (g) => {
+      g.fillStyle = color; g.strokeStyle = "#ffffff"; g.lineWidth = 3;
+      g.beginPath(); g.rect(5, 5, w - 10, 30); g.fill(); g.stroke();
+      g.fillStyle = "#ffffff"; g.font = "bold 22px Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${ch}${n || ""}`, w / 2, 21);
+    }));
+  }
 }
 
 // ── 幾何 ──────────────────────────────────────────────
@@ -165,6 +169,17 @@ export function avenueRing(pts: LngLat[], half: number, air: boolean): LngLat[] 
 const bearing = (a: LngLat, b: LngLat): number =>
   (Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 180) / Math.PI;
 const bboxRing = (b: Bbox): LngLat[] => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]];
+/** 區域名稱位置：中間留給 K / 走廊符號 → 接戰區放下緣（上緣常是渡河點），可防禦地形 / 目標放上緣 */
+function areaLabelAt(f: McooFeature): LngLat {
+  const ys = f.pts.map((p) => p[1]);
+  return [centroid(f.pts)[0], f.kind === "ea" ? Math.min(...ys) : Math.max(...ys)];
+}
+/** 接近路線名稱：沿線找離其他標示夠遠（minKm）的位置，都不夠遠就取最遠的 */
+function avenueLabelAt(pts: LngLat[], avoid: LngLat[], minKm: number): LngLat {
+  const gap = (p: LngLat) => Math.min(Infinity, ...avoid.map((q) => Math.hypot((p[0] - q[0]) * KM * Math.cos((p[1] * Math.PI) / 180), (p[1] - q[1]) * KM)));
+  const spots = [0.5, 0.65, 0.35, 0.75, 0.25].map((t) => along(pts, t));
+  return spots.find((p) => gap(p) >= minKm) ?? spots.reduce((m, p) => (gap(p) > gap(m) ? p : m));
+}
 /** 折線上比例 t 處（依頂點序內插） */
 function along(p: LngLat[], t: number): LngLat {
   const k = t * (p.length - 1), i = Math.min(p.length - 2, Math.floor(k)), f = k - i, a = p[i]!, b = p[i + 1]!;
@@ -187,6 +202,8 @@ function buildTerrain(): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features: out };
 }
 
+/** 走廊最窄寬度；路線被嚴重受限地形夾住、只剩道路時不寫 0.0 km */
+export const widthText = (km: number, en: boolean): string => (km < 0.1 ? (en ? "road only" : "僅道路") : `${km.toFixed(1)} km`);
 export const featureName = (f: McooFeature, en: boolean): string => (en ? (f.nameEn ?? f.name) : f.name);
 function featureLabel(f: McooFeature, en: boolean): string {
   if (f.kind !== "aa" && f.kind !== "mc") return featureName(f, en);
@@ -201,9 +218,10 @@ function buildFeatures(en: boolean): GeoJSON.FeatureCollection {
     const a = mcooStore.analysis(o.id);
     const b = a ? ([a.ao.w, a.ao.n - a.ao.ny * a.ao.cell, a.ao.w + a.ao.nx * a.ao.cell, a.ao.n] as Bbox) : o.bbox;
     out.push(feat(line(bboxRing(b)), { k: "ao", on: o.id === activeId ? 1 : 0 }));
-    out.push(feat(point([b[0], b[3]]), { k: "text", label: en ? (o.nameEn ?? o.name) : o.name, color: MCOO_COLORS.ao, anchor: "bottom-left", size: 12, sort: 9, mw: 60 }));
+    out.push(feat(point([b[0], b[3]]), { k: "title", label: en ? (o.nameEn ?? o.name) : o.name }));
     const diag = Math.hypot((b[2] - b[0]) * KM * 0.91, (b[3] - b[1]) * KM);
     const half = Math.min(1.2, Math.max(0.18, diag * 0.01));
+    const avoid = o.features.flatMap((f) => (f.kind === "key" ? [f.pts[0]!] : f.kind === "mc" && f.choke ? [f.choke] : geomOf(f.kind) === "polygon" ? [areaLabelAt(f)] : []));
     let aaNo = 0;
     for (const f of o.features) {
       const base = { fid: f.id, oid: o.id, color: colorOf(f), side: f.side ?? "enemy" };
@@ -211,8 +229,8 @@ function buildFeatures(en: boolean): GeoJSON.FeatureCollection {
         out.push(feat(point(at), { k: "text", label, color: base.color, anchor: "center", size: 12.5, sort: 5, ...x }));
       if (f.kind === "aa") {
         out.push(feat({ type: "Polygon", coordinates: [avenueRing(f.pts, half, !!f.air)] }, { ...base, k: f.air ? "air" : "aa" }));
-        // 多條接近路線的名稱錯開放，避免都擠在中間
-        const at = along(f.pts, f.pts.length > 4 ? [0.72, 0.5, 0.35, 0.6][aaNo % 4]! : f.air ? 0.2 : 0.45);
+        const at = f.pts.length > 4 ? avenueLabelAt(f.pts, avoid, diag * 0.06) : along(f.pts, f.air ? 0.2 : 0.45);
+        avoid.push(at);
         text(at, featureLabel(f, en), { size: 14, sort: aaNo / 100 });
         aaNo++;
       } else if (f.kind === "mc") {
@@ -221,24 +239,24 @@ function buildFeatures(en: boolean): GeoJSON.FeatureCollection {
         out.push(feat(point(f.pts[n - 1]!), { ...base, k: "icon", icon: `wg-mcoo-head-${base.side}`, rot: bearing(f.pts[Math.max(0, n - 3)]!, f.pts[n - 1]!) }));
         if (f.choke) {
           out.push(feat(point(f.choke), { ...base, k: "icon", icon: `wg-mcoo-choke-${base.side}`, rot: 0 }));
-          text(f.choke, `${featureName(f, en)} ${f.widthKm !== undefined ? `${f.widthKm.toFixed(1)} km` : ""}`.trim(), { anchor: "top", size: 11.5, sort: 6, off: 1 });
+          text(f.choke, `${featureName(f, en)} ${f.widthKm !== undefined ? widthText(f.widthKm, en) : ""}`.trim(), { anchor: "top", size: 11.5, sort: 6, off: 1 });
         } else text(f.pts[n >> 1]!, featureLabel(f, en), { size: 11.5, sort: 6 });
       } else if (f.kind === "key") {
-        out.push(feat(point(f.pts[0]!), { ...base, k: "icon", icon: "wg-mcoo-key", rot: 0 }));
+        out.push(feat(point(f.pts[0]!), { ...base, k: "key", icon: "wg-mcoo-key" }));
         text(f.pts[0]!, featureName(f, en), { anchor: "top", size: 12, sort: 2, off: 1 });
       } else if (f.kind === "obstacle") {
         out.push(feat(line(f.pts), { ...base, k: "ob" }));
         text(f.pts[f.pts.length >> 1]!, featureName(f, en), { anchor: "top", size: 11.5, sort: 7, off: 1 });
       } else {
-        out.push(feat({ type: "Polygon", coordinates: [[...f.pts, f.pts[0]!]] }, { ...base, k: "area", fo: f.kind === "obj" ? 0.1 : 0.16 }));
-        // 名稱放在內側邊緣，中間留給 K / 走廊符號；接戰區放下緣（上緣常是渡河點）
-        const ys = f.pts.map((p) => p[1]), low = f.kind === "ea";
-        text([centroid(f.pts)[0], low ? Math.min(...ys) : Math.max(...ys)], featureName(f, en), { anchor: low ? "bottom" : "top", size: 13, sort: 1, off: low ? 3 : 2 });
+        out.push(feat({ type: "Polygon", coordinates: [[...f.pts, f.pts[0]!]] }, { ...base, k: "area", fo: f.kind === "obj" ? 0.1 : 0.16, obj: f.kind === "obj" ? 1 : 0 }));
+        text(areaLabelAt(f), featureName(f, en), f.kind === "obj" ? { anchor: "top", size: 13, sort: 1, off: 2 } : { k: "atext" });
       }
     }
-    for (const [key, p] of [["from", o.from], ["to", o.to]] as const) {
-      if (p && o.id === activeId) out.push(feat(point(p), { k: "icon", icon: `wg-mcoo-${key}`, rot: 0, color: MCOO_COLORS.obj, side: "enemy" }));
-    }
+    if (o.id === activeId) o.axes.forEach((x, i) => {
+      for (const key of ["from", "to"] as const) {
+        if (x[key]) out.push(feat(point(x[key]), { k: "key", icon: `wg-mcoo-${key}-${o.axes.length > 1 ? i + 1 : 0}` }));
+      }
+    });
   }
   return { type: "FeatureCollection", features: out };
 }
@@ -272,7 +290,7 @@ export function featureFacts(f: McooFeature, en: boolean): [string, string][] {
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const rows: [string, string][] = [];
   if (f.echelon !== undefined) rows.push([en ? "Max size" : "可容納", en ? `${ECHELON_LABEL[f.echelon].en} (${ECHELON_LABEL[f.echelon].mark})` : `${ECHELON_LABEL[f.echelon].zh}（${ECHELON_LABEL[f.echelon].mark}）`]);
-  if (f.widthKm !== undefined) rows.push([en ? "Narrowest" : "最窄處", `${f.widthKm.toFixed(1)} km`]);
+  if (f.widthKm !== undefined) rows.push([en ? "Narrowest" : "最窄處", widthText(f.widthKm, en)]);
   if (f.km !== undefined) rows.push([en ? "Length" : "長度", `${f.km.toFixed(1)} km`]);
   if (f.rPct !== undefined) rows.push([en ? "Restricted" : "受限地形", `${pct(f.rPct)}${f.srPct ? (en ? ` + severe ${pct(f.srPct)}` : `，嚴重受限 ${pct(f.srPct)}`) : ""}`]);
   if (f.crossings) rows.push([en ? "River crossings" : "渡河", `${f.crossings}${f.noBridge ? (en ? ` (${f.noBridge} without a bridge nearby)` : `（${f.noBridge} 處附近無橋）`) : ""}`]);
@@ -318,33 +336,56 @@ function addLayers(map: MapboxMap): void {
   map.addSource(SRC_F, { type: "geojson", data: EMPTY, tolerance: 0.2 });
   map.addSource(SRC_D, { type: "geojson", data: EMPTY });
   const is = (k: string): mapboxgl.FilterSpecification => ["==", ["get", "k"], k];
+  /** 全島比例尺時縮細，近看才到正常粗細 */
+  const byZoom = (far: number, near: number): mapboxgl.ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 7, far, 10, near];
   map.addLayer({ id: L_TINT, type: "fill", source: SRC_T, paint: { "fill-color": MCOO_COLORS.terrain, "fill-opacity": ["case", ["==", ["get", "c"], 3], 0.16, 0.05], "fill-antialias": false } });
   map.addLayer({ id: L_R, type: "fill", source: SRC_T, filter: ["==", ["get", "c"], 2], paint: { "fill-pattern": "wg-mcoo-hatch", "fill-opacity": 0.75 } });
   map.addLayer({ id: L_SR, type: "fill", source: SRC_T, filter: ["==", ["get", "c"], 3], paint: { "fill-pattern": "wg-mcoo-cross", "fill-opacity": 0.8 } });
   map.addLayer({ id: L_EDGE, type: "line", source: SRC_T, minzoom: 10, filter: ["==", ["get", "c"], 3], paint: { "line-color": MCOO_COLORS.terrain, "line-width": 0.9, "line-opacity": 0.75 } });
   map.addLayer({ id: L_AO, type: "line", source: SRC_F, filter: is("ao"), paint: { "line-color": MCOO_COLORS.ao, "line-width": ["case", ["==", ["get", "on"], 1], 2.6, 1.5], "line-dasharray": [5, 2] } });
   map.addLayer({ id: L_AREA, type: "fill", source: SRC_F, filter: is("area"), paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fo"] } });
-  map.addLayer({ id: L_AREA_LINE, type: "line", source: SRC_F, filter: is("area"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.6 } });
+  map.addLayer({ id: L_AREA_LINE, type: "line", source: SRC_F, filter: is("area"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": byZoom(1, 2.6) } });
   map.addLayer({ id: L_AA, type: "fill", source: SRC_F, filter: ["in", ["get", "k"], ["literal", ["aa", "air"]]], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.2 } });
-  map.addLayer({ id: L_AA_LINE, type: "line", source: SRC_F, filter: is("aa"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.6 } });
-  map.addLayer({ id: L_AIR_LINE, type: "line", source: SRC_F, filter: is("air"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.4, "line-dasharray": [3, 1.6] } });
-  map.addLayer({ id: L_MC, type: "line", source: SRC_F, filter: is("mc"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.2, "line-dasharray": [1.2, 2] } });
-  map.addLayer({ id: L_OB_CASE, type: "line", source: SRC_F, filter: is("ob"), layout: { "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 6, "line-opacity": 0.75 } });
-  map.addLayer({ id: L_OB, type: "line", source: SRC_F, filter: is("ob"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3 } });
-  map.addLayer({ id: L_OB_TEETH, type: "symbol", source: SRC_F, filter: is("ob"), layout: { "symbol-placement": "line", "symbol-spacing": 16, "icon-image": "wg-mcoo-tooth", "icon-allow-overlap": true, "icon-ignore-placement": true } });
+  map.addLayer({ id: L_AA_LINE, type: "line", source: SRC_F, filter: is("aa"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": byZoom(1, 2.6) } });
+  map.addLayer({ id: L_AIR_LINE, type: "line", source: SRC_F, filter: is("air"), layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": byZoom(1, 2.4), "line-dasharray": [3, 1.6] } });
+  map.addLayer({ id: L_MC, type: "line", source: SRC_F, minzoom: 8.5, filter: is("mc"), layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.2, "line-dasharray": [1.2, 2] } });
+  // 目標框也加白底線：深色底圖上才看得到
+  const obOrObj: mapboxgl.FilterSpecification = ["any", ["==", ["get", "k"], "ob"], ["==", ["get", "obj"], 1]];
+  map.addLayer({ id: L_OB_CASE, type: "line", source: SRC_F, filter: obOrObj, layout: { "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": byZoom(2, 6), "line-opacity": 0.75 } });
+  map.addLayer({ id: L_OB, type: "line", source: SRC_F, filter: obOrObj, layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": byZoom(1, 3) } });
+  map.addLayer({ id: L_OB_TEETH, type: "symbol", source: SRC_F, minzoom: 9, filter: is("ob"), layout: { "symbol-placement": "line", "symbol-spacing": 16, "icon-image": "wg-mcoo-tooth", "icon-allow-overlap": true, "icon-ignore-placement": true } });
   map.addLayer({
-    id: L_ICON, type: "symbol", source: SRC_F, filter: is("icon"),
-    layout: { "icon-image": ["get", "icon"], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+    id: L_ICON, type: "symbol", source: SRC_F, filter: is("icon"), minzoom: 8.5,
+    layout: { "icon-image": ["get", "icon"], "icon-size": byZoom(0.5, 1), "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
   });
   map.addLayer({
     id: L_TEXT, type: "symbol", source: SRC_F, filter: is("text"), minzoom: 8,
     layout: {
       "text-field": ["get", "label"], "text-font": FONT, "text-size": ["get", "size"], "text-anchor": ["get", "anchor"],
-      "text-offset": ["match", ["get", "off"], 1, ["literal", [0, 1.05]], 2, ["literal", [0, 0.35]], 3, ["literal", [0, -0.35]], ["literal", [0, 0]]],
-      "symbol-sort-key": ["get", "sort"], "text-padding": 1, "text-max-width": ["coalesce", ["get", "mw"], 14],
+      "text-offset": ["match", ["get", "off"], 1, ["literal", [0, 1.2]], 2, ["literal", [0, 0.35]], ["literal", [0, 0]]],
+      "symbol-sort-key": ["get", "sort"], "text-padding": 1, "text-max-width": 14,
       "text-allow-overlap": ["step", ["zoom"], false, 11, true] as unknown as boolean,
     },
     paint: { "text-color": ["get", "color"], "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2 },
+  });
+  // 接戰區 / 可防禦地形常相鄰：名稱先放邊線上方，被擋就改放下方
+  map.addLayer({
+    id: L_AREA_TEXT, type: "symbol", source: SRC_F, filter: is("atext"), minzoom: 8,
+    layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 13, "text-padding": 1, "text-max-width": 14,
+      "text-variable-anchor": ["bottom", "top"], "text-radial-offset": 0.35, "text-allow-overlap": ["step", ["zoom"], false, 11, true] as unknown as boolean },
+    paint: { "text-color": ["get", "color"], "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2 },
+  });
+  map.addLayer({
+    id: L_TITLE, type: "symbol", source: SRC_F, filter: is("title"),
+    // 框的左上角；右邊被鄰區擋住就改放左邊
+    layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-max-width": 60, "text-padding": 1,
+      "text-variable-anchor": ["bottom-left", "top-right", "bottom-right"], "text-radial-offset": 0.15, "text-justify": "auto" },
+    paint: { "text-color": MCOO_COLORS.ao, "text-halo-color": "rgba(255,255,255,0.96)", "text-halo-width": 2 },
+  });
+  // 關鍵地形 / 起點目標在文字之上並佔位置：其他文字會讓開
+  map.addLayer({
+    id: L_KEY, type: "symbol", source: SRC_F, filter: is("key"),
+    layout: { "icon-image": ["get", "icon"], "icon-size": byZoom(0.4, 1), "icon-padding": 0, "icon-allow-overlap": true },
   });
   map.addLayer({ id: L_D_FILL, type: "fill", source: SRC_D, filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.15 } });
   map.addLayer({ id: L_D_LINE, type: "line", source: SRC_D, filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": ["get", "color"], "line-width": 2.4, "line-dasharray": [2, 1.5] } });

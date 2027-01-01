@@ -2,16 +2,16 @@
  * 混合障礙透明圖（MCOO）工具視窗：
  *   透明圖  新增（目前畫面 / 拉矩形）、複製範例、改名、改範圍、匯入匯出、刪除
  *   ① 地形分級  機動型態 + 坡度門檻 + 農地、各級占比、人工修正筆刷、查格
- *   ② 接近路線  起點 / 目標 → 自動找機動走廊、依最窄寬度給部隊層級、合成接近路線、建議關鍵地形
+ *   ② 接近路線  軸線（可多條）：起點 / 目標 → 自動找機動走廊、依最窄寬度給部隊層級、合成接近路線、建議關鍵地形
  *   ③ 手動標示  接近路線（地 / 空）、走廊、關鍵地形、障礙、接戰區、可防禦地形、目標
  * 邏輯在 src/wargame/mcoo/*，地圖操作在 src/map/wargameMcooLayer.ts。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, Crosshair, Download, Mountain, Plus, Search, Trash2, Undo2, Upload, X } from "lucide-react";
-import { featureFacts, featureName, colorOf } from "../../map/wargameMcooLayer";
+import { featureFacts, featureName, colorOf, widthText } from "../../map/wargameMcooLayer";
 import { ECHELON_LABEL, MAX_AO_KM, atMaxArea, SLOPE_STEPS, type Bbox, type CorridorWidths, type Echelon, type Mobility, type TerrainClass } from "../../wargame/mcoo/mcoo";
-import { KIND_LABEL, overlaysToJson, parseOverlaysJson, type McooFeature, type McooFeatureKind } from "../../wargame/mcoo/mcooOverlay";
-import { EXAMPLE_ID, mcooStore, type McooTool } from "../../wargame/mcoo/mcooStore";
+import { KIND_LABEL, MCOO_LIMITS, overlaysToJson, parseOverlaysJson, type McooFeature, type McooFeatureKind } from "../../wargame/mcoo/mcooOverlay";
+import { mcooStore, type McooTool } from "../../wargame/mcoo/mcooStore";
 import { useLang } from "../../wargame/i18n/lang";
 import { FloatingWindow } from "./FloatingWindow";
 import { McooLegend } from "./McooLayerControls";
@@ -78,6 +78,7 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
   const tool = mcooStore.getTool();
   const ro = mcooStore.isReadOnly(activeId);
   const a = o ? mcooStore.analysis(o.id) : null;
+  const k = mcooStore.axisNo(), axis = o?.axes[k];
   const status = mcooStore.gridStatus();
   const say = (zh: string, e: string, bad = false) => setMsg({ text: L(zh, e), bad });
   const isTool = (t: McooTool): boolean => JSON.stringify(t) === JSON.stringify(tool);
@@ -137,7 +138,7 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
           <button type="button" onClick={() => setEditing(open ? null : f.id)} aria-expanded={open}
             style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "#e2e8f0", fontSize: 12, fontFamily: "inherit", cursor: "pointer" }}>
             <b>{featureName(f, en)}</b> <span style={{ color: "#94a3b8" }}>{L(KIND_LABEL[f.kind].zh, KIND_LABEL[f.kind].en)}{f.air ? L("（空中）", " (air)") : ""}
-              {f.echelon !== undefined ? ` · ${L(ECHELON_LABEL[f.echelon].zh, ECHELON_LABEL[f.echelon].en)}` : ""}{f.widthKm !== undefined ? ` · ${L("最窄", "min")} ${f.widthKm.toFixed(1)} km` : ""}</span>
+              {f.echelon !== undefined ? ` · ${L(ECHELON_LABEL[f.echelon].zh, ECHELON_LABEL[f.echelon].en)}` : ""}{f.widthKm !== undefined ? ` · ${L("最窄", "min")} ${widthText(f.widthKm, en)}` : ""}</span>
           </button>
           {!ro && <button type="button" className="wg-btn" onClick={() => mcooStore.removeFeature(f.id)} title={L("刪除", "Delete")} aria-label={L(`刪除 ${f.name}`, `Delete ${f.name}`)} style={{ ...btn(), padding: 3 }}><Trash2 size={11} /></button>}
         </div>
@@ -181,7 +182,8 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
       <div style={row}>
         <select value={activeId ?? ""} data-testid="mcoo-select" aria-label={L("透明圖", "Overlay")} onChange={(e) => { const id = e.target.value || null; setMsg(null); mcooStore.setActive(id); if (id) mcooStore.setVisible(id, true); }} style={{ ...input, flex: 1 }}>
           <option value="">{L("— 選擇透明圖 —", "— Select an overlay —")}</option>
-          {[mcooStore.example(), ...mcooStore.list()].map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}
+          <optgroup label={L("範例（唯讀）", "Samples (read-only)")}>{mcooStore.examples().map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}</optgroup>
+          {mcooStore.list().length > 0 && <optgroup label={L("自建透明圖", "Your overlays")}>{mcooStore.list().map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}</optgroup>}
         </select>
         {o && <button type="button" className="wg-btn" title={L("移到這張透明圖", "Go to this overlay")} aria-label={L("移到這張透明圖", "Go to this overlay")} onClick={() => mcooStore.flyTo(o.bbox)} style={btn()}><Crosshair size={12} /></button>}
         <button type="button" className="wg-btn" data-testid="mcoo-undo" disabled={!mcooStore.canUndo()} title={L("復原（Ctrl+Z）", "Undo (Ctrl+Z)")} aria-label={L("復原", "Undo")} onClick={() => mcooStore.undo()} style={{ ...btn(), opacity: mcooStore.canUndo() ? 1 : 0.4 }}><Undo2 size={12} /></button>
@@ -205,7 +207,7 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
 
       {o && ro && (
         <div style={row}>
-          <button type="button" className="wg-btn" data-testid="mcoo-duplicate" onClick={() => mcooStore.duplicate(EXAMPLE_ID, L("範例複本", "Sample copy"))} style={btn(true)}><Copy size={12} /> {L("複製來編輯", "Duplicate to edit")}</button>
+          <button type="button" className="wg-btn" data-testid="mcoo-duplicate" onClick={() => { if (!mcooStore.duplicate(o.id, L(`${o.name.replace(/^範例：/, "")}（複本）`, `${name(o).replace(/^Sample: /, "")} (copy)`))) say("透明圖數量已達上限", "Overlay limit reached", true); }} style={btn(true)}><Copy size={12} /> {L("複製來編輯", "Duplicate to edit")}</button>
           <span style={hint}>{L("範例唯讀", "The sample is read-only")}</span>
         </div>
       )}
@@ -265,11 +267,19 @@ export function McooToolWindow({ top, isMobile = false }: { top: number; isMobil
         <Section title={L("② 接近路線（自動分析）", "② Avenues of approach (automatic)")}>
           <div style={row}>
             {(["enemy", "friendly"] as const).map((s) => <button key={s} type="button" className="wg-btn" aria-pressed={o.side === s} onClick={() => mcooStore.patch({ side: s })} style={btn(o.side === s, s === "enemy" ? "#ef4444" : "#3b82f6")}>{s === "enemy" ? L("敵軍", "Enemy") : L("我軍", "Friendly")}</button>)}
-            <button type="button" className="wg-btn" data-testid="mcoo-from" onClick={() => toggle({ t: "from" })} style={btn(isTool({ t: "from" }), "#f59e0b")}>{o.from ? "✓ " : ""}{L("起點", "Start")}</button>
-            <button type="button" className="wg-btn" data-testid="mcoo-to" onClick={() => toggle({ t: "to" })} style={btn(isTool({ t: "to" }), "#f59e0b")}>{o.to ? "✓ " : ""}{L("目標", "Objective")}</button>
           </div>
           <div style={{ ...row, fontSize: 12 }}>
-            {L("最多找", "Up to")} <Num label={L("走廊數", "Corridor count")} value={o.count} min={1} max={6} width={42} onCommit={(v) => mcooStore.patch({ count: Math.round(v) })} /> {L("條走廊", "corridors")}
+            {L("軸線", "Axis")}
+            {o.axes.map((x, i) => <button key={i} type="button" className="wg-btn" data-testid={`mcoo-axis-${i + 1}`} aria-pressed={i === k} title={x.from && x.to ? undefined : L("尚未設定起點或目標", "Start or objective not set")} onClick={() => mcooStore.setAxisNo(i)} style={{ ...btn(i === k, "#f59e0b"), minWidth: 28, opacity: i === k || (x.from && x.to) ? 1 : 0.6 }}>{i + 1}</button>)}
+            {o.axes.length < MCOO_LIMITS.axes && <button type="button" className="wg-btn" data-testid="mcoo-axis-add" title={L("新增軸線（另一組起點與目標）", "Add an axis (another start and objective)")} aria-label={L("新增軸線", "Add axis")} onClick={() => mcooStore.addAxis()} style={btn()}><Plus size={12} /></button>}
+            {o.axes.length > 1 && <button type="button" className="wg-btn" data-testid="mcoo-axis-del" title={L(`刪除軸線 ${k + 1}`, `Delete axis ${k + 1}`)} aria-label={L(`刪除軸線 ${k + 1}`, `Delete axis ${k + 1}`)} onClick={() => mcooStore.removeAxis()} style={btn()}><Trash2 size={12} /></button>}
+          </div>
+          <div style={row}>
+            <button type="button" className="wg-btn" data-testid="mcoo-from" onClick={() => toggle({ t: "from" })} style={btn(isTool({ t: "from" }), "#f59e0b")}>{axis?.from ? "✓ " : ""}{L("起點", "Start")}</button>
+            <button type="button" className="wg-btn" data-testid="mcoo-to" onClick={() => toggle({ t: "to" })} style={btn(isTool({ t: "to" }), "#f59e0b")}>{axis?.to ? "✓ " : ""}{L("目標", "Objective")}</button>
+          </div>
+          <div style={{ ...row, fontSize: 12 }}>
+            {L("最多找", "Up to")} <Num label={L("走廊數", "Corridor count")} value={axis?.count ?? 3} min={1} max={6} width={42} onCommit={(v) => mcooStore.patchAxis({ count: Math.round(v) })} /> {L("條走廊", "corridors")}
             <button type="button" className="wg-btn" onClick={() => setShowWidths(!showWidths)} aria-expanded={showWidths} style={btn(showWidths)}>{L("寬度標準", "Width criteria")}</button>
           </div>
           {showWidths && (

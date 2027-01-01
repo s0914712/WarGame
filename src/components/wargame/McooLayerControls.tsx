@@ -1,11 +1,13 @@
 /**
  * 混合障礙透明圖（MCOO）圖層開關（嵌入 ⬡ 格線 · 六角格面板與行動版設定）：
- * 內建範例 + 使用者做的透明圖各一個勾選框；「工具」開 McooToolWindow。
+ * 內建範例（五區）+ 使用者做的透明圖各一個勾選框；「工具」開 McooToolWindow。
  */
 import { useSyncExternalStore } from "react";
 import { Crosshair, Mountain, Pencil } from "lucide-react";
 import { MCOO_COLORS } from "../../map/wargameMcooLayer";
 import { mcooStore } from "../../wargame/mcoo/mcooStore";
+import type { Bbox } from "../../wargame/mcoo/mcoo";
+import type { McooOverlay } from "../../wargame/mcoo/mcooOverlay";
 import { useLang } from "../../wargame/i18n/lang";
 
 function Hatch({ cross }: { cross?: boolean }) {
@@ -44,9 +46,29 @@ export function McooLayerControls({ onOpenTools }: { onOpenTools?: () => void } 
   useSyncExternalStore(mcooStore.subscribe, mcooStore.getVersion, mcooStore.getVersion);
   const en = useLang() === "en";
   const L = (zh: string, e: string) => (en ? e : zh);
-  const ex = mcooStore.example();
-  const rows = [ex, ...mcooStore.list()];
+  const samples = mcooStore.examples(), own = mcooStore.list();
+  const allOn = samples.every((o) => o.visible);
   const status = mcooStore.gridStatus();
+  const toggleAll = () => {
+    mcooStore.setExamplesVisible(!allOn);
+    if (!allOn) mcooStore.flyTo(samples.reduce<Bbox>((b, { bbox: x }) => [Math.min(b[0], x[0]), Math.min(b[1], x[1]), Math.max(b[2], x[2]), Math.max(b[3], x[3])], samples[0]!.bbox));
+  };
+  const row = (o: McooOverlay) => (
+    <div key={o.id} style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
+      <label data-testid={`mcoo-toggle-${o.id}`}
+        style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 13, color: "#e2e8f0", cursor: "pointer", userSelect: "none", flex: 1, minWidth: 0 }}>
+        <input type="checkbox" checked={o.visible} onChange={(e) => {
+          mcooStore.setVisible(o.id, e.target.checked);
+          if (e.target.checked && mcooStore.isExample(o.id)) mcooStore.flyTo(o.bbox);
+        }} style={{ accentColor: "#4ade80", width: 15, height: 15, margin: "2px 0 0 0", flexShrink: 0 }} />
+        <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{en ? (o.nameEn ?? o.name) : o.name}</span>
+      </label>
+      <button type="button" className="wg-btn" onClick={() => mcooStore.flyTo(o.bbox)} title={L("移到這張透明圖", "Go to this overlay")} aria-label={L("移到這張透明圖", "Go to this overlay")}
+        style={{ width: 24, height: 22, borderRadius: 5, border: "1px solid rgba(148,163,184,0.3)", background: "transparent", color: "#cbd5e1", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <Crosshair size={12} />
+      </button>
+    </div>
+  );
 
   return (
     <div data-testid="mcoo-layers" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -62,28 +84,14 @@ export function McooLayerControls({ onOpenTools }: { onOpenTools?: () => void } 
           <Pencil size={11} /> {L("工具", "Tools")}
         </button>
       </div>
-      {rows.map((o) => {
-        const isEx = o.id === ex.id;
-        return (
-          <div key={o.id} style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-            <label data-testid={isEx ? "mcoo-example-toggle" : `mcoo-toggle-${o.id}`}
-              style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 13, color: "#e2e8f0", cursor: "pointer", userSelect: "none", flex: 1, minWidth: 0 }}>
-              <input type="checkbox" checked={o.visible} onChange={(e) => {
-                mcooStore.setVisible(o.id, e.target.checked);
-                if (e.target.checked && isEx) mcooStore.flyTo(o.bbox);
-              }} style={{ accentColor: "#4ade80", width: 15, height: 15, margin: "2px 0 0 0", flexShrink: 0 }} />
-              <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                <span style={{ overflowWrap: "anywhere" }}>{en ? (o.nameEn ?? o.name) : o.name}</span>
-                {isEx && <span style={{ fontSize: 10.5, color: "#94a3b8", lineHeight: 1.3 }}>{L("訓練用範例，可在工具內複製來編輯", "Training sample; duplicate it in Tools to edit")}</span>}
-              </span>
-            </label>
-            <button type="button" className="wg-btn" onClick={() => mcooStore.flyTo(o.bbox)} title={L("移到這張透明圖", "Go to this overlay")} aria-label={L("移到這張透明圖", "Go to this overlay")}
-              style={{ width: 24, height: 22, borderRadius: 5, border: "1px solid rgba(148,163,184,0.3)", background: "transparent", color: "#cbd5e1", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <Crosshair size={12} />
-            </button>
-          </div>
-        );
-      })}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#94a3b8", lineHeight: 1.3 }}>
+        <span style={{ flex: 1 }}>{L("訓練用範例，可在工具內複製來編輯", "Training samples; duplicate one in Tools to edit")}</span>
+        <button type="button" data-testid="mcoo-examples-all" onClick={toggleAll}
+          style={{ background: "none", border: "none", color: "#93c5fd", cursor: "pointer", padding: 0, fontSize: 11.5, textDecoration: "underline", fontFamily: "inherit", whiteSpace: "nowrap" }}>{allOn ? L("全部隱藏", "Hide all") : L("全部顯示", "Show all")}</button>
+      </div>
+      {samples.map(row)}
+      {own.length > 0 && <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>{L("自建透明圖", "Your overlays")}</div>}
+      {own.map(row)}
       {status === "loading" && <div style={{ fontSize: 11.5, color: "#94a3b8" }}>{L("載入地形網格…", "Loading terrain grid…")}</div>}
       {status === "error" && (
         <div style={{ fontSize: 11.5, color: "#fca5a5" }}>
@@ -91,7 +99,7 @@ export function McooLayerControls({ onOpenTools }: { onOpenTools?: () => void } 
           <button type="button" onClick={() => mcooStore.retry()} style={{ background: "none", border: "none", color: "#93c5fd", cursor: "pointer", padding: 0, fontSize: 11.5, textDecoration: "underline", fontFamily: "inherit" }}>{L("重試", "Retry")}</button>
         </div>
       )}
-      {rows.some((o) => o.visible) && <McooLegend />}
+      {[...samples, ...own].some((o) => o.visible) && <McooLegend />}
     </div>
   );
 }
