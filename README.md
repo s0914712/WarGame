@@ -1,6 +1,6 @@
 # Taiwan Wargame Platform · Mini Taiwan Pulse
 
-> **🎮 Live demo**: <https://s0914712.github.io/WarGame/>
+> 
 >
 > 預設進入兵棋平台。原 Mini Taiwan Pulse 視覺化加 `?mode=civilian` 後綴。
 
